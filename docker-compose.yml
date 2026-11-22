@@ -32,7 +32,8 @@ services:
       TIMEZONE: Africa/Lagos
       DATABASE_URL: postgresql+asyncpg://chirp:chirp_secure_password@postgres:5432/chirp_db
       WHATSAPP_GATEWAY_URL: http://gateway:3000
-      WHATSAPP_GATEWAY_SECRET: chirp-shared-gateway-secret-key-12345
+      BACKEND_SECRET_KEY: ${BACKEND_SECRET_KEY:-chirp-insecure-secret-key-change-in-production}
+      WHATSAPP_GATEWAY_SECRET: ${WHATSAPP_GATEWAY_SECRET:-chirp-shared-gateway-secret-key-12345}
       BACKEND_HOST: 0.0.0.0
       BACKEND_PORT: 8000
       ADMIN_API_KEY: ${ADMIN_API_KEY:-chirp-admin-secret-key-67890}
@@ -61,7 +62,7 @@ services:
     environment:
       GATEWAY_PORT: 3000
       BACKEND_WEBHOOK_URL: http://backend:8000/api/v1/webhook/whatsapp
-      WHATSAPP_GATEWAY_SECRET: chirp-shared-gateway-secret-key-12345
+      WHATSAPP_GATEWAY_SECRET: ${WHATSAPP_GATEWAY_SECRET:-chirp-shared-gateway-secret-key-12345}
       AUTO_CONNECT_WHATSAPP: "true"
     ports:
       - "3000:3000"
