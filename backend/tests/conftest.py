@@ -2,9 +2,17 @@ import pytest
 import pytest_asyncio
 from typing import AsyncGenerator
 from sqlalchemy.ext.asyncio import create_async_engine, async_sessionmaker, AsyncSession
+from backend.app.core.config import settings
 from backend.app.models import Base
 from backend.app.integrations.whatsapp_gateway import WhatsAppGatewayClient
 from unittest.mock import AsyncMock
+
+
+@pytest.fixture(autouse=True)
+def isolate_ai_settings(monkeypatch):
+    """Ensure tests always use the mock AI provider and never call external APIs."""
+    monkeypatch.setattr(settings, "AI_PROVIDER", "mock")
+    monkeypatch.setattr(settings, "AI_API_KEY", None)
 
 
 @pytest_asyncio.fixture
