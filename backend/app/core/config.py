@@ -6,7 +6,7 @@ from pydantic import Field, field_validator
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
-        env_file=(".env", "../.env"),
+        env_file=(".env", "../.env", "backend/.env"),
         env_file_encoding="utf-8",
         extra="ignore",
     )
@@ -20,6 +20,7 @@ class Settings(BaseSettings):
     BACKEND_PORT: int = 8000
     BACKEND_SECRET_KEY: str = "chirp-insecure-secret-key-change-in-production"
     ADMIN_API_KEY: str = "chirp-admin-secret-key-change-in-production"
+    CORS_ORIGINS: str = "*"
 
     # Gateway
     WHATSAPP_GATEWAY_URL: str = "http://localhost:3000"
@@ -33,8 +34,14 @@ class Settings(BaseSettings):
     DATABASE_URL: str = "sqlite+aiosqlite:///./chirp.db"
 
     # Storage
-    STORAGE_PROVIDER: str = "local"  # "local" or "supabase"
+    STORAGE_PROVIDER: str = "local"  # "local", "s3", or "supabase"
     LOCAL_STORAGE_DIR: str = "./uploads"
+    S3_ENDPOINT_URL: Optional[str] = None
+    S3_REGION: str = "us-east-1"
+    S3_BUCKET: Optional[str] = None
+    S3_ACCESS_KEY_ID: Optional[str] = None
+    S3_SECRET_ACCESS_KEY: Optional[str] = None
+    S3_PUBLIC_BASE_URL: Optional[str] = None
     SUPABASE_URL: Optional[str] = None
     SUPABASE_SERVICE_ROLE_KEY: Optional[str] = None
     SUPABASE_STORAGE_BUCKET: str = "chirp-attachments"
@@ -42,7 +49,7 @@ class Settings(BaseSettings):
     # AI
     AI_PROVIDER: str = "mock"  # "gemini", "openai", "mock"
     AI_API_KEY: Optional[str] = None
-    AI_MODEL: str = "gemini-1.5-flash"
+    AI_MODEL: str = "gemini-2.5-flash"
 
     # Reminder & Digests
     DEFAULT_REMINDER_HOURS: int = 24
@@ -55,6 +62,57 @@ class Settings(BaseSettings):
         if not self.INITIAL_ADMIN_JIDS:
             return []
         return [jid.strip() for jid in self.INITIAL_ADMIN_JIDS.split(",") if jid.strip()]
+
+    @property
+    def cors_origin_list(self) -> List[str]:
+        if not self.CORS_ORIGINS:
+            return ["*"]
+        return [origin.strip() for origin in self.CORS_ORIGINS.split(",") if origin.strip()]
+
+    def validate_production_settings(self) -> None:
+        """Fail fast if insecure defaults or placeholder values are used in production."""
+        if self.APP_ENV.lower() != "production":
+            return
+
+        errors = []
+        insecure_defaults = {
+            "BACKEND_SECRET_KEY": (self.BACKEND_SECRET_KEY, {
+                "chirp-insecure-secret-key-change-in-production",
+                "change-me-to-a-super-secret-random-key-in-production",
+                "",
+            }),
+            "ADMIN_API_KEY": (self.ADMIN_API_KEY, {
+                "chirp-admin-secret-key-change-in-production",
+                "chirp-admin-secret-key-67890",
+                "",
+            }),
+            "WHATSAPP_GATEWAY_SECRET": (self.WHATSAPP_GATEWAY_SECRET, {
+                "chirp-shared-gateway-secret-key-12345",
+                "",
+            }),
+            "CLASS_GROUP_JID": (self.CLASS_GROUP_JID, {
+                "120363028392039203@g.us",
+                "",
+            }),
+        }
+
+        for name, (val, bad_vals) in insecure_defaults.items():
+            if not val or val in bad_vals:
+                errors.append(f"{name} is missing or still set to an insecure/placeholder value")
+
+        if self.AI_PROVIDER.lower() in ("gemini", "openai"):
+            if not self.AI_API_KEY or "your-ai-api-key" in self.AI_API_KEY.lower():
+                errors.append("AI_API_KEY is missing or still set to a placeholder")
+
+        if self.STORAGE_PROVIDER.lower() == "s3":
+            for s3_var in ("S3_ENDPOINT_URL", "S3_BUCKET", "S3_ACCESS_KEY_ID", "S3_SECRET_ACCESS_KEY"):
+                if not getattr(self, s3_var):
+                    errors.append(f"{s3_var} is required when STORAGE_PROVIDER=s3")
+
+        if errors:
+            raise RuntimeError(
+                "Production configuration validation failed: " + "; ".join(errors)
+            )
 
 
 settings = Settings()

@@ -139,3 +139,34 @@ async def test_gateway_webhook_does_not_accept_admin_key(test_session):
         )
         assert res.status_code == 401
     app.dependency_overrides.clear()
+
+
+def test_production_settings_validation_rejects_defaults():
+    from backend.app.core.config import Settings
+
+    bad_prod = Settings(
+        APP_ENV="production",
+        BACKEND_SECRET_KEY="chirp-insecure-secret-key-change-in-production",
+        ADMIN_API_KEY="chirp-admin-secret-key-67890",
+        WHATSAPP_GATEWAY_SECRET="chirp-shared-gateway-secret-key-12345",
+        CLASS_GROUP_JID="120363028392039203@g.us",
+        AI_PROVIDER="gemini",
+        AI_API_KEY="your-ai-api-key-here",
+    )
+    with pytest.raises(RuntimeError, match="Production configuration validation failed"):
+        bad_prod.validate_production_settings()
+
+
+def test_production_settings_validation_accepts_real_values():
+    from backend.app.core.config import Settings
+
+    good_prod = Settings(
+        APP_ENV="production",
+        BACKEND_SECRET_KEY="super-random-prod-secret-key-xyz",
+        ADMIN_API_KEY="super-random-admin-api-key-xyz",
+        WHATSAPP_GATEWAY_SECRET="super-random-gateway-secret-xyz",
+        CLASS_GROUP_JID="120363999999999999@g.us",
+        AI_PROVIDER="gemini",
+        AI_API_KEY="AIzaSyRealKeyExample123",
+    )
+    good_prod.validate_production_settings()

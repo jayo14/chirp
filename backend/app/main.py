@@ -20,6 +20,8 @@ scheduler = SchedulerService()
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     logger.info("Initializing Chirp Class Assignment Bot backend...")
+    settings.validate_production_settings()
+
     # Initialize database tables
     await init_db()
     logger.info("Database initialized successfully.")
@@ -43,10 +45,11 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
+cors_origins = settings.cors_origin_list
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=True,
+    allow_origins=cors_origins,
+    allow_credentials="*" not in cors_origins,
     allow_methods=["*"],
     allow_headers=["*"],
 )
