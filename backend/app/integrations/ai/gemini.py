@@ -14,7 +14,7 @@ logger = logging.getLogger(__name__)
 class GeminiAIProvider(AIProvider):
     def __init__(self):
         self.api_key = settings.AI_API_KEY
-        self.model = settings.AI_MODEL or "gemini-1.5-flash"
+        self.model = settings.AI_MODEL or "gemini-2.5-flash"
         self.fallback = MockAIProvider()
 
     async def classify_message(
