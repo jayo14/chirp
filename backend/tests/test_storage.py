@@ -47,3 +47,52 @@ async def test_sanitize_empty_or_dangerous_names(tmp_path):
 
     assert os.path.exists(path)
     assert "attachment.bin" in os.path.basename(path)
+
+
+@pytest.mark.asyncio
+async def test_s3_storage_provider_save_and_read(monkeypatch):
+    from unittest.mock import MagicMock
+    from backend.app.integrations.storage.s3 import S3StorageProvider
+
+    mock_client = MagicMock()
+    mock_body = MagicMock()
+    mock_body.read.return_value = b"pdf-bytes"
+    mock_client.get_object.return_value = {"Body": mock_body}
+    monkeypatch.setattr("backend.app.integrations.storage.s3.boto3.client", lambda *a, **kw: mock_client)
+
+    storage = S3StorageProvider(
+        endpoint_url="https://s3.example.com",
+        region_name="los1",
+        bucket="my-bucket",
+        access_key_id="key123",
+        secret_access_key="secret123",
+    )
+
+    url, key = await storage.save_file(b"pdf-bytes", "../../notes.pdf", "application/pdf")
+    assert key.endswith("_notes.pdf")
+    assert url == f"https://s3.example.com/my-bucket/{key}"
+    mock_client.put_object.assert_called_once()
+    put_kwargs = mock_client.put_object.call_args.kwargs
+    assert put_kwargs["Bucket"] == "my-bucket"
+    assert put_kwargs["ACL"] == "public-read"
+    assert put_kwargs["ContentType"] == "application/pdf"
+
+    read_back = await storage.read_file(key)
+    assert read_back == b"pdf-bytes"
+
+
+def test_storage_factory_selects_s3(monkeypatch):
+    from unittest.mock import MagicMock
+    from backend.app.core.config import settings
+    from backend.app.integrations.storage.factory import get_storage_provider
+    from backend.app.integrations.storage.s3 import S3StorageProvider
+
+    monkeypatch.setattr("backend.app.integrations.storage.s3.boto3.client", lambda *a, **kw: MagicMock())
+    monkeypatch.setattr(settings, "STORAGE_PROVIDER", "s3")
+    monkeypatch.setattr(settings, "S3_ENDPOINT_URL", "https://s3.example.com")
+    monkeypatch.setattr(settings, "S3_BUCKET", "my-bucket")
+    monkeypatch.setattr(settings, "S3_ACCESS_KEY_ID", "key123")
+    monkeypatch.setattr(settings, "S3_SECRET_ACCESS_KEY", "secret123")
+
+    provider = get_storage_provider()
+    assert isinstance(provider, S3StorageProvider)
