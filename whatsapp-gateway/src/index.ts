@@ -1,3 +1,4 @@
+import crypto from 'crypto';
 import express, { Request, Response, NextFunction } from 'express';
 import cors from 'cors';
 import pino from 'pino';
@@ -22,7 +23,14 @@ const sender = new MessageSender(() => connection.getSocket());
 // Authentication middleware for incoming requests from backend
 const authMiddleware = (req: Request, res: Response, next: NextFunction): void => {
   const secret = req.headers['x-gateway-secret'];
-  if (!secret || secret !== CONFIG.gatewaySecret) {
+  if (typeof secret !== 'string' || !secret) {
+    res.status(401).json({ error: 'Unauthorized: Invalid or missing X-Gateway-Secret' });
+    return;
+  }
+
+  const provided = Buffer.from(secret, 'utf8');
+  const expected = Buffer.from(CONFIG.gatewaySecret, 'utf8');
+  if (provided.length !== expected.length || !crypto.timingSafeEqual(provided, expected)) {
     res.status(401).json({ error: 'Unauthorized: Invalid or missing X-Gateway-Secret' });
     return;
   }
