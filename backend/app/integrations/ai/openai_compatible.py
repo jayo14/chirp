@@ -1,0 +1,182 @@
+import logging
+import asyncio
+from typing import Optional
+import httpx
+from backend.app.core.config import settings
+from backend.app.core.exceptions import AIExtractionException
+from backend.app.schemas.assignment import AssignmentClassification, ExtractedAssignmentInfo
+from backend.app.integrations.ai.base import AIProvider
+from backend.app.integrations.ai.mock import MockAIProvider
+from backend.app.integrations.ai.json_utils import parse_clean_json
+
+logger = logging.getLogger(__name__)
+
+RETRYABLE_STATUS_CODES = {429, 502, 503, 504}
+
+
+class OpenAICompatibleProvider(AIProvider):
+    def __init__(
+        self,
+        api_key: Optional[str] = None,
+        model: Optional[str] = None,
+        base_url: Optional[str] = None,
+        provider_name: str = "openai",
+        max_retries: int = 3,
+        base_delay: float = 2.0,
+    ):
+        self.api_key = api_key if api_key is not None else settings.AI_API_KEY
+        self.model = model or settings.AI_MODEL or "gpt-4o-mini"
+        self.base_url = (base_url or getattr(settings, "AI_BASE_URL", None) or "https://api.openai.com/v1").rstrip("/")
+        self.provider_name = provider_name
+        self.max_retries = max_retries
+        self.base_delay = base_delay
+        self.fallback = MockAIProvider()
+
+    async def _post_with_retry(
+        self,
+        client: httpx.AsyncClient,
+        url: str,
+        payload: dict,
+        headers: dict,
+        timeout: float,
+    ) -> httpx.Response:
+        last_exc: Optional[Exception] = None
+        for attempt in range(self.max_retries):
+            try:
+                res = await client.post(url, json=payload, headers=headers, timeout=timeout)
+                if res.status_code in RETRYABLE_STATUS_CODES:
+                    wait = self.base_delay * (2 ** attempt)
+                    logger.warning(
+                        f"{self.provider_name} got {res.status_code}, retrying in {wait}s (attempt {attempt + 1}/{self.max_retries})"
+                    )
+                    await asyncio.sleep(wait)
+                    continue
+                res.raise_for_status()
+                return res
+            except httpx.HTTPStatusError as e:
+                if e.response.status_code in RETRYABLE_STATUS_CODES:
+                    wait = self.base_delay * (2 ** attempt)
+                    last_exc = e
+                    logger.warning(
+                        f"{self.provider_name} HTTP {e.response.status_code}, retrying in {wait}s (attempt {attempt + 1}/{self.max_retries})"
+                    )
+                    await asyncio.sleep(wait)
+                    continue
+                raise
+            except (httpx.ConnectError, httpx.ReadTimeout, httpx.RemoteProtocolError) as e:
+                last_exc = e
+                wait = self.base_delay * (2 ** attempt)
+                logger.warning(
+                    f"{self.provider_name} connection error, retrying in {wait}s (attempt {attempt + 1}/{self.max_retries}): {e}"
+                )
+                await asyncio.sleep(wait)
+                continue
+        if last_exc:
+            raise last_exc
+        raise AIExtractionException(f"{self.provider_name} request failed after {self.max_retries} retries")
+
+    async def classify_message(
+        self,
+        text: str,
+        has_media: bool = False,
+    ) -> AssignmentClassification:
+        if not self.api_key:
+            return await self.fallback.classify_message(text, has_media)
+
+        prompt = f"""
+Classify this WhatsApp message:
+Message: \"\"\"{text}\"\"\"
+Has Media: {has_media}
+
+Return ONLY a JSON object:
+{{
+  "is_assignment_candidate": true or false,
+  "classification_type": "new_assignment" | "deadline_update" | "clarification" | "cancellation" | "ordinary_conversation",
+  "confidence": 0.95,
+  "related_course_code": "e.g. CSC 301 or null",
+  "reasoning": "brief explanation"
+}}
+"""
+        headers = {
+            "Authorization": f"Bearer {self.api_key}",
+            "Content-Type": "application/json",
+        }
+        payload = {
+            "model": self.model,
+            "messages": [{"role": "user", "content": prompt}],
+            "response_format": {"type": "json_object"},
+        }
+
+        try:
+            timeout = 20.0
+            async with httpx.AsyncClient(timeout=timeout) as client:
+                res = await self._post_with_retry(
+                    client, f"{self.base_url}/chat/completions", payload, headers, timeout
+                )
+                data = res.json()
+                content = data["choices"][0]["message"]["content"]
+                parsed = parse_clean_json(content)
+                return AssignmentClassification(**parsed)
+        except Exception as e:
+            logger.error(f"{self.provider_name} classification error: {str(e)}")
+            if settings.APP_ENV in ["production", "staging"] or settings.AI_PROVIDER != "mock":
+                raise AIExtractionException(f"{self.provider_name} classification failed: {str(e)}") from e
+            return await self.fallback.classify_message(text, has_media)
+
+    async def extract_assignment(
+        self,
+        text: str,
+        media_base64: Optional[str] = None,
+        mime_type: Optional[str] = None,
+        extracted_doc_text: Optional[str] = None,
+    ) -> ExtractedAssignmentInfo:
+        if not self.api_key:
+            if settings.APP_ENV in ["production", "staging"]:
+                raise AIExtractionException("AI_API_KEY is required in production environment.")
+            return await self.fallback.extract_assignment(
+                text, media_base64, mime_type, extracted_doc_text
+            )
+
+        text_prompt = (
+            f"Extract assignment details in Africa/Lagos timezone.\n"
+            f"Text: {text}\nDocument: {extracted_doc_text or ''}\n"
+            "Output ONLY a valid JSON object with fields: course_code, course_title, assignment_title, "
+            "description, questions, deadline_iso, deadline_clarification_needed, submission_instructions, "
+            "confidence, notes_or_warnings."
+        )
+
+        if media_base64 and mime_type and mime_type.startswith("image/"):
+            message_content = [
+                {"type": "text", "text": text_prompt},
+                {"type": "image_url", "image_url": {"url": f"data:{mime_type};base64,{media_base64}"}},
+            ]
+        else:
+            message_content = text_prompt
+
+        headers = {
+            "Authorization": f"Bearer {self.api_key}",
+            "Content-Type": "application/json",
+        }
+        payload = {
+            "model": self.model,
+            "messages": [{"role": "user", "content": message_content}],
+            "response_format": {"type": "json_object"},
+        }
+
+        try:
+            timeout = 30.0
+            async with httpx.AsyncClient(timeout=timeout) as client:
+                res = await self._post_with_retry(
+                    client, f"{self.base_url}/chat/completions", payload, headers, timeout
+                )
+                data = res.json()
+                content = data["choices"][0]["message"]["content"]
+                parsed = parse_clean_json(content)
+                return ExtractedAssignmentInfo(**parsed)
+        except Exception as e:
+            logger.error(f"{self.provider_name} extraction error: {str(e)}")
+            if settings.APP_ENV in ["production", "staging"] or settings.AI_PROVIDER != "mock":
+                raise AIExtractionException(f"{self.provider_name} extraction failed: {str(e)}") from e
+            return await self.fallback.extract_assignment(
+                text, media_base64, mime_type, extracted_doc_text
+            )

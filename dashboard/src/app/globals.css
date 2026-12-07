@@ -1,0 +1,137 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    --background: 0 0% 100%;
+    --foreground: 222.2 84% 4.9%;
+
+    --card: 0 0% 100%;
+    --card-foreground: 222.2 84% 4.9%;
+
+    --popover: 0 0% 100%;
+    --popover-foreground: 222.2 84% 4.9%;
+
+    --primary: 148 55% 24%;
+    --primary-foreground: 210 40% 98%;
+
+    --secondary: 210 40% 96.1%;
+    --secondary-foreground: 222.2 47.4% 11.2%;
+
+    --muted: 210 40% 96.1%;
+    --muted-foreground: 215.4 16.3% 46.9%;
+
+    --accent: 210 40% 96.1%;
+    --accent-foreground: 222.2 47.4% 11.2%;
+
+    --destructive: 0 84.2% 60.2%;
+    --destructive-foreground: 210 40% 98%;
+
+    --border: 214.3 31.8% 91.4%;
+    --input: 214.3 31.8% 91.4%;
+    --ring: 148 55% 24%;
+
+    --radius: 0.75rem;
+
+    /* Chirp brand tokens */
+    --chirp-forest: #1B5E3B;
+    --chirp-fresh: #7AC943;
+    --chirp-cream: #FAF8EE;
+    --chirp-soft: #E8F5E1;
+
+    /* Status dots */
+    --status-online: #1B5E3B;
+    --status-away: #E5A100;
+    --status-offline: #D64545;
+    --status-idle: #B8C2BA;
+
+    /* Semantic console tokens */
+    --surface: 0 0% 100%;
+    --surface-foreground: 222.2 84% 4.9%;
+    --canvas: 210 40% 98%;
+    --canvas-foreground: 222.2 84% 4.9%;
+    --line: 214.3 31.8% 91.4%;
+    --hair: 214.3 20% 96%;
+    --primary: 148 55% 24%;
+    --primary-foreground: 210 40% 98%;
+    --focus-ring: 148 55% 24%;
+
+    /* Fonts */
+    --font-sans: 'Figtree', sans-serif;
+    --font-heading: 'Nunito', sans-serif;
+  }
+
+  .dark {
+    --background: 222.2 84% 4.9%;
+    --foreground: 210 40% 98%;
+
+    --card: 222.2 84% 4.9%;
+    --card-foreground: 210 40% 98%;
+
+    --popover: 222.2 84% 4.9%;
+    --popover-foreground: 210 40% 98%;
+
+    --primary: 148 55% 24%;
+    --primary-foreground: 222.2 47.4% 11.2%;
+
+    --secondary: 217.2 32.6% 17.5%;
+    --secondary-foreground: 210 40% 98%;
+
+    --muted: 217.2 32.6% 17.5%;
+    --muted-foreground: 215 20.2% 65.1%;
+
+    --accent: 217.2 32.6% 17.5%;
+    --accent-foreground: 210 40% 98%;
+
+    --destructive: 0 62.8% 30.6%;
+    --destructive-foreground: 210 40% 98%;
+
+    --border: 217.2 32.6% 17.5%;
+    --input: 217.2 32.6% 17.5%;
+    --ring: 148 55% 24%;
+
+    /* Semantic console tokens (dark) */
+    --surface: 222.2 84% 4.9%;
+    --surface-foreground: 210 40% 98%;
+    --canvas: 217.2 32.6% 17.5%;
+    --canvas-foreground: 210 40% 98%;
+    --line: 217.2 32.6% 17.5%;
+    --hair: 217.2 25% 13%;
+    --primary: 148 55% 24%;
+    --primary-foreground: 210 40% 98%;
+    --focus-ring: 148 55% 24%;
+
+    --chirp-forest: #1B5E3B;
+    --chirp-fresh: #7AC943;
+    --chirp-cream: #FAF8EE;
+    --chirp-soft: #E8F5E1;
+
+    --status-online: #1B5E3B;
+    --status-away: #E5A100;
+    --status-offline: #D64545;
+    --status-idle: #B8C2BA;
+
+    --font-sans: 'Figtree', sans-serif;
+    --font-heading: 'Nunito', sans-serif;
+  }
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+  body {
+    @apply bg-background text-foreground;
+    font-feature-settings: "rlig" 1, "calt" 0;
+    font-family: var(--font-sans);
+  }
+
+  h1, h2, h3, h4, h5, h6, .font-heading {
+    font-family: var(--font-heading);
+  }
+
+  .font-num, .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
+}

@@ -1,0 +1,72 @@
+import json
+import pytest
+from unittest.mock import AsyncMock, MagicMock
+
+from backend.app.core.config import settings
+from backend.app.core.exceptions import AIExtractionException
+from backend.app.integrations.ai.base import AIProvider
+from backend.app.integrations.ai.factory import get_ai_provider
+from backend.app.integrations.ai.fallback import FallbackAIProvider
+from backend.app.integrations.ai.mock import MockAIProvider
+from backend.app.integrations.ai.openai_compatible import OpenAICompatibleProvider
+
+
+def test_factory_builds_deepseek_with_defaults(monkeypatch):
+    monkeypatch.setattr(settings, "AI_PROVIDER", "deepseek")
+    monkeypatch.setattr(settings, "AI_API_KEY", "dahl_test_key")
+    monkeypatch.setattr(settings, "AI_MODEL", "deepseek-ai/DeepSeek-V4-Flash-0731")
+    monkeypatch.setattr(settings, "AI_BASE_URL", "https://inference.dahl.global/v1")
+
+    provider = get_ai_provider()
+    assert isinstance(provider, OpenAICompatibleProvider)
+    assert provider.provider_name == "deepseek"
+    assert provider.base_url == "https://inference.dahl.global/v1"
+    assert provider.model == "deepseek-ai/DeepSeek-V4-Flash-0731"
+    assert provider.api_key == "dahl_test_key"
+
+
+def test_factory_builds_fallback_chain(monkeypatch):
+    monkeypatch.setattr(settings, "AI_PROVIDER", "deepseek")
+    monkeypatch.setattr(settings, "AI_API_KEY", "dahl_test_key")
+    monkeypatch.setattr(
+        settings,
+        "AI_FALLBACK_PROVIDERS",
+        json.dumps([
+            {"provider": "gemini", "model": "gemini-2.5-flash", "api_key": "gem_key"},
+            {"provider": "mock"},
+        ]),
+    )
+
+    provider = get_ai_provider()
+    assert isinstance(provider, FallbackAIProvider)
+    assert len(provider.providers) == 3
+    assert isinstance(provider.providers[0], OpenAICompatibleProvider)
+    assert isinstance(provider.providers[2], MockAIProvider)
+
+
+@pytest.mark.asyncio
+async def test_fallback_provider_fails_over_on_error():
+    failing = MagicMock(spec=AIProvider)
+    failing.classify_message = AsyncMock(side_effect=AIExtractionException("rate limited"))
+    failing.extract_assignment = AsyncMock(side_effect=AIExtractionException("timeout"))
+
+    fallback = FallbackAIProvider([failing, MockAIProvider()])
+
+    cls_res = await fallback.classify_message("Assignment: CSC 301 due Friday")
+    assert cls_res.is_assignment_candidate is True
+
+    ext_res = await fallback.extract_assignment("Assignment: CSC 301 due Friday")
+    assert ext_res.course_code == "CSC 301"
+
+
+@pytest.mark.asyncio
+async def test_fallback_provider_uses_mock_when_all_fail():
+    failing1 = MagicMock(spec=AIProvider)
+    failing1.classify_message = AsyncMock(side_effect=RuntimeError("err1"))
+    failing2 = MagicMock(spec=AIProvider)
+    failing2.classify_message = AsyncMock(side_effect=RuntimeError("err2"))
+
+    fallback = FallbackAIProvider([failing1, failing2])
+
+    cls_res = await fallback.classify_message("test")
+    assert cls_res.is_assignment_candidate is False  # mock says ordinary conversation
