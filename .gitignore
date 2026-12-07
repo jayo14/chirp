@@ -41,7 +41,7 @@ pnpm-debug.log*
 lerna-debug.log*
 dist/
 out/
-.tsbuildinfo
+*.tsbuildinfo
 
 # WhatsApp Gateway Auth & Sessions
 auth_info_baileys/
