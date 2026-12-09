@@ -3,21 +3,13 @@
 import React from 'react';
 import { DashboardLayoutHeader } from '@/components/top-nav';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from '@/components/ui/table';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Icon } from '@/components/ui/icon';
 import { cn } from '@/lib/utils';
 import { backend } from '@/lib/api';
 import { useToast } from '@/lib/hooks';
-import { Input } from '@/components/ui/input';
+import { DataTable, MonoIdCell } from '@/components/data-table';
 
 interface AuditLog {
   id: string;
@@ -40,28 +32,37 @@ const ACTION_BADGE: Record<string, string> = {
 
 export default function AuditLogsPage() {
   const [logs, setLogs] = React.useState<AuditLog[]>([]);
-  const [loading, setLoading] = React.useState(true);
-  const [loadError, setLoadError] = React.useState<string | null>(null);
+  const [total, setTotal] = React.useState(0);
+  const [page, setPage] = React.useState(1);
   const [search, setSearch] = React.useState('');
   const [action, setAction] = React.useState('');
   const [actor, setActor] = React.useState('');
   const [dateFrom, setDateFrom] = React.useState('');
   const [dateTo, setDateTo] = React.useState('');
-  const [page, setPage] = React.useState(1);
-  const [total, setTotal] = React.useState(0);
+  const [loading, setLoading] = React.useState(true);
+  const [loadError, setLoadError] = React.useState<string | null>(null);
   const { toast } = useToast();
 
-  React.useEffect(() => {
-    loadLogs();
+  const loadLogs = React.useCallback(async () => {
+    const data = await backend.listAuditLogs({
+      search: search || undefined,
+      action: action || undefined,
+      actor: actor || undefined,
+      date_from: dateFrom ? `${dateFrom}T00:00:00Z` : undefined,
+      date_to: dateTo ? `${dateTo}T23:59:59Z` : undefined,
+      page,
+      page_size: 25,
+    });
+    const items = Array.isArray(data) ? data : data.items ?? [];
+    setLogs(items);
+    setTotal(Array.isArray(data) ? data.length : data.total ?? 0);
+    setLoadError(null);
   }, [page, search, action, actor, dateFrom, dateTo]);
 
-  async function loadLogs() {
+  const load = React.useCallback(async () => {
     setLoading(true);
     try {
-      const data = await backend.listAuditLogs({ search: search || undefined, action: action || undefined, actor: actor || undefined, date_from: dateFrom ? `${dateFrom}T00:00:00Z` : undefined, date_to: dateTo ? `${dateTo}T23:59:59Z` : undefined, page, page_size: 25 });
-      setLogs(Array.isArray(data) ? data : data.items ?? []);
-      setTotal(Array.isArray(data) ? data.length : data.total ?? 0);
-      setLoadError(null);
+      await loadLogs();
     } catch (err) {
       setLoadError('Audit events could not be loaded. Refresh to retry.');
       toast({ title: 'Failed to load audit logs', type: 'error' });
@@ -69,16 +70,39 @@ export default function AuditLogsPage() {
     } finally {
       setLoading(false);
     }
-  }
+  }, [loadLogs, toast]);
+
+  React.useEffect(() => { void load(); }, [load]);
 
   async function exportLogs() {
     try {
-      const csv = await backend.exportAuditLogs({ search: search || undefined, action: action || undefined, actor: actor || undefined, date_from: dateFrom ? `${dateFrom}T00:00:00Z` : undefined, date_to: dateTo ? `${dateTo}T23:59:59Z` : undefined });
+      const csv = await backend.exportAuditLogs({
+        search: search || undefined,
+        action: action || undefined,
+        actor: actor || undefined,
+        date_from: dateFrom ? `${dateFrom}T00:00:00Z` : undefined,
+        date_to: dateTo ? `${dateTo}T23:59:59Z` : undefined,
+      });
       const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
       const anchor = document.createElement('a'); anchor.href = url; anchor.download = 'chirp-audit.csv'; anchor.click(); URL.revokeObjectURL(url);
       toast({ title: 'Audit export downloaded', type: 'success' });
     } catch (error) { toast({ title: 'Audit export failed', description: error instanceof Error ? error.message : 'Try again.', type: 'error' }); }
   }
+
+  const columns = React.useMemo(() => [
+    { key: 'created_at', header: 'Time', accessor: (r: AuditLog) => <MonoIdCell value={new Date(r.created_at).toLocaleString()} />, sortable: true },
+    { key: 'entity', header: 'Entity', accessor: (r: AuditLog) => <span className="font-mono text-xs">{r.entity_type}{r.entity_id ? ` · ${r.entity_id}` : ''}</span>, sortable: true },
+    { key: 'action', header: 'Action', accessor: (r: AuditLog) => (
+      <Badge variant="outline" className={cn(ACTION_BADGE[r.action] || '', 'text-xs')}>
+        {r.action.replace(/[._]/g, ' ').replace(/\w/g, (l) => l.toUpperCase())}
+      </Badge>
+    ), sortable: true, filterable: true },
+    { key: 'actor', header: 'Actor', accessor: (r: AuditLog) => <MonoIdCell value={r.actor || '—'} />, sortable: true, filterable: true },
+    { key: 'details', header: 'Details', accessor: (r: AuditLog) => (
+      <details className="text-left"><summary className="cursor-pointer text-sm">View</summary><pre className="max-h-40 max-w-sm overflow-auto whitespace-pre-wrap break-words text-xs">{JSON.stringify(r.details ?? {}, null, 2)}</pre></details>
+    ), sortable: false },
+    { key: 'actions', header: 'Actions', accessor: () => null },
+  ], []);
 
   return (
     <div className="space-y-8">
@@ -89,77 +113,80 @@ export default function AuditLogsPage() {
 
       <Card>
         <div className="px-6 pt-5">
-          <div className="grid gap-3 md:grid-cols-3">
-            <Input type="search" aria-label="Search audit events" placeholder="Search entity or details…" value={search} onChange={(event) => { setSearch(event.target.value); setPage(1); }} className="min-h-11" />
-            <Input aria-label="Filter by action" placeholder="Filter by action" value={action} onChange={(event) => { setAction(event.target.value); setPage(1); }} className="min-h-11" />
-            <Input aria-label="Filter by actor" placeholder="Filter by actor" value={actor} onChange={(event) => { setActor(event.target.value); setPage(1); }} className="min-h-11" />
-            <Input type="date" aria-label="From date" value={dateFrom} onChange={(event) => { setDateFrom(event.target.value); setPage(1); }} className="min-h-11" />
-            <Input type="date" aria-label="To date" value={dateTo} onChange={(event) => { setDateTo(event.target.value); setPage(1); }} className="min-h-11" />
+          <div className="grid gap-3 md:grid-cols-4">
+            <div className="relative">
+              <Icon name="search" className="pointer-events-none absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
+              <input
+                type="search"
+                aria-label="Search audit events"
+                placeholder="Search entity or details…"
+                value={search}
+                onChange={(e) => { setSearch(e.target.value); setPage(1); }}
+                className="pl-9 min-h-11 w-full"
+              />
+            </div>
+            <input
+              aria-label="Filter by action"
+              placeholder="Filter by action"
+              value={action}
+              onChange={(e) => { setAction(e.target.value); setPage(1); }}
+              className="min-h-11 w-full"
+            />
+            <input
+              aria-label="Filter by actor"
+              placeholder="Filter by actor"
+              value={actor}
+              onChange={(e) => { setActor(e.target.value); setPage(1); }}
+              className="min-h-11 w-full"
+            />
+            <input
+              type="date"
+              aria-label="From date"
+              value={dateFrom}
+              onChange={(e) => { setDateFrom(e.target.value); setPage(1); }}
+              className="min-h-11 w-full"
+            />
           </div>
         </div>
         <CardHeader className="flex items-center justify-between">
           <CardTitle>Audit Trail</CardTitle>
-          <div className="flex gap-2"><Button variant="outline" className="min-h-11" onClick={() => void exportLogs()}><Icon name="download" className="h-4 w-4" /> Export CSV</Button>
-          <Button variant="outline" className="min-h-11" onClick={() => void loadLogs()}><Icon name="autorenew" className="h-4 w-4" /> Refresh</Button></div>
+          <div className="flex gap-2">
+            <Button variant="outline" className="min-h-11" onClick={() => void exportLogs()}>
+              <Icon name="download" className="h-4 w-4" /> Export CSV
+            </Button>
+            <Button variant="outline" className="min-h-11" onClick={() => void load()}>
+              <Icon name="autorenew" className="h-4 w-4" /> Refresh
+            </Button>
+          </div>
         </CardHeader>
         <CardContent>
-          <div className="overflow-x-auto">
-            <Table className="dashboard-data-table">
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Time</TableHead>
-                  <TableHead>Entity</TableHead>
-                  <TableHead>Action</TableHead>
-                  <TableHead>Actor</TableHead>
-                  <TableHead className="text-right">Details</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {loading ? (
-                  <TableRow>
-                    <TableCell colSpan={5} className="h-48 flex items-center justify-center text-muted-foreground">
-                      Loading audit logs…
-                    </TableCell>
-                  </TableRow>
-                ) : loadError ? (
-                  <TableRow><TableCell colSpan={5} className="h-48 text-center text-muted-foreground">{loadError}<Button variant="link" onClick={() => void loadLogs()}>Retry</Button></TableCell></TableRow>
-                ) : logs.length === 0 ? (
-                  <TableRow>
-                    <TableCell colSpan={5} className="h-48 flex items-center justify-center text-muted-foreground">
-                      No audit logs found.
-                    </TableCell>
-                  </TableRow>
-                ) : (
-                  logs.map((log) => (
-                    <TableRow key={log.id}>
-                      <TableCell label="Time" className="font-mono text-xs text-muted-foreground">
-                        {new Date(log.created_at).toLocaleString()}
-                      </TableCell>
-                      <TableCell label="Entity" className="font-mono text-xs">{log.entity_type}{log.entity_id ? ` · ${log.entity_id}` : ''}</TableCell>
-                      <TableCell label="Action">
-                        <Badge
-                          variant="outline"
-                          className={cn(ACTION_BADGE[log.action] || '', 'text-xs')}
-                        >
-                        {log.action.replace(/[._]/g, ' ').replace(/\b\w/g, (l) => l.toUpperCase())}
-                        </Badge>
-                      </TableCell>
-                      <TableCell label="Actor" className="font-mono text-xs text-muted-foreground truncate" style={{ maxWidth: 160 }}>
-                        {log.actor || '—'}
-                      </TableCell>
-                      <TableCell label="Details" className="text-right">
-                        <details className="text-left"><summary className="cursor-pointer text-sm">View</summary><pre className="max-h-40 max-w-sm overflow-auto whitespace-pre-wrap break-words text-xs">{JSON.stringify(log.details ?? {}, null, 2)}</pre></details>
-                      </TableCell>
-                    </TableRow>
-                  ))
-                )}
-              </TableBody>
-            </Table>
-          </div>
-          <div className="mt-4 flex items-center justify-between gap-3">
-            <p className="text-sm text-muted-foreground">{total} event(s) · page {page} of {Math.max(1, Math.ceil(total / 25))}</p>
-            <div className="flex gap-2"><Button variant="outline" className="min-h-11" disabled={page <= 1 || loading} onClick={() => setPage((current) => current - 1)}>Previous</Button><Button variant="outline" className="min-h-11" disabled={page >= Math.ceil(total / 25) || loading} onClick={() => setPage((current) => current + 1)}>Next</Button></div>
-          </div>
+          <DataTable
+            columns={columns}
+            fetchData={async ({ page, page_size, search, filters }) => {
+              // Filters (action, actor) are applied server-side via backend.listAuditLogs.
+              // Search is applied server-side too; date filters are in state.
+              const data = await backend.listAuditLogs({
+                search: search || undefined,
+                action: (filters?.action || action) || undefined,
+                actor: (filters?.actor || actor) || undefined,
+                date_from: dateFrom ? `${dateFrom}T00:00:00Z` : undefined,
+                date_to: dateTo ? `${dateTo}T23:59:59Z` : undefined,
+                page,
+                page_size,
+              });
+              const items = Array.isArray(data) ? data : data.items ?? [];
+              return {
+                items: items as AuditLog[],
+                page,
+                page_size,
+                total: Array.isArray(data) ? data.length : data.total ?? 0,
+                total_pages: Math.max(1, Math.ceil((Array.isArray(data) ? data.length : data.total ?? 0) / page_size)),
+              };
+            }}
+            idAccessor={(r) => r.id}
+            caption="Audit Trail"
+            emptyState={<span>No audit logs found.</span>}
+          />
         </CardContent>
       </Card>
     </div>

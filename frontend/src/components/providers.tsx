@@ -1,15 +1,14 @@
 'use client';
 
-import * as React from 'react';
-import { ThemeProvider as NextThemesProvider } from 'next-themes';
-import { ToastProvider } from '@/components/ui/toast';
+import dynamic from 'next/dynamic';
 import { useAuthStore } from '@/lib/store';
 
-export function Providers({ children }: { children: React.ReactNode }) {
-  const { isAuthenticated } = useAuthStore();
-  return (
-    <NextThemesProvider attribute="class" defaultTheme="system" enableSystem>
-      <ToastProvider>{children}</ToastProvider>
-    </NextThemesProvider>
-  );
-}
+const ClientProviders = dynamic(
+  async () => {
+    const mod = await import('@/components/providers-impl');
+    return { default: mod.Providers };
+  },
+  { ssr: false }
+);
+
+export { ClientProviders as Providers };

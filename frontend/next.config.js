@@ -35,11 +35,6 @@ const nextConfig = {
       },
     ];
   },
-  experimental: {
-    turbo: {
-      // Keep Turbopack resolving to SWC-based transforms (already bundled)
-    },
-  },
 };
 
 export default nextConfig;

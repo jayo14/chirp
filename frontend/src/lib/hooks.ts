@@ -1,20 +1,18 @@
 'use client';
 
-import * as React from 'react';
-import { useToastStore } from '@/lib/store';
+import { toast as sonnerToast } from 'sonner';
 
 export function useToast() {
-  const { toasts, addToast, removeToast } = useToastStore();
-
-  const toast = React.useCallback(
-    (props: { title: string; description?: string; type?: 'success' | 'error' | 'warning' | 'info' }) => {
-      addToast({
-        type: 'info',
-        ...props,
+  return {
+    toast: (props: {
+      title: string;
+      description?: string;
+      type?: 'success' | 'error' | 'warning' | 'info';
+    }) => {
+      const method = props.type ?? 'success';
+      return (sonnerToast as any)[method](props.title, {
+        description: props.description,
       });
     },
-    [addToast]
-  );
-
-  return { toasts, toast, removeToast };
+  };
 }

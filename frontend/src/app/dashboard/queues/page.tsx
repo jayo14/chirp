@@ -3,14 +3,6 @@
 import React from 'react';
 import { DashboardLayoutHeader } from '@/components/top-nav';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from '@/components/ui/table';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Icon } from '@/components/ui/icon';
@@ -19,7 +11,7 @@ import { backend } from '@/lib/api';
 import { useToast } from '@/lib/hooks';
 import { StatCard, StatStrip } from '@/components/stat-strip';
 import { ConfirmDialog } from '@/components/dialog-form';
-import { Input } from '@/components/ui/input';
+import { DataTable, MonoIdCell, StatusDotCell } from '@/components/data-table';
 import { useVisiblePolling } from '@/lib/hooks/use-visible-polling';
 
 interface NotificationJob {
@@ -36,53 +28,41 @@ interface NotificationJob {
   created_at: string;
 }
 
-const STATUS_VARIANTS: Record<string, { badge: string; dot: 'online' | 'away' | 'offline' | 'idle' }> = {
-  pending: { badge: 'bg-blue-50 text-blue-700 border-blue-100', dot: 'away' },
-  claimed: { badge: 'bg-amber-50 text-amber-700 border-amber-100', dot: 'away' },
-  sent: { badge: 'bg-chirp-soft text-chirp-forest border-chirp-forest/20', dot: 'online' },
-  failed: { badge: 'bg-red-50 text-red-700 border-red-100', dot: 'offline' },
-  cancelled: { badge: 'bg-slate-50 text-slate-700 border-slate-100', dot: 'idle' },
+const STATUS_TONE: Record<string, 'online' | 'away' | 'offline' | 'idle'> = {
+  pending: 'away',
+  claimed: 'away',
+  sent: 'online',
+  failed: 'offline',
+  cancelled: 'idle',
 };
 
 export default function QueuesPage() {
   const [jobs, setJobs] = React.useState<NotificationJob[]>([]);
+  const [total, setTotal] = React.useState(0);
+  const [page, setPage] = React.useState(1);
+  const [search, setSearch] = React.useState('');
+  const [filter, setFilter] = React.useState<'all' | 'pending' | 'claimed' | 'sent' | 'failed' | 'cancelled'>('all');
   const [deadLetters, setDeadLetters] = React.useState<any[]>([]);
   const [deadLetterTotal, setDeadLetterTotal] = React.useState(0);
-  const [loading, setLoading] = React.useState(true);
-  const [loadError, setLoadError] = React.useState<string | null>(null);
-  const [search, setSearch] = React.useState('');
-  const [filter, setFilter] = React.useState('all');
-  const [page, setPage] = React.useState(1);
-  const [total, setTotal] = React.useState(0);
   const [refreshKey, setRefreshKey] = React.useState(0);
   useVisiblePolling(() => setRefreshKey((key) => key + 1), 20000);
   const [pendingAction, setPendingAction] = React.useState<string | null>(null);
   const [cancelTarget, setCancelTarget] = React.useState<string | null>(null);
-  const hasLoaded = React.useRef(false);
   const { toast } = useToast();
 
-  React.useEffect(() => {
-    loadJobs();
-  }, [search, filter, page, refreshKey]);
+  const loadJobs = React.useCallback(async () => {
+    const [data, deadLetterResult] = await Promise.all([
+      backend.listNotifications({ search: search || undefined, status: filter === 'all' ? undefined : filter, page, page_size: 25 }),
+      backend.listDeadLetters({ search: search || undefined, page: 1, page_size: 10 }),
+    ]);
+    const items = Array.isArray(data) ? data : data.items ?? [];
+    setJobs(items);
+    setTotal(Array.isArray(data) ? data.length : data.total ?? 0);
+    setDeadLetters(deadLetterResult.items || []);
+    setDeadLetterTotal(deadLetterResult.total || 0);
+  }, [page, search, filter, refreshKey]);
 
-  async function loadJobs() {
-    if (!hasLoaded.current) setLoading(true);
-    try {
-      const data = await backend.listNotifications({ search: search || undefined, status: filter === 'all' ? undefined : filter, page, page_size: 25 });
-      setJobs(Array.isArray(data) ? data : data.items ?? []);
-      setTotal(Array.isArray(data) ? data.length : data.total ?? 0);
-      const deadLetterResult = await backend.listDeadLetters({ search: search || undefined, page: 1, page_size: 10 });
-      setDeadLetters(deadLetterResult.items || []); setDeadLetterTotal(deadLetterResult.total || 0);
-      setLoadError(null);
-    } catch (err) {
-      setLoadError('Queue jobs could not be loaded. Refresh to retry.');
-      toast({ title: 'Failed to load queue jobs', type: 'error' });
-      console.error(err);
-    } finally {
-      hasLoaded.current = true;
-      setLoading(false);
-    }
-  }
+  React.useEffect(() => { void loadJobs(); }, [loadJobs]);
 
   async function actionJob(id: string, type: 'retry' | 'cancel') {
     setPendingAction(id);
@@ -90,7 +70,7 @@ export default function QueuesPage() {
       if (type === 'retry') await backend.retryNotification(id);
       else await backend.cancelNotification(id);
       toast({ title: `Job ${type}d`, type: 'success' });
-      loadJobs();
+      await loadJobs();
     } catch (err) {
       toast({ title: `Failed to ${type} job`, type: 'error' });
     } finally {
@@ -106,6 +86,27 @@ export default function QueuesPage() {
     cancelled: jobs.filter((j) => j.status === 'cancelled').length,
   };
 
+  const rowActions = React.useCallback((row: NotificationJob) => {
+    const actions: Array<{ label: string; icon: string; disabled: boolean; onClick: () => void | Promise<void> }> = [];
+    if (row.status === 'failed') {
+      actions.push({
+        label: 'Retry failed job',
+        icon: 'autorenew',
+        disabled: pendingAction === row.id,
+        onClick: async () => { await actionJob(row.id, 'retry'); },
+      });
+    }
+    if (row.status === 'pending') {
+      actions.push({
+        label: 'Cancel job',
+        icon: 'block',
+        disabled: pendingAction === row.id,
+        onClick: () => { setCancelTarget(row.id); },
+      });
+    }
+    return actions;
+  }, [pendingAction]);
+
   return (
     <div className="space-y-8">
       <DashboardLayoutHeader
@@ -114,11 +115,11 @@ export default function QueuesPage() {
       />
 
       <StatStrip cols="lg:grid-cols-5">
-        <StatCard title="Pending (page)" value={counts.pending.toLocaleString()} icon="schedule" status="away" />
-        <StatCard title="Claimed (page)" value={counts.claimed.toLocaleString()} icon="autorenew" status="away" />
-        <StatCard title="Sent (page)" value={counts.sent.toLocaleString()} icon="send" status="online" />
-        <StatCard title="Failed (page)" value={counts.failed.toLocaleString()} icon="error" status="offline" />
-        <StatCard title="Cancelled (page)" value={counts.cancelled.toLocaleString()} icon="block" status="idle" />
+        <StatCard title="Pending" value={counts.pending.toLocaleString()} icon="schedule" status="away" />
+        <StatCard title="Claimed" value={counts.claimed.toLocaleString()} icon="autorenew" status="away" />
+        <StatCard title="Sent" value={counts.sent.toLocaleString()} icon="send" status="online" />
+        <StatCard title="Failed" value={counts.failed.toLocaleString()} icon="error" status="offline" />
+        <StatCard title="Cancelled" value={counts.cancelled.toLocaleString()} icon="block" status="idle" />
       </StatStrip>
 
       <Card>
@@ -129,103 +130,49 @@ export default function QueuesPage() {
           </Button>
         </CardHeader>
         <CardContent>
-          <div className="mb-4 grid gap-3 sm:grid-cols-[minmax(0,1fr)_12rem]">
-            <Input type="search" aria-label="Search notification jobs" placeholder="Search job ID, assignment or target" value={search} onChange={(event) => { setSearch(event.target.value); setPage(1); }} className="min-h-11" />
-            <select aria-label="Filter notification status" value={filter} onChange={(event) => { setFilter(event.target.value); setPage(1); }} className="h-11 rounded-md border border-input bg-background px-3 text-sm"><option value="all">All statuses</option>{['pending', 'claimed', 'sent', 'failed', 'cancelled'].map((status) => <option key={status} value={status}>{status}</option>)}</select>
-          </div>
-          <div className="overflow-x-auto">
-            <Table className="dashboard-data-table">
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Job ID</TableHead>
-                  <TableHead>Type</TableHead>
-                  <TableHead>Target</TableHead>
-                  <TableHead>Status</TableHead>
-                  <TableHead>Scheduled</TableHead>
-                  <TableHead>Attempts</TableHead>
-                  <TableHead className="text-right">Actions</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {loading ? (
-                  <TableRow>
-                    <TableCell colSpan={7} className="h-48 flex items-center justify-center text-muted-foreground">
-                      Loading queue jobs…
-                    </TableCell>
-                  </TableRow>
-                ) : loadError ? (
-                  <TableRow><TableCell colSpan={7} className="h-48 text-center text-muted-foreground">{loadError}<Button variant="link" onClick={() => void loadJobs()}>Retry</Button></TableCell></TableRow>
-                ) : jobs.length === 0 ? (
-                  <TableRow>
-                    <TableCell colSpan={7} className="h-48 flex items-center justify-center text-muted-foreground">
-                      No jobs in queue.
-                    </TableCell>
-                  </TableRow>
-                ) : (
-                  jobs.map((job) => {
-                    const v = STATUS_VARIANTS[job.status];
-                    return (
-                      <TableRow key={job.id}>
-                        <TableCell label="Job ID" className="font-mono text-xs">{job.id}</TableCell>
-                        <TableCell label="Type">
-                          <div className="text-sm font-medium">{job.notification_type.replace(/_/g, ' ')}</div>
-                          {job.assignment_id && (
-                            <div className="text-xs text-muted-foreground">Assignment {job.assignment_id}</div>
-                          )}
-                        </TableCell>
-                        <TableCell label="Target" className="text-xs font-mono text-muted-foreground truncate" style={{ maxWidth: 140 }}>
-                          {job.target_jid}
-                        </TableCell>
-                        <TableCell label="Status">
-                          <Badge
-                            variant="outline"
-                            className={cn(v.badge, 'text-xs')}
-                          >
-                            {job.status.replace(/\b\w/g, (l) => l.toUpperCase())}
-                          </Badge>
-                        </TableCell>
-                        <TableCell label="Scheduled" className="text-sm text-muted-foreground">
-                          {new Date(job.scheduled_for).toLocaleString()}
-                        </TableCell>
-                        <TableCell label="Attempts" className="text-xs text-muted-foreground">
-                          {job.retry_count} / {job.max_retries}
-                        </TableCell>
-                        <TableCell label="Actions" className="text-right">
-                          <div className="flex items-center justify-end gap-1.5">
-                            {job.status === 'failed' && (
-                              <Button
-                                variant="outline"
-                                size="sm"
-                                className="min-h-11"
-                                onClick={() => actionJob(job.id, 'retry')}
-                                disabled={pendingAction === job.id}
-                                title="Retry failed job"
-                              >
-                                <Icon name="autorenew" className="h-3 w-3" />
-                              </Button>
-                            )}
-                            {job.status === 'pending' && (
-                              <Button
-                                variant="outline"
-                                size="sm"
-                                className="min-h-11"
-                                onClick={() => setCancelTarget(job.id)}
-                                disabled={pendingAction === job.id}
-                                title="Cancel job"
-                              >
-                                <Icon name="block" className="h-3 w-3" />
-                              </Button>
-                            )}
-                          </div>
-                        </TableCell>
-                      </TableRow>
-                    );
-                  })
-                )}
-              </TableBody>
-            </Table>
-          </div>
-          <div className="mt-4 flex items-center justify-between gap-3"><p className="text-sm text-muted-foreground">{total} job(s) · page {page} of {Math.max(1, Math.ceil(total / 25))}</p><div className="flex gap-2"><Button variant="outline" className="min-h-11" disabled={page <= 1 || loading} onClick={() => setPage((current) => current - 1)}>Previous</Button><Button variant="outline" className="min-h-11" disabled={page >= Math.ceil(total / 25) || loading} onClick={() => setPage((current) => current + 1)}>Next</Button></div></div>
+          <DataTable
+            columns={[
+              { key: 'id', header: 'Job ID', accessor: (r: NotificationJob) => <MonoIdCell value={r.id} />, sortable: true },
+              { key: 'notification_type', header: 'Type', accessor: (r: NotificationJob) => (
+                <>
+                  <div className="font-medium">{r.notification_type.replace(/_/g, ' ')}</div>
+                  {r.assignment_id && <div className="text-xs text-muted-foreground">Assignment {r.assignment_id}</div>}
+                </>
+              ), sortable: true },
+              { key: 'target_jid', header: 'Target', accessor: (r: NotificationJob) => <MonoIdCell value={r.target_jid} />, sortable: true },
+              { key: 'status', header: 'Status', accessor: (r: NotificationJob) => <StatusDotCell status={STATUS_TONE[r.status]} label={r.status.replace(/\b\w/g, (l) => l.toUpperCase())} />, sortable: true, filterOptions: [
+                { label: 'Pending', value: 'pending' },
+                { label: 'Claimed', value: 'claimed' },
+                { label: 'Sent', value: 'sent' },
+                { label: 'Failed', value: 'failed' },
+                { label: 'Cancelled', value: 'cancelled' },
+              ] },
+              { key: 'scheduled_for', header: 'Scheduled', accessor: (r: NotificationJob) => new Date(r.scheduled_for).toLocaleString(), sortable: true },
+              { key: 'retry_count', header: 'Attempts', accessor: (r: NotificationJob) => `${r.retry_count} / ${r.max_retries}`, sortable: true },
+              { key: 'actions', header: 'Actions', accessor: () => null },
+            ]}
+            fetchData={async ({ page, page_size, search, filters }) => {
+              const status = filters?.status === 'all' ? undefined : filters?.status;
+              const data = await backend.listNotifications({
+                search: search || undefined,
+                status: status as any,
+                page,
+                page_size,
+              });
+              const items = Array.isArray(data) ? data : data.items ?? [];
+              return {
+                items: items as NotificationJob[],
+                page,
+                page_size,
+                total: Array.isArray(data) ? data.length : data.total ?? 0,
+                total_pages: Math.ceil((Array.isArray(data) ? data.length : data.total ?? 0) / page_size),
+              };
+            }}
+            rowActions={rowActions}
+            idAccessor={(r) => r.id}
+            caption="Job Queue"
+            emptyState={<span>No jobs in queue.</span>}
+          />
         </CardContent>
       </Card>
       <ConfirmDialog

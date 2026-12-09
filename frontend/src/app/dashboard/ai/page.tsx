@@ -10,8 +10,8 @@ import { backend } from '@/lib/api';
 import { useToast } from '@/lib/hooks';
 import { StatusDot } from '@/components/status-dot';
 import { AdminResourceWorkbench } from '@/components/admin-resource-workbench';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { Input } from '@/components/ui/input';
+import { StatCard, StatStrip } from '@/components/stat-strip';
+import { DataTable, MonoIdCell, StatusDotCell } from '@/components/data-table';
 import { useVisiblePolling } from '@/lib/hooks/use-visible-polling';
 
 interface ProviderConfig {
@@ -39,12 +39,8 @@ export default function AIPage() {
   const [savingOrder, setSavingOrder] = React.useState(false);
   const [usageRange, setUsageRange] = React.useState<'24h' | '7d' | '30d'>('30d');
   const [usageSummary, setUsageSummary] = React.useState<any>(null);
-  const [usageRows, setUsageRows] = React.useState<any[]>([]);
-  const [usageSearch, setUsageSearch] = React.useState('');
-  const [usagePage, setUsagePage] = React.useState(1);
-  const [usageTotal, setUsageTotal] = React.useState(0);
-  const [usageRefresh, setUsageRefresh] = React.useState(0);
   const [usageLoading, setUsageLoading] = React.useState(true);
+  const [usageRefresh, setUsageRefresh] = React.useState(0);
   useVisiblePolling(() => setUsageRefresh((value) => value + 1), 30000);
   const { toast } = useToast();
 
@@ -68,13 +64,13 @@ export default function AIPage() {
     let alive = true;
     const timer = window.setTimeout(() => {
       setUsageLoading(true);
-      Promise.all([backend.aiUsageSummary(usageRange), backend.listAIUsage({ search: usageSearch || undefined, page: usagePage, page_size: 20 })])
-        .then(([summary, result]) => { if (alive) { setUsageSummary(summary); setUsageRows(result.items || []); setUsageTotal(result.total || 0); } })
+      backend.aiUsageSummary(usageRange)
+        .then((summary) => { if (alive) setUsageSummary(summary); })
         .catch((error) => { if (alive) toast({ title: 'AI usage data could not be loaded', description: error instanceof Error ? error.message : 'Try again.', type: 'error' }); })
         .finally(() => { if (alive) setUsageLoading(false); });
     }, 180);
     return () => { alive = false; window.clearTimeout(timer); };
-  }, [usageRange, usageSearch, usagePage, usageRefresh, toast]);
+  }, [usageRange, usageRefresh, toast]);
 
   async function testConnection() {
     setTesting(true);
@@ -140,11 +136,62 @@ export default function AIPage() {
       </Card>
 
       <Card><CardHeader className="flex flex-wrap items-center justify-between gap-3"><div><CardTitle>AI usage</CardTitle><CardDescription>Actual provider request metadata. No prompts or model responses are stored in this log.</CardDescription></div><div className="flex gap-1 rounded-lg border border-line p-1">{(['24h', '7d', '30d'] as const).map((value) => <Button key={value} variant={usageRange === value ? 'secondary' : 'ghost'} className="min-h-10 px-3" aria-pressed={usageRange === value} onClick={() => setUsageRange(value)}>{value}</Button>)}</div></CardHeader><CardContent>
-        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4"><div className="rounded-lg border border-line p-4"><p className="text-sm text-muted-foreground">Requests</p><p className="font-heading text-2xl font-bold tabular-nums">{usageLoading ? '—' : usageSummary?.request_count?.toLocaleString() ?? '0'}</p></div><div className="rounded-lg border border-line p-4"><p className="text-sm text-muted-foreground">Input tokens</p><p className="font-heading text-2xl font-bold tabular-nums">{usageLoading ? '—' : usageSummary?.input_tokens?.toLocaleString() ?? '0'}</p></div><div className="rounded-lg border border-line p-4"><p className="text-sm text-muted-foreground">Output tokens</p><p className="font-heading text-2xl font-bold tabular-nums">{usageLoading ? '—' : usageSummary?.output_tokens?.toLocaleString() ?? '0'}</p></div><div className="rounded-lg border border-line p-4"><p className="text-sm text-muted-foreground">Successful / failed</p><p className="font-heading text-2xl font-bold tabular-nums">{usageLoading ? '—' : `${usageSummary?.successful_requests ?? 0} / ${usageSummary?.failed_requests ?? 0}`}</p></div></div>
+        <StatStrip cols="grid-cols-1 sm:grid-cols-2 xl:grid-cols-4">
+          <StatCard title="Requests" value={usageLoading ? '—' : usageSummary?.request_count?.toLocaleString() ?? '0'} icon="description" />
+          <StatCard title="Input tokens" value={usageLoading ? '—' : usageSummary?.input_tokens?.toLocaleString() ?? '0'} icon="input" />
+          <StatCard title="Output tokens" value={usageLoading ? '—' : usageSummary?.output_tokens?.toLocaleString() ?? '0'} icon="output" />
+          <StatCard title="Successful / failed" value={usageLoading ? '—' : `${usageSummary?.successful_requests ?? 0} / ${usageSummary?.failed_requests ?? 0}`} icon="check_circle" status={usageLoading || (usageSummary?.successful_requests ?? 0) > 0 ? 'online' : 'offline'} />
+        </StatStrip>
         <p className="mt-3 text-sm text-muted-foreground">{usageSummary?.token_counts_complete === false ? 'Some providers did not return token metadata; those request counts remain visible while token totals include only reported usage.' : 'Token totals use provider-reported metadata only.'}</p>
         <div className="mt-5 grid gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(16rem,0.7fr)]"><div><h3 className="mb-2 text-sm font-semibold">Cost by currency</h3>{Object.entries(usageSummary?.cost_micros_by_currency || {}).length ? Object.entries(usageSummary.cost_micros_by_currency).map(([currency, micros]) => <div key={currency} className="flex justify-between border-b border-line py-2 text-sm"><span>{currency}</span><strong className="tabular-nums">{new Intl.NumberFormat(undefined, { style: 'currency', currency }).format(Number(micros) / 1_000_000)}</strong></div>) : <p className="text-sm text-muted-foreground">No matching active pricing record exists for the logged usage.</p>}</div><div><h3 className="mb-2 text-sm font-semibold">Usage by feature</h3>{usageSummary?.by_feature?.length ? usageSummary.by_feature.map((item: any) => <div key={`${item.feature}-${item.cost_currency}`} className="flex items-center justify-between gap-2 border-b border-line py-2 text-sm"><span className="capitalize">{String(item.feature).replaceAll('_', ' ')}</span><span className="tabular-nums text-muted-foreground">{Number(item.requests).toLocaleString()} requests · {Number(item.tokens).toLocaleString()} tokens</span></div>) : <p className="text-sm text-muted-foreground">No provider calls recorded in this range.</p>}</div></div>
       </CardContent></Card>
-      <Card><CardHeader><CardTitle>Provider request log</CardTitle></CardHeader><CardContent><Input type="search" className="mb-4 min-h-11 max-w-md" aria-label="Search AI request log" placeholder="Search provider, model or feature" value={usageSearch} onChange={(event) => { setUsageSearch(event.target.value); setUsagePage(1); }} /><div className="overflow-x-auto rounded-lg border border-line"><Table className="dashboard-data-table"><TableHeader><TableRow><TableHead>Time</TableHead><TableHead>Provider / model</TableHead><TableHead>Feature</TableHead><TableHead>Status</TableHead><TableHead>Tokens</TableHead><TableHead>Latency</TableHead><TableHead>Cost</TableHead><TableHead>Versions</TableHead></TableRow></TableHeader><TableBody>{usageLoading ? <TableRow><TableCell colSpan={8} className="h-24 text-center text-muted-foreground">Loading AI usage…</TableCell></TableRow> : usageRows.length === 0 ? <TableRow><TableCell colSpan={8} className="h-24 text-center text-muted-foreground">No AI requests have been recorded for this search.</TableCell></TableRow> : usageRows.map((row) => <TableRow key={row.id}><TableCell label="Time" className="text-xs text-muted-foreground">{new Date(row.created_at).toLocaleString()}</TableCell><TableCell label="Provider / model"><span className="block font-medium">{row.provider}</span><span className="text-xs text-muted-foreground">{row.model}</span></TableCell><TableCell label="Feature" className="capitalize">{row.feature.replaceAll('_', ' ')}</TableCell><TableCell label="Status"><Badge variant={row.success ? 'success' : 'destructive'}>{row.success ? 'Succeeded' : 'Failed'}</Badge></TableCell><TableCell label="Tokens" className="tabular-nums">{row.input_tokens == null || row.output_tokens == null ? 'Not reported' : `${Number(row.input_tokens).toLocaleString()} in · ${Number(row.output_tokens).toLocaleString()} out`}</TableCell><TableCell label="Latency" className="tabular-nums">{row.latency_ms} ms</TableCell><TableCell label="Cost" className="tabular-nums">{row.cost_micros == null || !row.cost_currency ? 'Unpriced' : new Intl.NumberFormat(undefined, { style: 'currency', currency: row.cost_currency }).format(row.cost_micros / 1_000_000)}</TableCell><TableCell label="Versions" className="text-xs">{row.pricing_version ? `Pricing v${row.pricing_version}` : '—'}{row.prompt_version ? ` · Prompt v${row.prompt_version}` : ''}</TableCell></TableRow>)}</TableBody></Table></div><div className="mt-3 flex items-center justify-between text-sm"><span>{usageTotal.toLocaleString()} requests</span><div className="flex gap-2"><Button variant="outline" className="min-h-11" disabled={usagePage <= 1 || usageLoading} onClick={() => setUsagePage((value) => value - 1)}>Previous</Button><Button variant="outline" className="min-h-11" disabled={usagePage >= Math.ceil(usageTotal / 20) || usageLoading} onClick={() => setUsagePage((value) => value + 1)}>Next</Button></div></div></CardContent></Card>
+      <Card><CardHeader><CardTitle>Provider request log</CardTitle></CardHeader><CardContent>
+          <DataTable
+            columns={[
+              { key: 'created_at', header: 'Time', accessor: (row: any) => <MonoIdCell value={new Date(row.created_at).toLocaleString()} />, sortable: true },
+              { key: 'provider', header: 'Provider / model', accessor: (row: any) => (
+                <>
+                  <div className="font-medium">{row.provider}</div>
+                  {row.model && <div className="text-xs text-muted-foreground">{row.model}</div>}
+                </>
+              ), sortable: true },
+              { key: 'feature', header: 'Feature', accessor: (row: any) => <span className="capitalize">{String(row.feature).replaceAll('_', ' ')}</span>, sortable: true },
+              { key: 'success', header: 'Status', accessor: (row: any) => <StatusDotCell status={row.success ? 'online' : 'offline'} label={row.success ? 'Succeeded' : 'Failed'} />, sortable: true },
+              { key: 'tokens', header: 'Tokens', accessor: (row: any) => {
+                if (row.input_tokens == null || row.output_tokens == null) return 'Not reported';
+                return `${Number(row.input_tokens).toLocaleString()} in · ${Number(row.output_tokens).toLocaleString()} out`;
+              }, sortable: true },
+              { key: 'latency_ms', header: 'Latency', accessor: (row: any) => `${row.latency_ms} ms`, sortable: true },
+              { key: 'cost', header: 'Cost', accessor: (row: any) => {
+                if (row.cost_micros == null || !row.cost_currency) return 'Unpriced';
+                return new Intl.NumberFormat(undefined, { style: 'currency', currency: row.cost_currency }).format(row.cost_micros / 1_000_000);
+              }, sortable: true },
+              { key: 'versions', header: 'Versions', accessor: (row: any) => {
+                const pv = row.pricing_version ? `Pricing v${row.pricing_version}` : '—';
+                const pm = row.prompt_version ? ` · Prompt v${row.prompt_version}` : '';
+                return `${pv}${pm}`;
+              }, sortable: true },
+            ]}
+            fetchData={async ({ page, page_size, search, filters }) => {
+              const data = await backend.listAIUsage({
+                search: search || undefined,
+                page,
+                page_size,
+              });
+              const items = Array.isArray(data) ? data : data.items ?? [];
+              return {
+                items: items as any[],
+                page,
+                page_size,
+                total: Array.isArray(data) ? data.length : data.total ?? 0,
+                total_pages: Math.ceil((Array.isArray(data) ? data.length : data.total ?? 0) / page_size),
+              };
+            }}
+            idAccessor={(r) => r.id}
+            caption="Provider request log"
+            emptyState={<span>No AI requests have been recorded.</span>}
+          />
+        </CardContent></Card>
       <AdminResourceWorkbench kind="ai_pricing" title="Model pricing records" description="Versioned rates per million tokens. The rate active when a call is logged is recorded with that usage event. Retained versions can be archived." noDelete fields={[{ key: 'provider', label: 'Provider', required: true }, { key: 'model', label: 'Model', required: true }, { key: 'input_per_million', label: 'Input price / 1M', type: 'number', required: true }, { key: 'output_per_million', label: 'Output price / 1M', type: 'number', required: true }, { key: 'currency', label: 'Currency', required: true }]} />
       <AdminResourceWorkbench kind="ai_prompts" title="Prompt versions" description="Active prompt instructions are appended to the built-in assignment classifier/extractor policy. Each call logs the prompt version used. Versions are retained; archive to deactivate." noDelete fields={[{ key: 'prompt_key', label: 'Prompt key', required: true }, { key: 'content', label: 'Instructions', type: 'long', required: true }]} statuses={['draft', 'active', 'archived']} />
     </div>
