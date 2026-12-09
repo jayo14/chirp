@@ -218,6 +218,16 @@ pytest -v
 - **Non-blocking Scheduling:** APScheduler and persistent DB queues guarantee that reminders survive service restarts and disconnections.
 - **Original Document Integrity:** Original attachments and student photos are preserved and stored securely without alteration.
 
+### Beta dashboard setup
+
+The dashboard requires server-side credentials in `frontend/.env` (see `frontend/.env.example`):
+
+- `CHIRP_ADMIN_EMAIL` and a unique `CHIRP_ADMIN_PASSWORD` for dashboard login.
+- `CHIRP_SESSION_SECRET` set to at least 32 random characters. Sessions expire after eight hours.
+- `BACKEND_URL` set to the backend's private URL and `ADMIN_API_KEY` set to the same value used by the backend.
+
+Do not use `NEXT_PUBLIC_` for these values. Start the dashboard as a server-rendered Next.js app; static export is not supported by the authenticated API proxy. The WhatsApp gateway QR page uses HTTP Basic Auth with username `operator` and a separate `GATEWAY_QR_PASSWORD`. Keep the gateway on a private network and do not publish its port publicly.
+
 ---
 
 ## 📄 License

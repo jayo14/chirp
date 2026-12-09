@@ -1,4 +1,5 @@
 from typing import List, Optional
+import re
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from backend.app.models.admin import Administrator
@@ -8,39 +9,49 @@ class AdminRepository:
     def __init__(self, session: AsyncSession):
         self.session = session
 
+    @staticmethod
+    def normalize_jid(value: str) -> str:
+        local, separator, domain = value.strip().casefold().partition("@")
+        local = local.split(":", 1)[0]
+        if re.fullmatch(r"[+0-9\s().-]+", local):
+            local = re.sub(r"\D", "", local)
+        if not separator:
+            return local
+        return f"{local}@{domain}"
+
     async def is_admin(self, sender_jid: str, initial_admin_jids: List[str]) -> bool:
-        clean_jid = sender_jid.strip().lower()
+        clean_jid = self.normalize_jid(sender_jid)
+        configured = {self.normalize_jid(jid) for jid in initial_admin_jids if jid.strip()}
 
-        # Check in initial config admins
-        for configured in initial_admin_jids:
-            conf_clean = configured.strip().lower()
-            if conf_clean == clean_jid or clean_jid.startswith(conf_clean.split("@")[0]):
-                return True
-
-        # Check in database
-        stmt = select(Administrator).where(
-            Administrator.is_active == True
-        )
-        result = await self.session.execute(stmt)
+        # Database status overrides the bootstrap allow-list so suspension takes effect.
+        result = await self.session.execute(select(Administrator))
         admins = result.scalars().all()
         for admin in admins:
-            adm_clean = admin.phone_or_jid.strip().lower()
-            if adm_clean == clean_jid or clean_jid.startswith(adm_clean.split("@")[0]):
-                return True
-
-        return False
+            if self.normalize_jid(admin.phone_or_jid) == clean_jid:
+                return admin.is_active
+        return clean_jid in configured
 
     async def get_all_active_admin_jids(self, initial_admin_jids: List[str]) -> List[str]:
-        jids = set(initial_admin_jids)
-        stmt = select(Administrator.phone_or_jid).where(Administrator.is_active == True)
+        stmt = select(Administrator.phone_or_jid, Administrator.is_active)
         result = await self.session.execute(stmt)
-        for row in result.scalars().all():
-            jids.add(row)
-        return [j for j in jids if j]
+        stored = {self.normalize_jid(jid): (jid, active) for jid, active in result.all()}
+        jids = {
+            self.normalize_jid(jid): jid
+            for jid in initial_admin_jids
+            if jid.strip() and self.normalize_jid(jid) not in stored
+        }
+        for normalized, (jid, active) in stored.items():
+            if active:
+                jids[normalized] = jid
+        return list(jids.values())
 
     async def add_admin(self, phone_or_jid: str, name: Optional[str] = None, role: str = "admin") -> Administrator:
+        normalized_jid = self.normalize_jid(phone_or_jid)
+        existing = (await self.session.execute(select(Administrator.phone_or_jid))).scalars().all()
+        if any(self.normalize_jid(value) == normalized_jid for value in existing):
+            raise ValueError("WhatsApp administrator already exists")
         admin = Administrator(
-            phone_or_jid=phone_or_jid.strip(),
+            phone_or_jid=normalized_jid,
             name=name,
             role=role,
             is_active=True,

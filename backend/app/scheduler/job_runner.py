@@ -9,6 +9,7 @@ from backend.app.repositories.assignment_repo import AssignmentRepository
 from backend.app.repositories.notification_repo import NotificationRepository
 from backend.app.repositories.settings_repo import SettingsRepository
 from backend.app.services.notifications.notification_service import NotificationService
+from backend.app.services.ai_usage_context import feature_is_enabled
 
 logger = logging.getLogger(__name__)
 
@@ -108,7 +109,7 @@ class SchedulerService:
                 and now_local.hour < 12
             )
 
-            if is_sunday_due or is_monday_catchup:
+            if (is_sunday_due or is_monday_catchup) and await feature_is_enabled(session, "weekly_digest_scheduling"):
                 week_key = f"weekly_digest_sent_{now_local.strftime('%Y_%U')}"
                 already_sent = await settings_repo.get(week_key)
 

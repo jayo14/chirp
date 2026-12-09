@@ -1,4 +1,5 @@
 import logging
+import time
 from typing import Optional
 import httpx
 from backend.app.core.config import settings
@@ -7,6 +8,7 @@ from backend.app.schemas.assignment import AssignmentClassification, ExtractedAs
 from backend.app.integrations.ai.base import AIProvider
 from backend.app.integrations.ai.mock import MockAIProvider
 from backend.app.integrations.ai.json_utils import parse_clean_json
+from backend.app.services.ai_usage_context import apply_admin_prompt, record_ai_provider_call
 
 logger = logging.getLogger(__name__)
 
@@ -50,6 +52,7 @@ Return ONLY a valid JSON object matching this schema:
   "reasoning": "brief explanation"
 }}
 """
+        prompt = await apply_admin_prompt("assignment_classification", prompt)
         url = f"https://generativelanguage.googleapis.com/v1beta/models/{self.model}:generateContent?key={self.api_key}"
 
         payload = {
@@ -57,18 +60,28 @@ Return ONLY a valid JSON object matching this schema:
             "generationConfig": {"response_mime_type": "application/json"},
         }
 
+        started = time.perf_counter()
+        usage = {}
         try:
             async with httpx.AsyncClient(timeout=20.0) as client:
                 res = await client.post(url, json=payload)
                 res.raise_for_status()
                 data = res.json()
+                usage = data.get("usageMetadata") or {}
                 raw_text = data["candidates"][0]["content"]["parts"][0]["text"]
                 parsed = parse_clean_json(raw_text)
-                return AssignmentClassification(**parsed)
+                result = AssignmentClassification(**parsed)
+                await record_ai_provider_call(provider="gemini", model=self.model, feature="assignment_classification", success=True,
+                    latency_ms=round((time.perf_counter() - started) * 1000),
+                    input_tokens=usage.get("promptTokenCount"), output_tokens=usage.get("candidatesTokenCount"))
+                return result
         except Exception as e:
-            logger.error(f"Gemini API error during classification: {str(e)}")
+            await record_ai_provider_call(provider="gemini", model=self.model, feature="assignment_classification",
+                success=False, latency_ms=round((time.perf_counter() - started) * 1000),
+                input_tokens=usage.get("promptTokenCount"), output_tokens=usage.get("candidatesTokenCount"))
+            logger.error("Gemini API classification failed (%s)", type(e).__name__)
             if settings.APP_ENV in ["production", "staging"] or settings.AI_PROVIDER != "mock":
-                raise AIExtractionException(f"Gemini AI classification failed: {str(e)}") from e
+                raise AIExtractionException("Gemini AI classification failed") from None
             return await self.fallback.classify_message(text, has_media)
 
     async def extract_assignment(
@@ -112,6 +125,7 @@ Return ONLY a valid JSON object matching this schema:
   "notes_or_warnings": "any note about readability or missing details"
 }}
 """
+        prompt = await apply_admin_prompt("assignment_extraction", prompt)
         parts = []
         # Support both image formats and native PDF vision in Gemini
         if media_base64 and mime_type and (mime_type.startswith("image/") or mime_type == "application/pdf"):
@@ -129,18 +143,28 @@ Return ONLY a valid JSON object matching this schema:
             "generationConfig": {"response_mime_type": "application/json"},
         }
 
+        started = time.perf_counter()
+        usage = {}
         try:
             async with httpx.AsyncClient(timeout=30.0) as client:
                 res = await client.post(url, json=payload)
                 res.raise_for_status()
                 data = res.json()
+                usage = data.get("usageMetadata") or {}
                 raw_text = data["candidates"][0]["content"]["parts"][0]["text"]
                 parsed = parse_clean_json(raw_text)
-                return ExtractedAssignmentInfo(**parsed)
+                result = ExtractedAssignmentInfo(**parsed)
+                await record_ai_provider_call(provider="gemini", model=self.model, feature="assignment_extraction", success=True,
+                    latency_ms=round((time.perf_counter() - started) * 1000),
+                    input_tokens=usage.get("promptTokenCount"), output_tokens=usage.get("candidatesTokenCount"))
+                return result
         except Exception as e:
-            logger.error(f"Gemini API error during extraction: {str(e)}")
+            await record_ai_provider_call(provider="gemini", model=self.model, feature="assignment_extraction",
+                success=False, latency_ms=round((time.perf_counter() - started) * 1000),
+                input_tokens=usage.get("promptTokenCount"), output_tokens=usage.get("candidatesTokenCount"))
+            logger.error("Gemini API extraction failed (%s)", type(e).__name__)
             if settings.APP_ENV in ["production", "staging"] or settings.AI_PROVIDER != "mock":
-                raise AIExtractionException(f"Gemini AI extraction failed: {str(e)}") from e
+                raise AIExtractionException("Gemini AI extraction failed") from None
             return await self.fallback.extract_assignment(
                 text, media_base64, mime_type, extracted_doc_text
             )

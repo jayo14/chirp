@@ -1,4 +1,5 @@
 import logging
+import base64
 from typing import Optional, Dict, Any
 import httpx
 from backend.app.core.config import settings
@@ -79,3 +80,17 @@ class WhatsAppGatewayClient:
                 return resp.json()
         except Exception as e:
             return {"status": "unreachable", "error": str(e)}
+
+    async def get_qr_image(self) -> Optional[str]:
+        """Return a short-lived pairing QR image for the authenticated admin UI."""
+        try:
+            async with httpx.AsyncClient(timeout=5.0) as client:
+                response = await client.get(f"{self.base_url}/qr.png", headers=self.headers)
+                if response.status_code == 404:
+                    return None
+                response.raise_for_status()
+                if response.headers.get("content-type", "").split(";")[0] != "image/png":
+                    return None
+                return "data:image/png;base64," + base64.b64encode(response.content).decode("ascii")
+        except Exception:
+            return None

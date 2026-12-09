@@ -50,6 +50,7 @@ class Assignment(Base, UUIDMixin, TimestampMixin):
     deadline_at = Column(DateTime(timezone=True), nullable=True, index=True)
     deadline_clarification_needed = Column(Boolean, default=False, nullable=False)
     submission_instructions = Column(Text, nullable=True)
+    target_group_jid = Column(String(128), nullable=True, index=True)
 
     status = Column(
         Enum(AssignmentStatus, native_enum=False),

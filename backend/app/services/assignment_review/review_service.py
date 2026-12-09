@@ -127,7 +127,7 @@ class ReviewService:
         now_utc = datetime.now(timezone.utc)
         outbox_event = await notification_repo.create_notification(
             notification_type=NotificationType.ASSIGNMENT_PUBLICATION,
-            target_jid=settings.CLASS_GROUP_JID,
+            target_jid=assignment.target_group_jid or settings.CLASS_GROUP_JID,
             scheduled_for=now_utc,
             assignment_id=assignment.id,
             payload={"admin_jid": admin_jid, "notes": notes},

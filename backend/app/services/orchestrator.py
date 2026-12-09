@@ -8,6 +8,8 @@ from backend.app.core.config import settings
 from backend.app.schemas.webhook import IncomingWhatsAppWebhook
 from backend.app.schemas.assignment import AssignmentClassification, ExtractedAssignmentInfo
 from backend.app.models.assignment import AssignmentStatus
+from backend.app.models.admin_resource import AdminResource
+from sqlalchemy import select
 from backend.app.repositories.assignment_repo import AssignmentRepository
 from backend.app.repositories.admin_repo import AdminRepository
 from backend.app.repositories.notification_repo import NotificationRepository
@@ -20,6 +22,8 @@ from backend.app.services.deadline_management.deadline_service import DeadlineSe
 from backend.app.services.admin_commands.command_service import AdminCommandService
 from backend.app.services.student_commands.student_command_service import StudentCommandService
 from backend.app.integrations.whatsapp_gateway import WhatsAppGatewayClient
+from backend.app.services.ai_usage_context import ai_usage_scope, feature_is_enabled
+from backend.app.services.class_routing import class_group_for_course
 
 logger = logging.getLogger(__name__)
 
@@ -66,6 +70,8 @@ class WhatsAppOrchestrator:
         payload: IncomingWhatsAppWebhook,
         session: AsyncSession,
     ) -> dict:
+        if not await feature_is_enabled(session, "whatsapp_ingestion"):
+            return {"status": "ignored", "reason": "whatsapp_ingestion_disabled"}
         assignment_repo = AssignmentRepository(session)
         admin_repo = AdminRepository(session)
         notification_repo = NotificationRepository(session)
@@ -75,8 +81,18 @@ class WhatsAppOrchestrator:
             logger.info(f"Message {payload.messageId} already processed. Skipping.")
             return {"status": "skipped", "reason": "already_processed"}
 
-        # 2. Restrict group processing strictly to CLASS_GROUP_JID
-        if payload.isGroup and settings.CLASS_GROUP_JID and payload.chatJid != settings.CLASS_GROUP_JID:
+        # Group intake is limited to the configured legacy group and explicitly
+        # registered class groups. Class records are admin-managed, not user input.
+        monitored_groups = {settings.CLASS_GROUP_JID} if settings.CLASS_GROUP_JID else set()
+        class_rows = (await session.execute(select(AdminResource).where(
+            AdminResource.kind == "classes", AdminResource.status == "active"
+        ))).scalars().all()
+        monitored_groups.update(
+            str((row.data or {}).get("group_jid", "")).strip()
+            for row in class_rows
+            if (row.data or {}).get("group_jid")
+        )
+        if payload.isGroup and payload.chatJid not in monitored_groups:
             logger.info(
                 f"Ignoring message {payload.messageId} from non-target group {payload.chatJid} "
                 f"(configured target: {settings.CLASS_GROUP_JID})"
@@ -209,10 +225,11 @@ class WhatsAppOrchestrator:
 
         # 5. Detect Assignment Intent
         try:
-            classification = await self.detection_service.detect_assignment_intent(
-                text=text_content,
-                has_media=bool(payload.media),
-            )
+            with ai_usage_scope(session):
+                classification = await self.detection_service.detect_assignment_intent(
+                    text=text_content,
+                    has_media=bool(payload.media),
+                )
         except Exception as e:
             logger.error(f"Classification failed for message {payload.messageId}: {str(e)}")
             lower_text = text_content.lower() if text_content else ""
@@ -258,7 +275,7 @@ class WhatsAppOrchestrator:
                         if reminder_time:
                             await notification_repo.create_notification(
                                 notification_type="reminder_24h",
-                                target_jid=settings.CLASS_GROUP_JID,
+                                target_jid=matched_assignment.target_group_jid or settings.CLASS_GROUP_JID,
                                 scheduled_for=reminder_time,
                                 assignment_id=matched_assignment.id,
                             )
@@ -269,7 +286,7 @@ class WhatsAppOrchestrator:
                             f"Deadline extended/modified to: {self.deadline_service.format_deadline_for_display(new_dt)}"
                         )
                         await self.gateway_client.send_text(
-                            to=settings.CLASS_GROUP_JID,
+                            to=matched_assignment.target_group_jid or settings.CLASS_GROUP_JID,
                             text=update_msg,
                         )
 
@@ -289,7 +306,7 @@ class WhatsAppOrchestrator:
                         f"has been cancelled.\nNo submission is required."
                     )
                     await self.gateway_client.send_text(
-                        to=settings.CLASS_GROUP_JID,
+                        to=matched_assignment.target_group_jid or settings.CLASS_GROUP_JID,
                         text=cancel_msg,
                     )
                     await assignment_repo.log_audit(
@@ -324,12 +341,13 @@ class WhatsAppOrchestrator:
             mime = "image/jpeg"
 
         try:
-            extracted_info, deadline_utc, needs_clarif = await self.extraction_service.extract(
-                text=text_content,
-                media_base64=media_b64,
-                mime_type=mime,
-                extracted_doc_text=extracted_doc_text,
-            )
+            with ai_usage_scope(session):
+                extracted_info, deadline_utc, needs_clarif = await self.extraction_service.extract(
+                    text=text_content,
+                    media_base64=media_b64,
+                    mime_type=mime,
+                    extracted_doc_text=extracted_doc_text,
+                )
         except Exception as e:
             logger.error(f"Extraction failed for message {payload.messageId}: {str(e)}. Surfacing for manual admin review.")
             extracted_info = ExtractedAssignmentInfo(
@@ -355,6 +373,7 @@ class WhatsAppOrchestrator:
             deadline_at=deadline_utc,
             deadline_clarification_needed=needs_clarif,
             submission_instructions=extracted_info.submission_instructions,
+            target_group_jid=(payload.chatJid if payload.isGroup else await class_group_for_course(session, extracted_info.course_code)),
             status=AssignmentStatus.PENDING_REVIEW,
         )
 

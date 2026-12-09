@@ -18,10 +18,18 @@ class SettingsRepository:
         setting = await self.session.get(BotSetting, key)
         if setting:
             setting.value = value
-            if description:
+            if description is not None:
                 setting.description = description
         else:
             setting = BotSetting(key=key, value=value, description=description)
             self.session.add(setting)
         await self.session.flush()
         return setting
+
+    async def delete(self, key: str) -> bool:
+        setting = await self.session.get(BotSetting, key)
+        if setting is None:
+            return False
+        await self.session.delete(setting)
+        await self.session.flush()
+        return True

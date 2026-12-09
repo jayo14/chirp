@@ -1,12 +1,14 @@
-import { getCookie } from 'cookies-next';
-
-const ADMIN_API_KEY = process.env.NEXT_PUBLIC_ADMIN_API_KEY || 'chirp-admin-secret-key-change-in-production';
-
-const BACKEND_URL = process.env.NEXT_PUBLIC_BACKEND_URL || 'http://localhost:8000';
-
 export interface ApiError extends Error {
   status?: number;
   data?: any;
+}
+
+export interface PageResult<T> {
+  items: T[];
+  page: number;
+  page_size: number;
+  total: number;
+  total_pages: number;
 }
 
 async function request(
@@ -18,21 +20,22 @@ async function request(
     ...(options.headers as Record<string, string>),
   };
 
-  headers['X-Admin-API-Key'] = ADMIN_API_KEY;
-
-  const res = await fetch(`${BACKEND_URL}${path}`, {
+  const res = await fetch(`/api/backend${path}`, {
     ...options,
     headers,
   });
 
   if (!res.ok) {
-    const err: ApiError = new Error(`API Error: ${res.statusText}`);
-    err.status = res.status;
+    let data: any;
     try {
-      err.data = await res.json();
+      data = await res.json();
     } catch {
-      err.data = await res.text();
+      data = await res.text();
     }
+    const message = typeof data?.detail === 'string' ? data.detail : `Request failed (${res.status})`;
+    const err: ApiError = new Error(message);
+    err.status = res.status;
+    err.data = data;
     throw err;
   }
 
@@ -81,6 +84,7 @@ export interface Assignment {
   status: string;
   published_message_id?: string | null;
   published_at?: string | null;
+  target_group_jid?: string | null;
   created_at: string;
   updated_at: string;
   attachments: Attachment[];
@@ -151,8 +155,11 @@ export interface AuditLog {
 
 export interface BotSetting {
   key: string;
-  value: string;
+  value: string | null;
   description?: string | null;
+  is_secret: boolean;
+  configured: boolean;
+  updated_at?: string | null;
 }
 
 export interface GatewayStatus {
@@ -161,20 +168,43 @@ export interface GatewayStatus {
   uptime?: number;
 }
 
+export interface AdminResourceRecord {
+  id: string;
+  kind: string;
+  name: string;
+  status: string;
+  version: number;
+  data: Record<string, unknown>;
+  created_at: string;
+  updated_at: string;
+}
+
 export const backend = {
   health: () => api.get('/health'),
+  whatsappStatus: () => api.get('/api/v1/admin/whatsapp-status'),
+  whatsappPairing: () => api.get('/api/v1/admin/whatsapp-pairing'),
+  whatsappMetrics: (range: '24h' | '7d' | '30d' = '30d') => api.get(`/api/v1/admin/whatsapp-metrics?range=${range}`),
 
   // Assignments
-  listAssignments: (status?: string) =>
-    api.get(`/api/v1/assignments${status ? `?status=${status}` : ''}`),
+  listAssignments: (params: { status?: string; search?: string; page?: number; page_size?: number; sort?: string; order?: string } = {}) => {
+    const query = new URLSearchParams();
+    Object.entries(params).forEach(([key, value]) => value !== undefined && value !== '' && query.set(key, String(value)));
+    return api.get(`/api/v1/assignments${query.size ? `?${query.toString()}` : ''}`);
+  },
   getAssignment: (id: string) => api.get(`/api/v1/assignments/${id}`),
+  createAssignment: (body: Omit<Assignment, 'id' | 'short_code' | 'created_at' | 'updated_at' | 'published_message_id' | 'published_at' | 'attachments'>) =>
+    api.post('/api/v1/assignments', body),
+  updateAssignment: (id: string, body: Partial<Assignment>) => api.patch(`/api/v1/assignments/${id}`, body),
   approveAssignment: (id: string, notes?: string) =>
     api.post(`/api/v1/assignments/${id}/approve`, { notes }),
   rejectAssignment: (id: string, reason?: string) =>
     api.post(`/api/v1/assignments/${id}/reject`, { reason }),
 
   // Admin / users
-  getMetrics: () => api.get('/api/v1/admin/metrics'),
+  getMetrics: (range: '24h' | '7d' | '30d' = '30d') => api.get(`/api/v1/admin/metrics?range=${range}`),
+  getAIOperations: () => api.get('/api/v1/admin/ai-operations'),
+  updateAIFallbackOrder: (providers: string[]) => api.put('/api/v1/admin/ai-operations/order', { providers }),
+  testAIProvider: () => api.post('/api/v1/admin/ai-operations/test'),
   listPending: () => api.get('/api/v1/admin/pending'),
   addAdmin: (phoneOrJid: string, name?: string, role?: string) =>
     api.post('/api/v1/admin/add', { phone_or_jid: phoneOrJid, name, role }),
@@ -183,22 +213,59 @@ export const backend = {
   triggerDigest: () => api.post('/api/v1/admin/trigger-digest'),
 
   // Notifications / queue
-  listNotifications: (status?: string) =>
-    api.get(`/api/v1/admin/notifications${status ? `?status=${status}` : ''}`),
+  listNotifications: (params: { status?: string; search?: string; page?: number; page_size?: number } = {}) => {
+    const query = new URLSearchParams();
+    Object.entries(params).forEach(([key, value]) => value !== undefined && value !== '' && query.set(key, String(value)));
+    return api.get(`/api/v1/admin/notifications${query.size ? `?${query.toString()}` : ''}`);
+  },
+  listDeadLetters: (params: { search?: string; page?: number; page_size?: number } = {}) => {
+    const query = new URLSearchParams(); Object.entries(params).forEach(([key, value]) => value !== undefined && value !== '' && query.set(key, String(value)));
+    return api.get(`/api/v1/admin/dead-letters${query.size ? `?${query.toString()}` : ''}`);
+  },
   retryNotification: (id: string) => api.post(`/api/v1/admin/notifications/${id}/retry`),
   cancelNotification: (id: string) => api.post(`/api/v1/admin/notifications/${id}/cancel`),
 
   // Administrators
-  listAdmins: () => api.get('/api/v1/admin/admins'),
+  listAdmins: (params: { search?: string; is_active?: boolean; page?: number; page_size?: number } = {}) => {
+    const query = new URLSearchParams();
+    Object.entries(params).forEach(([key, value]) => value !== undefined && value !== '' && query.set(key, String(value)));
+    return api.get(`/api/v1/admin/admins${query.size ? `?${query.toString()}` : ''}`);
+  },
 
-  // Bot settings
+  // Settings and audit logs
   listSettings: () => api.get('/api/v1/admin/settings'),
   setSetting: (key: string, value: string, description?: string) =>
     api.post('/api/v1/admin/settings', { key, value, description }),
   updateSetting: (key: string, value: string, description?: string) =>
-    api.patch(`/api/v1/admin/settings/${key}`, { value, description }),
-  deleteSetting: (key: string) => api.delete(`/api/v1/admin/settings/${key}`),
+    api.patch(`/api/v1/admin/settings/${encodeURIComponent(key)}`, { key, value, description }),
+  deleteSetting: (key: string) => api.delete(`/api/v1/admin/settings/${encodeURIComponent(key)}`),
 
-  // Audit logs
-  listAuditLogs: () => api.get('/api/v1/admin/audit-logs'),
+  listAuditLogs: (params: { search?: string; action?: string; actor?: string; date_from?: string; date_to?: string; page?: number; page_size?: number } = {}) => {
+    const query = new URLSearchParams();
+    Object.entries(params).forEach(([key, value]) => value !== undefined && value !== '' && query.set(key, String(value)));
+    return api.get(`/api/v1/admin/audit-logs${query.size ? `?${query.toString()}` : ''}`);
+  },
+  listAdminResources: (kind: string, params: { search?: string; status?: string; page?: number; page_size?: number; sort?: string; order?: string } = {}) => {
+    const query = new URLSearchParams({ kind });
+    Object.entries(params).forEach(([key, value]) => value !== undefined && value !== '' && query.set(key, String(value)));
+    return api.get(`/api/v1/admin/resources?${query.toString()}`);
+  },
+  createAdminResource: (kind: string, body: { name: string; status: string; data: Record<string, unknown> }) => api.post(`/api/v1/admin/resources/${encodeURIComponent(kind)}`, body),
+  updateAdminResource: (kind: string, id: string, body: { name: string; status: string; data: Record<string, unknown> }) => api.patch(`/api/v1/admin/resources/${encodeURIComponent(kind)}/${encodeURIComponent(id)}`, body),
+  deleteAdminResource: (kind: string, id: string) => api.delete(`/api/v1/admin/resources/${encodeURIComponent(kind)}/${encodeURIComponent(id)}`),
+  adminResourceVersions: (kind: string, id: string) => api.get(`/api/v1/admin/resources/${encodeURIComponent(kind)}/${encodeURIComponent(id)}/versions`),
+  globalSearch: (query: string) => api.get(`/api/v1/admin/search?q=${encodeURIComponent(query)}`),
+  environment: () => api.get('/api/v1/admin/environment'),
+  heartbeatPresence: () => api.post('/api/v1/admin/presence'),
+  billingSummary: (range: '24h' | '7d' | '30d' = '30d') => api.get(`/api/v1/admin/billing-summary?range=${range}`),
+  aiUsageSummary: (range: '24h' | '7d' | '30d' = '30d') => api.get(`/api/v1/admin/ai-usage/summary?range=${range}`),
+  listAIUsage: (params: { search?: string; feature?: string; success?: boolean; page?: number; page_size?: number } = {}) => {
+    const query = new URLSearchParams(); Object.entries(params).forEach(([key, value]) => value !== undefined && value !== '' && query.set(key, String(value)));
+    return api.get(`/api/v1/admin/ai-usage${query.size ? `?${query.toString()}` : ''}`);
+  },
+  exportAuditLogs: (params: { search?: string; action?: string; actor?: string; date_from?: string; date_to?: string } = {}) => {
+    const query = new URLSearchParams();
+    Object.entries(params).forEach(([key, value]) => value && query.set(key, value));
+    return api.get(`/api/v1/admin/audit-logs/export${query.size ? `?${query.toString()}` : ''}`);
+  },
 };

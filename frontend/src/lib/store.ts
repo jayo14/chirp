@@ -37,10 +37,16 @@ export const useToastStore = create<{
 
 export const useSidebarStore = create<{
   isMobileOpen: boolean;
+  isCollapsed: boolean;
   setMobileOpen: (open: boolean) => void;
   toggleMobile: () => void;
+  setCollapsed: (collapsed: boolean) => void;
+  toggleCollapsed: () => void;
 }>((set) => ({
   isMobileOpen: false,
+  isCollapsed: false,
   setMobileOpen: (open) => set({ isMobileOpen: open }),
   toggleMobile: () => set((state) => ({ isMobileOpen: !state.isMobileOpen })),
+  setCollapsed: (collapsed) => set({ isCollapsed: collapsed }),
+  toggleCollapsed: () => set((state) => ({ isCollapsed: !state.isCollapsed })),
 }));

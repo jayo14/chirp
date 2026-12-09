@@ -84,12 +84,13 @@ TableHead.displayName = 'TableHead';
 
 const TableCell = React.forwardRef<
   HTMLTableCellElement,
-  React.HTMLAttributes<HTMLTableCellElement> & { colSpan?: number; rowSpan?: number }
->(({ className, colSpan, rowSpan, ...props }, ref) => (
+  React.HTMLAttributes<HTMLTableCellElement> & { colSpan?: number; rowSpan?: number; label?: string }
+>(({ className, colSpan, rowSpan, label, ...props }, ref) => (
   <td
     ref={ref}
     colSpan={colSpan}
     rowSpan={rowSpan}
+    data-label={label}
     className={cn('p-4 align-middle [&:has([role=checkbox])]:pr-0', className)}
     {...props}
   />

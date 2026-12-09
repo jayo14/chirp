@@ -41,36 +41,47 @@ export function DialogForm({
   variant = 'default',
   className,
   contentClassName,
-  open = false,
+  open,
   onOpenChange,
 }: DialogFormProps) {
+  const [internalOpen, setInternalOpen] = React.useState(false);
+  const isControlled = open !== undefined;
+  const dialogOpen = isControlled ? open : internalOpen;
+  const handleOpenChange = (nextOpen: boolean) => {
+    if (!isControlled) setInternalOpen(nextOpen);
+    onOpenChange?.(nextOpen);
+  };
+
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open={dialogOpen} onOpenChange={handleOpenChange}>
       {trigger && <DialogTrigger asChild>{trigger}</DialogTrigger>}
       <DialogContent className={cn('max-w-md', contentClassName)}>
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
           {description && <DialogDescription>{description}</DialogDescription>}
         </DialogHeader>
-        <div className="pb-4">{children}</div>
-        <DialogFooter className="flex gap-2">
-          <Button
-            variant={variant === 'destructive' ? 'outline' : 'outline'}
-            onClick={() => onOpenChange?.(false)}
-            className="flex-1"
-            disabled={loading}
-          >
-            {cancelLabel}
-          </Button>
-          <Button
-            variant={variant === 'destructive' ? 'destructive' : 'default'}
-            onClick={onConfirm}
-            disabled={loading}
-            className="flex-1"
-          >
-            {loading ? 'Working…' : confirmLabel}
-          </Button>
-        </DialogFooter>
+        <form onSubmit={(event) => { event.preventDefault(); void onConfirm?.(); }}>
+          <div className="pb-4">{children}</div>
+          <DialogFooter className="flex gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => handleOpenChange(false)}
+              className="min-h-11 flex-1"
+              disabled={loading}
+            >
+              {cancelLabel}
+            </Button>
+            <Button
+              type="submit"
+              variant={variant === 'destructive' ? 'destructive' : 'default'}
+              disabled={loading}
+              className="min-h-11 flex-1"
+            >
+              {loading ? 'Working…' : confirmLabel}
+            </Button>
+          </DialogFooter>
+        </form>
       </DialogContent>
     </Dialog>
   );
@@ -110,7 +121,7 @@ export function ConfirmDialog({
           <Button
             variant="outline"
             onClick={() => onOpenChange(false)}
-            className="flex-1"
+            className="min-h-11 flex-1"
             disabled={loading}
           >
             {cancelLabel}
@@ -119,7 +130,7 @@ export function ConfirmDialog({
             variant={variant}
             onClick={onConfirm}
             disabled={loading}
-            className="flex-1"
+            className="min-h-11 flex-1"
           >
             {loading ? 'Working…' : confirmLabel}
           </Button>

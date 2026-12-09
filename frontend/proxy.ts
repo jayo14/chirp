@@ -1,9 +1,10 @@
 import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
+import { isAuthenticatedRequest } from '@/lib/server-auth';
 
-export function middleware(request: NextRequest) {
+export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
-  const isAuthenticated = request.cookies.get('chirp_admin_auth')?.value === 'true';
+  const isAuthenticated = isAuthenticatedRequest(request);
 
   // Protect dashboard routes
   if (pathname.startsWith('/dashboard') && !isAuthenticated) {

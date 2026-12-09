@@ -147,6 +147,7 @@ class AssignmentRepository:
         deadline_at: Optional[datetime] = None,
         deadline_clarification_needed: bool = False,
         submission_instructions: Optional[str] = None,
+        target_group_jid: Optional[str] = None,
         status: AssignmentStatus = AssignmentStatus.PENDING_REVIEW,
     ) -> Assignment:
         assignment = Assignment(
@@ -158,6 +159,7 @@ class AssignmentRepository:
             deadline_at=deadline_at,
             deadline_clarification_needed=deadline_clarification_needed,
             submission_instructions=submission_instructions,
+            target_group_jid=target_group_jid,
             status=status,
         )
         self.session.add(assignment)

@@ -33,10 +33,6 @@ export function StatCard({
   live = false,
   className,
 }: StatCardProps) {
-  const prefersReducedMotion =
-    typeof window !== 'undefined' &&
-    window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-
   return (
     <Card
       className={cn('p-5 border-line', className)}
@@ -90,10 +86,10 @@ export function StatCard({
           >
             {value}
           </span>
-          {live && !prefersReducedMotion && (
+          {live && (
             <span
               aria-hidden="true"
-              className="h-2 w-2 rounded-full bg-chirp-fresh animate-pulse"
+              className="h-2 w-2 rounded-full bg-chirp-fresh animate-pulse motion-reduce:animate-none"
             />
           )}
         </div>
@@ -123,9 +119,7 @@ export function StatStrip({ children, cols }: StatStripProps) {
     <div
       className={cn(
         'grid gap-4',
-        cols
-          ? `grid-cols-${cols.split(' ').length}`
-          : 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-4'
+        cols ?? 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-4'
       )}
     >
       {children}

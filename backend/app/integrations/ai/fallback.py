@@ -6,6 +6,7 @@ from backend.app.core.exceptions import AIExtractionException
 from backend.app.integrations.ai.base import AIProvider
 from backend.app.integrations.ai.mock import MockAIProvider
 from backend.app.schemas.assignment import AssignmentClassification, ExtractedAssignmentInfo
+from backend.app.services.ai_usage_context import runtime_fallback_order
 
 logger = logging.getLogger(__name__)
 
@@ -21,15 +22,25 @@ class FallbackAIProvider(AIProvider):
         self._emergency_fallback = MockAIProvider()
 
     async def _try_providers(self, fn, *args, **kwargs):
-        errors: List[str] = []
-        for idx, provider in enumerate(self.providers):
+        providers = list(self.providers)
+        saved_order = await runtime_fallback_order()
+        if saved_order and len(providers) > 1:
+            primary, fallbacks = providers[0], providers[1:]
+            def key(provider):
+                name = getattr(provider, "provider_name", None) or type(provider).__name__.replace("AIProvider", "").casefold()
+                model = getattr(provider, "model", "")
+                return f"{name.casefold()}:{model}"
+            by_key = {key(provider): provider for provider in fallbacks}
+            ordered = [by_key[item] for item in saved_order if item in by_key]
+            ordered.extend(provider for provider in fallbacks if provider not in ordered)
+            providers = [primary, *ordered]
+        for idx, provider in enumerate(providers):
             name = type(provider).__name__
             try:
                 return await fn(provider, *args, **kwargs)
             except Exception as e:
-                logger.warning(f"AI provider {name} (index {idx}) failed: {e}")
-                errors.append(f"{name}: {e}")
-                if idx < len(self.providers) - 1 and self.delay_between > 0:
+                logger.warning("AI provider %s (index %s) failed (%s)", name, idx, type(e).__name__)
+                if idx < len(providers) - 1 and self.delay_between > 0:
                     await asyncio.sleep(self.delay_between)
         # Emergency fallback: mock provider so the bot never goes dark
         logger.warning("All AI providers failed; using mock emergency fallback")

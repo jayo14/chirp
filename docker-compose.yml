@@ -80,6 +80,7 @@ services:
       GATEWAY_PORT: 3000
       BACKEND_WEBHOOK_URL: http://backend:8000/api/v1/webhook/whatsapp
       WHATSAPP_GATEWAY_SECRET: ${WHATSAPP_GATEWAY_SECRET:?WHATSAPP_GATEWAY_SECRET must be set in .env}
+      GATEWAY_QR_PASSWORD: ${GATEWAY_QR_PASSWORD:?GATEWAY_QR_PASSWORD must be set in .env}
       AUTO_CONNECT_WHATSAPP: "true"
     volumes:
       - whatsapp_auth:/app/auth_info_baileys

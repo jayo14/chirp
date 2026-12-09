@@ -1,264 +1,190 @@
 'use client';
 
-import React from 'react';
+import * as React from 'react';
 import { DashboardLayoutHeader } from '@/components/top-nav';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { SecretField } from '@/components/secret-field';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { Badge } from '@/components/ui/badge';
 import { Icon } from '@/components/ui/icon';
-import { cn } from '@/lib/utils';
+import { DialogForm, ConfirmDialog } from '@/components/dialog-form';
+import { SecretField } from '@/components/secret-field';
 import { backend } from '@/lib/api';
+import type { BotSetting } from '@/lib/api';
 import { useToast } from '@/lib/hooks';
-import { DialogForm } from '@/components/dialog-form';
+import { AdminResourceWorkbench } from '@/components/admin-resource-workbench';
 
-interface BotSetting {
-  key: string;
-  value: string;
-  description?: string | null;
+type SettingDraft = { key: string; value: string; description: string; isSecret: boolean };
+const emptyDraft = (): SettingDraft => ({ key: '', value: '', description: '', isSecret: false });
+
+function SettingDialog({
+  title,
+  draft,
+  onDraft,
+  onSave,
+  busy,
+  editing,
+  open,
+  onOpenChange,
+}: {
+  title: string;
+  draft: SettingDraft;
+  onDraft: (draft: SettingDraft) => void;
+  onSave: () => Promise<void>;
+  busy: boolean;
+  editing: boolean;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+}) {
+  const secret = draft.isSecret || /key|secret|token|password|credential|auth|private|signing|cookie|jwt|webhook/i.test(draft.key);
+  return (
+    <DialogForm
+      title={title}
+      description={secret ? 'Sensitive values are write-only. The saved value cannot be viewed here.' : undefined}
+      confirmLabel={editing ? 'Save changes' : 'Add setting'}
+      onConfirm={onSave}
+      loading={busy}
+      open={open}
+      onOpenChange={onOpenChange}
+      trigger={editing ? undefined : <Button className="min-h-11"><Icon name="add" className="mr-2 h-4 w-4" />Add setting</Button>}
+    >
+      <div className="space-y-4">
+        <div className="space-y-2">
+          <Label htmlFor={`${editing ? 'edit' : 'new'}-setting-key`}>Key</Label>
+          <Input id={`${editing ? 'edit' : 'new'}-setting-key`} value={draft.key} disabled={editing} autoComplete="off" onChange={(event) => onDraft({ ...draft, key: event.target.value })} required maxLength={100} />
+        </div>
+        <div className="space-y-2">
+          <Label htmlFor={`${editing ? 'edit' : 'new'}-setting-value`}>Value</Label>
+          {secret ? (
+            <SecretField id={`${editing ? 'edit' : 'new'}-setting-value`} value={draft.value} placeholder={editing ? 'Enter a new value to replace the saved secret' : 'Enter secret'} onChange={(value) => onDraft({ ...draft, value })} />
+          ) : (
+            <Input id={`${editing ? 'edit' : 'new'}-setting-value`} value={draft.value} autoComplete="off" onChange={(event) => onDraft({ ...draft, value: event.target.value })} required />
+          )}
+        </div>
+        <div className="space-y-2">
+          <Label htmlFor={`${editing ? 'edit' : 'new'}-setting-description`}>Description</Label>
+          <Input id={`${editing ? 'edit' : 'new'}-setting-description`} value={draft.description} onChange={(event) => onDraft({ ...draft, description: event.target.value })} maxLength={255} />
+        </div>
+      </div>
+    </DialogForm>
+  );
 }
 
 export default function SettingsPage() {
   const [settings, setSettings] = React.useState<BotSetting[]>([]);
   const [loading, setLoading] = React.useState(true);
-  const [addDialogOpen, setAddDialogOpen] = React.useState(false);
-  const [editDialogOpen, setEditDialogOpen] = React.useState<BotSetting | null>(null);
-  const [newKey, setNewKey] = React.useState('');
-  const [newValue, setNewValue] = React.useState('');
-  const [newDesc, setNewDesc] = React.useState('');
-  const [editKey, setEditKey] = React.useState('');
-  const [editValue, setEditValue] = React.useState('');
-  const [editDesc, setEditDesc] = React.useState('');
+  const [loadError, setLoadError] = React.useState<string | null>(null);
+  const [saving, setSaving] = React.useState(false);
+  const [dialogOpen, setDialogOpen] = React.useState(false);
+  const [draft, setDraft] = React.useState<SettingDraft>(emptyDraft());
+  const [editing, setEditing] = React.useState(false);
+  const [deleteKey, setDeleteKey] = React.useState<string | null>(null);
+  const [deleting, setDeleting] = React.useState(false);
   const { toast } = useToast();
 
-  React.useEffect(() => {
-    loadSettings();
-  }, []);
-
-  async function loadSettings() {
+  const load = React.useCallback(async () => {
     setLoading(true);
     try {
-      const data = await backend.listSettings();
-      setSettings(Array.isArray(data) ? data : []);
-    } catch (err) {
-      toast({ title: 'Failed to load settings', type: 'error' });
-      console.error(err);
+      const result = await backend.listSettings();
+      setSettings(result);
+      setLoadError(null);
+    } catch {
+      setLoadError('Settings could not be loaded. Check your connection and try again.');
+      toast({ title: 'Could not load settings', description: 'Check your connection and try again.', type: 'error' });
     } finally {
       setLoading(false);
     }
+  }, [toast]);
+
+  React.useEffect(() => { void load(); }, [load]);
+
+  function beginEdit(setting: BotSetting) {
+    setEditing(true);
+    setDraft({ key: setting.key, value: setting.is_secret ? '' : setting.value ?? '', description: setting.description ?? '', isSecret: setting.is_secret });
+    setDialogOpen(true);
   }
 
-  async function handleAddSetting() {
-    if (!newKey) return;
+  async function save() {
+    const key = draft.key.trim();
+    if (!key || (!draft.value && !(editing && settings.find((item) => item.key === key)?.is_secret))) {
+      toast({ title: 'Enter a value', description: 'A setting value is required.', type: 'error' });
+      return;
+    }
+    setSaving(true);
     try {
-      await backend.setSetting(newKey, newValue, newDesc || undefined);
-      toast({ title: 'Setting added', type: 'success' });
-      setAddDialogOpen(false);
-      setNewKey('');
-      setNewValue('');
-      setNewDesc('');
-      loadSettings();
-    } catch (err) {
-      toast({ title: 'Failed to add setting', type: 'error' });
+      // For write-only secrets, an empty edit preserves the existing server value.
+      if (editing && draft.isSecret && !draft.value) {
+        toast({ title: 'Secret unchanged', description: 'Enter a replacement value to rotate this secret.', type: 'error' });
+        return;
+      }
+      if (editing) await backend.updateSetting(key, draft.value, draft.description);
+      else await backend.setSetting(key, draft.value, draft.description);
+      toast({ title: editing ? 'Setting updated' : 'Setting added', type: 'success' });
+      setDialogOpen(false);
+      setDraft(emptyDraft());
+      await load();
+    } catch (error) {
+      toast({ title: 'Setting was not saved', description: error instanceof Error ? error.message : 'Try again.', type: 'error' });
+    } finally {
+      setSaving(false);
     }
   }
 
-  async function handleSaveSetting() {
-    if (!editDialogOpen) return;
+  async function removeSetting() {
+    if (!deleteKey) return;
+    setDeleting(true);
     try {
-      await backend.updateSetting(editDialogOpen.key, editValue, editDesc || undefined);
-      toast({ title: 'Setting updated', type: 'success' });
-      setEditDialogOpen(null);
-      loadSettings();
-    } catch (err) {
-      toast({ title: 'Failed to update setting', type: 'error' });
-    }
-  }
-
-  async function deleteSetting(key: string) {
-    if (!window.confirm(`Delete setting "${key}"?`)) return;
-    try {
-      await backend.deleteSetting(key);
+      await backend.deleteSetting(deleteKey);
       toast({ title: 'Setting deleted', type: 'success' });
-      loadSettings();
-    } catch (err) {
-      toast({ title: 'Failed to delete setting', type: 'error' });
+      setDeleteKey(null);
+      await load();
+    } catch (error) {
+      toast({ title: 'Setting was not deleted', description: error instanceof Error ? error.message : 'Try again.', type: 'error' });
+    } finally {
+      setDeleting(false);
     }
   }
 
   return (
-    <div className="space-y-8">
-      <DashboardLayoutHeader
-        title="System Settings"
-        description="Manage platform configuration as key/value settings."
-      />
-
+    <div className="space-y-6">
+      <DashboardLayoutHeader title="System Settings" description="Manage persisted bot configuration. Sensitive values are write-only in this console." actions={
+        <SettingDialog
+          title={editing ? 'Edit setting' : 'Add setting'}
+          draft={draft}
+          onDraft={setDraft}
+          onSave={save}
+          busy={saving}
+          editing={editing}
+          open={dialogOpen}
+          onOpenChange={(open) => { setDialogOpen(open); if (!open) { setDraft(emptyDraft()); setEditing(false); } }}
+        />
+      } />
       <Card>
-        <CardHeader className="flex items-center justify-between">
-          <CardTitle>Configuration Settings</CardTitle>
-          <DialogForm
-            trigger={
-              <Button variant="outline" size="sm" className="flex items-center gap-1">
-                <Icon name="add" className="h-4 w-4" /> Add Setting
-              </Button>
-            }
-            title="Add Setting"
-            description="Add a new configuration key/value pair."
-            confirmLabel="Add"
-            onConfirm={handleAddSetting}
-          >
-            <div className="space-y-4">
-              <div className="space-y-2">
-                <Label htmlFor="setting-key">Key</Label>
-                <Input
-                  id="setting-key"
-                  value={newKey}
-                  onChange={(e) => setNewKey(e.target.value)}
-                  placeholder="e.g. ai_provider"
-                  required
-                />
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="setting-value">Value</Label>
-                <Input
-                  id="setting-value"
-                  value={newValue}
-                  onChange={(e) => setNewValue(e.target.value)}
-                  placeholder="e.g. openai_compatible"
-                  required
-                />
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="setting-desc">Description (optional)</Label>
-                <Input
-                  id="setting-desc"
-                  value={newDesc}
-                  onChange={(e) => setNewDesc(e.target.value)}
-                  placeholder="Human-readable description"
-                />
-              </div>
-            </div>
-          </DialogForm>
-        </CardHeader>
+        <CardHeader><CardTitle>Configuration</CardTitle></CardHeader>
         <CardContent>
           <div className="overflow-x-auto">
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Key</TableHead>
-                  <TableHead>Value</TableHead>
-                  <TableHead>Description</TableHead>
-                  <TableHead className="text-right">Actions</TableHead>
-                </TableRow>
-              </TableHeader>
+            <Table className="dashboard-data-table">
+              <TableHeader><TableRow><TableHead>Key</TableHead><TableHead>Value</TableHead><TableHead>Description</TableHead><TableHead>Updated</TableHead><TableHead className="text-right">Actions</TableHead></TableRow></TableHeader>
               <TableBody>
-                {loading ? (
-                  <TableRow>
-                    <TableCell colSpan={4} className="h-32 flex items-center justify-center text-muted-foreground">
-                      Loading settings…
-                    </TableCell>
+                {loading ? <TableRow><TableCell colSpan={5} className="h-24 text-center text-muted-foreground">Loading settings…</TableCell></TableRow> : loadError ? <TableRow><TableCell colSpan={5} className="h-24 text-center text-muted-foreground">{loadError}<Button variant="link" onClick={() => void load()}>Retry</Button></TableCell></TableRow> : settings.length === 0 ? <TableRow><TableCell colSpan={5} className="h-24 text-center text-muted-foreground">No settings configured.</TableCell></TableRow> : settings.map((setting) => (
+                  <TableRow key={setting.key}>
+                    <TableCell label="Key" className="font-mono text-xs">{setting.key}</TableCell>
+                    <TableCell label="Value">{setting.is_secret ? <Badge variant="outline">{setting.configured ? 'Configured · hidden' : 'Not configured'}</Badge> : <span className="max-w-xs break-all">{setting.value}</span>}</TableCell>
+                    <TableCell label="Description">{setting.description || '—'}</TableCell>
+                    <TableCell label="Updated">{setting.updated_at ? new Date(setting.updated_at).toLocaleString() : '—'}</TableCell>
+                    <TableCell label="Actions" className="text-right"><div className="flex justify-end gap-2"><Button variant="outline" size="sm" className="min-h-11" onClick={() => beginEdit(setting)}>{setting.is_secret ? 'Rotate' : 'Edit'}</Button><Button variant="ghost" size="icon" className="h-11 w-11" aria-label={`Delete ${setting.key}`} onClick={() => setDeleteKey(setting.key)}><Icon name="delete" className="h-4 w-4" /></Button></div></TableCell>
                   </TableRow>
-                ) : settings.length === 0 ? (
-                  <TableRow>
-                    <TableCell colSpan={4} className="h-32 flex items-center justify-center text-muted-foreground">
-                      No settings configured. Add your first setting above.
-                    </TableCell>
-                  </TableRow>
-                ) : (
-                  settings.map((s) => (
-                    <TableRow key={s.key}>
-                      <TableCell className="font-mono text-xs font-medium">{s.key}</TableCell>
-                      <TableCell>
-                        {s.key.toLowerCase().includes('key') ||
-                        s.key.toLowerCase().includes('secret') ||
-                        s.key.toLowerCase().includes('token') || s.key.toLowerCase().includes('password') ? (
-                          <SecretField
-                            value={s.value}
-                            onChange={(v) => setEditValue(v)}
-                            disabled
-                          />
-                        ) : (
-                          <span className="text-xs font-mono text-muted-foreground truncate" style={{ maxWidth: 200 }}>
-                            {s.value}
-                          </span>
-                        )}
-                      </TableCell>
-                      <TableCell className="text-xs text-muted-foreground truncate" style={{ maxWidth: 200 }}>
-                        {s.description || '—'}
-                      </TableCell>
-                      <TableCell className="text-right">
-                        <div className="flex items-center justify-end gap-1.5">
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            onClick={() => {
-                              setEditDialogOpen(s);
-                              setEditKey(s.key);
-                              setEditValue(s.value);
-                              setEditDesc(s.description || '');
-                            }}
-                            aria-label="Edit setting"
-                          >
-                            <Icon name="edit" className="h-3 w-3" />
-                          </Button>
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            onClick={() => deleteSetting(s.key)}
-                            className="text-destructive hover:bg-destructive/10"
-                            aria-label="Delete setting"
-                          >
-                            <Icon name="delete" className="h-3 w-3" />
-                          </Button>
-                        </div>
-                      </TableCell>
-                    </TableRow>
-                  ))
-                )}
+                ))}
               </TableBody>
             </Table>
           </div>
         </CardContent>
       </Card>
-
-      {editDialogOpen && (
-        <DialogForm
-          trigger={<div />}
-          open={true}
-          onOpenChange={(open) => setEditDialogOpen(open ? editDialogOpen : null)}
-          title="Edit Setting"
-          description={`Edit the value for "${editDialogOpen.key}".`}
-          confirmLabel="Save"
-          onConfirm={handleSaveSetting}
-        >
-          <div className="space-y-4">
-            <div className="space-y-2">
-              <Label htmlFor="edit-setting-key">Key</Label>
-              <Input id="edit-setting-key" value={editKey} readOnly className="bg-muted" />
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="edit-setting-value">Value</Label>
-              <Input
-                id="edit-setting-value"
-                value={editValue}
-                onChange={(e) => setEditValue(e.target.value)}
-                required
-              />
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="edit-setting-desc">Description (optional)</Label>
-              <Input
-                id="edit-setting-desc"
-                value={editDesc}
-                onChange={(e) => setEditDesc(e.target.value)}
-              />
-            </div>
-          </div>
-        </DialogForm>
-      )}
+      <AdminResourceWorkbench kind="feature_flags" title="Feature flags" description="Runtime flags currently supported: whatsapp_ingestion (stops new inbound processing) and weekly_digest_scheduling (stops new scheduled and manual digests). Missing flags default to enabled to preserve current behavior." statuses={['enabled', 'disabled']} fields={[{ key: 'description', label: 'Description' }]} />
+      <AdminResourceWorkbench kind="rate_limits" title="Rate limits" description="Active limits are enforced server-side using shared database counters. The admin API and inbound WhatsApp webhook are supported scopes." statuses={['active', 'disabled']} fields={[{ key: 'scope', label: 'Scope (admin_api or whatsapp_webhook)', required: true }, { key: 'requests', label: 'Requests', type: 'number', required: true }, { key: 'window_seconds', label: 'Window (seconds)', type: 'number', required: true }]} />
+      <ConfirmDialog open={Boolean(deleteKey)} onOpenChange={(open) => !open && setDeleteKey(null)} title="Delete setting?" description={`This removes ${deleteKey ?? 'this setting'} from persisted configuration.`} confirmLabel="Delete setting" loading={deleting} onConfirm={removeSetting} />
     </div>
   );
 }

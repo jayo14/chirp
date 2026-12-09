@@ -81,6 +81,7 @@ class AssignmentOut(AssignmentBase):
     status: AssignmentStatus
     published_message_id: Optional[str] = None
     published_at: Optional[datetime] = None
+    target_group_jid: Optional[str] = None
     created_at: datetime
     updated_at: datetime
     attachments: List[AttachmentOut] = Field(default_factory=list)

@@ -38,21 +38,55 @@ const authMiddleware = (req: Request, res: Response, next: NextFunction): void =
   next();
 };
 
+// The QR code can link the entire WhatsApp account, so require gateway credentials
+// for both its HTML page and the QR/status data it requests.
+const operatorAuth = (req: Request, res: Response, next: NextFunction): void => {
+  const authorization = req.headers.authorization;
+  const basicToken = authorization?.startsWith('Basic ') ? authorization.slice(6) : '';
+  let basicValid = false;
+  try {
+    const decoded = Buffer.from(basicToken, 'base64').toString('utf8');
+    const separator = decoded.indexOf(':');
+    const username = separator >= 0 ? decoded.slice(0, separator) : '';
+    const password = separator >= 0 ? decoded.slice(separator + 1) : '';
+    const expected = Buffer.from(CONFIG.qrPassword, 'utf8');
+    const provided = Buffer.from(password, 'utf8');
+    basicValid = Boolean(CONFIG.qrPassword) && username === 'operator' && provided.length === expected.length && crypto.timingSafeEqual(provided, expected);
+  } catch {
+    basicValid = false;
+  }
+
+  const gatewayHeader = req.headers['x-gateway-secret'];
+  const headerValid = typeof gatewayHeader === 'string' && (() => {
+    const provided = Buffer.from(gatewayHeader, 'utf8');
+    const expected = Buffer.from(CONFIG.gatewaySecret, 'utf8');
+    return provided.length === expected.length && crypto.timingSafeEqual(provided, expected);
+  })();
+
+  if (!basicValid && !headerValid) {
+    res.setHeader('WWW-Authenticate', 'Basic realm="Chirp WhatsApp Gateway"');
+    res.status(401).json({ error: 'Authentication required' });
+    return;
+  }
+  next();
+};
+
 // Health and status endpoints
 app.get('/health', (_req: Request, res: Response) => {
   const status = connection.getStatus();
   res.json({
     status: 'ok',
-    gateway: status,
+    gateway: { status: status.status },
   });
 });
 
-app.get('/status', (_req: Request, res: Response) => {
+app.get('/status', operatorAuth, (_req: Request, res: Response) => {
+  res.set('Cache-Control', 'no-store');
   res.json(connection.getStatus());
 });
 
 // QR code display endpoints (UI-friendly WhatsApp linking)
-app.get('/qr.png', (_req: Request, res: Response) => {
+app.get('/qr.png', operatorAuth, (_req: Request, res: Response) => {
   const status = connection.getStatus();
   if (!status.qrCode) {
     res.status(404).json({ error: 'No QR code available' });
@@ -136,15 +170,16 @@ const QR_PAGE = `
 </html>
 `;
 
-app.get('/qr', (_req: Request, res: Response) => {
+app.get('/qr', operatorAuth, (_req: Request, res: Response) => {
   res.set('Content-Type', 'text/html');
   res.set('Cache-Control', 'no-cache, no-store, must-revalidate');
   res.send(QR_PAGE);
 });
 
-app.get('/', (_req: Request, res: Response) => {
+app.get('/', operatorAuth, (_req: Request, res: Response) => {
   const status = connection.getStatus();
   if (status.status === 'connected') {
+    res.set('Cache-Control', 'no-store');
     res.json({ status: 'connected', phone: status.connectedPhone });
     return;
   }

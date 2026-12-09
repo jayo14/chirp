@@ -120,7 +120,9 @@ class PublishingService:
         notification_repo: NotificationRepository,
         target_group_jid: Optional[str] = None,
     ) -> bool:
-        group_jid = target_group_jid or settings.CLASS_GROUP_JID
+        group_jid = target_group_jid or assignment.target_group_jid or settings.CLASS_GROUP_JID
+        if not group_jid:
+            raise RuntimeError("No WhatsApp class group is configured for this assignment")
         message_text = self.format_announcement(assignment)
 
         published_msg_id = None

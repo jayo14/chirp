@@ -9,6 +9,7 @@ from backend.app.models.notification import (
     NotificationType,
     NotificationStatus,
 )
+from backend.app.services.error_redaction import redact_error
 
 
 class NotificationRepository:
@@ -136,7 +137,7 @@ class NotificationRepository:
         notification = await self.session.get(ScheduledNotification, notification_id)
         if notification:
             notification.retry_count += 1
-            notification.last_error = error
+            notification.last_error = redact_error(error)
             if notification.retry_count >= notification.max_retries:
                 notification.status = NotificationStatus.FAILED
             else:
@@ -161,7 +162,7 @@ class NotificationRepository:
 
     async def retry(self, notification_id: str) -> Optional[ScheduledNotification]:
         notification = await self.session.get(ScheduledNotification, notification_id)
-        if not notification:
+        if not notification or notification.status != NotificationStatus.FAILED:
             return None
         notification.status = NotificationStatus.PENDING
         notification.last_error = None
@@ -172,7 +173,7 @@ class NotificationRepository:
 
     async def cancel(self, notification_id: str) -> Optional[ScheduledNotification]:
         notification = await self.session.get(ScheduledNotification, notification_id)
-        if not notification:
+        if not notification or notification.status != NotificationStatus.PENDING:
             return None
         notification.status = NotificationStatus.CANCELLED
         await self.session.flush()

@@ -1,5 +1,6 @@
 import logging
 import asyncio
+import time
 from typing import Optional
 import httpx
 from backend.app.core.config import settings
@@ -8,6 +9,7 @@ from backend.app.schemas.assignment import AssignmentClassification, ExtractedAs
 from backend.app.integrations.ai.base import AIProvider
 from backend.app.integrations.ai.mock import MockAIProvider
 from backend.app.integrations.ai.json_utils import parse_clean_json
+from backend.app.services.ai_usage_context import apply_admin_prompt, record_ai_provider_call
 
 logger = logging.getLogger(__name__)
 
@@ -97,6 +99,7 @@ Return ONLY a JSON object:
   "reasoning": "brief explanation"
 }}
 """
+        prompt = await apply_admin_prompt("assignment_classification", prompt)
         headers = {
             "Authorization": f"Bearer {self.api_key}",
             "Content-Type": "application/json",
@@ -107,6 +110,8 @@ Return ONLY a JSON object:
             "response_format": {"type": "json_object"},
         }
 
+        started = time.perf_counter()
+        usage = {}
         try:
             timeout = 20.0
             async with httpx.AsyncClient(timeout=timeout) as client:
@@ -114,13 +119,23 @@ Return ONLY a JSON object:
                     client, f"{self.base_url}/chat/completions", payload, headers, timeout
                 )
                 data = res.json()
+                usage = data.get("usage") or {}
                 content = data["choices"][0]["message"]["content"]
                 parsed = parse_clean_json(content)
-                return AssignmentClassification(**parsed)
+                result = AssignmentClassification(**parsed)
+                await record_ai_provider_call(provider=self.provider_name, model=self.model, feature="assignment_classification",
+                    success=True, latency_ms=round((time.perf_counter() - started) * 1000),
+                    input_tokens=usage.get("prompt_tokens", usage.get("input_tokens")),
+                    output_tokens=usage.get("completion_tokens", usage.get("output_tokens")))
+                return result
         except Exception as e:
-            logger.error(f"{self.provider_name} classification error: {str(e)}")
+            await record_ai_provider_call(provider=self.provider_name, model=self.model, feature="assignment_classification",
+                success=False, latency_ms=round((time.perf_counter() - started) * 1000),
+                input_tokens=usage.get("prompt_tokens", usage.get("input_tokens")),
+                output_tokens=usage.get("completion_tokens", usage.get("output_tokens")))
+            logger.error("%s classification failed (%s)", self.provider_name, type(e).__name__)
             if settings.APP_ENV in ["production", "staging"] or settings.AI_PROVIDER != "mock":
-                raise AIExtractionException(f"{self.provider_name} classification failed: {str(e)}") from e
+                raise AIExtractionException(f"{self.provider_name} classification failed") from None
             return await self.fallback.classify_message(text, has_media)
 
     async def extract_assignment(
@@ -144,6 +159,7 @@ Return ONLY a JSON object:
             "description, questions, deadline_iso, deadline_clarification_needed, submission_instructions, "
             "confidence, notes_or_warnings."
         )
+        text_prompt = await apply_admin_prompt("assignment_extraction", text_prompt)
 
         if media_base64 and mime_type and mime_type.startswith("image/"):
             message_content = [
@@ -163,6 +179,8 @@ Return ONLY a JSON object:
             "response_format": {"type": "json_object"},
         }
 
+        started = time.perf_counter()
+        usage = {}
         try:
             timeout = 30.0
             async with httpx.AsyncClient(timeout=timeout) as client:
@@ -170,13 +188,23 @@ Return ONLY a JSON object:
                     client, f"{self.base_url}/chat/completions", payload, headers, timeout
                 )
                 data = res.json()
+                usage = data.get("usage") or {}
                 content = data["choices"][0]["message"]["content"]
                 parsed = parse_clean_json(content)
-                return ExtractedAssignmentInfo(**parsed)
+                result = ExtractedAssignmentInfo(**parsed)
+                await record_ai_provider_call(provider=self.provider_name, model=self.model, feature="assignment_extraction",
+                    success=True, latency_ms=round((time.perf_counter() - started) * 1000),
+                    input_tokens=usage.get("prompt_tokens", usage.get("input_tokens")),
+                    output_tokens=usage.get("completion_tokens", usage.get("output_tokens")))
+                return result
         except Exception as e:
-            logger.error(f"{self.provider_name} extraction error: {str(e)}")
+            await record_ai_provider_call(provider=self.provider_name, model=self.model, feature="assignment_extraction",
+                success=False, latency_ms=round((time.perf_counter() - started) * 1000),
+                input_tokens=usage.get("prompt_tokens", usage.get("input_tokens")),
+                output_tokens=usage.get("completion_tokens", usage.get("output_tokens")))
+            logger.error("%s extraction failed (%s)", self.provider_name, type(e).__name__)
             if settings.APP_ENV in ["production", "staging"] or settings.AI_PROVIDER != "mock":
-                raise AIExtractionException(f"{self.provider_name} extraction failed: {str(e)}") from e
+                raise AIExtractionException(f"{self.provider_name} extraction failed") from None
             return await self.fallback.extract_assignment(
                 text, media_base64, mime_type, extracted_doc_text
             )
