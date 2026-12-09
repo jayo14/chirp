@@ -1,13 +1,18 @@
 import type { Metadata } from 'next';
+import { Figtree, Nunito } from 'next/font/google';
 import './globals.css';
 import { Providers } from '@/components/providers';
 
+const figtree = Figtree({ subsets: ['latin'], variable: '--font-figtree', weight: ['300', '400', '500', '600', '700', '800', '900'] });
+const nunito = Nunito({ subsets: ['latin'], variable: '--font-nunito', weight: ['400', '600', '700', '800', '900'] });
+
+const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || 'http://localhost:3000';
 
 export const metadata: Metadata = {
+  metadataBase: new URL(SITE_URL),
   title: 'Chirp Super Admin',
   description: 'Super Admin Dashboard for Chirp Class Assignment Bot',
 };
-
 
 export default function RootLayout({
   children,
@@ -15,18 +20,16 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" className="h-full" suppressHydrationWarning>
+    <html lang="en" className={`${figtree.variable} ${nunito.variable} h-full`} suppressHydrationWarning>
       <head>
+        {/* Material Symbols Rounded (icon font) */}
         <link
           rel="stylesheet"
           href="https://fonts.googleapis.com/css2?family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200"
-        />
-        <link
-          rel="stylesheet"
-          href="https://fonts.googleapis.com/css2?family=Figtree:ital,wght@0,300;0,400;0,500;0,600;0,700;1,400&family=Nunito:ital,wght@0,400;0,600;0,700;0,800;0,900;1,400&display=swap"
+          crossOrigin="anonymous"
         />
       </head>
-      <body >
+      <body className={figtree.className}>
         <Providers>{children}</Providers>
       </body>
     </html>
