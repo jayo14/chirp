@@ -44,7 +44,7 @@ export function TopNav() {
     const start = () => {
       if (timer !== undefined) window.clearInterval(timer);
       void heartbeat();
-      timer = window.setInterval(() => void heartbeat(), 30_000);
+      timer = window.setInterval(() => void heartbeat(), 60_000);
     };
     start();
     document.addEventListener('visibilitychange', start);

@@ -30,7 +30,8 @@ export default function WhatsAppPage() {
   const [qrLoading, setQrLoading] = React.useState(false);
   const [messageMetrics, setMessageMetrics] = React.useState<any>(null);
   const [metricRange, setMetricRange] = React.useState<'24h' | '7d' | '30d'>('30d');
-  useVisiblePolling(() => setRefreshKey((key) => key + 1), 20000);
+  // Poll only while the tab is visible; 30s is enough for gateway/health metrics.
+  useVisiblePolling(() => setRefreshKey((key) => key + 1), 30000);
   const { toast } = useToast();
 
   React.useEffect(() => {
@@ -65,7 +66,7 @@ export default function WhatsAppPage() {
     } catch (error) { toast({ title: 'Could not load pairing QR', description: error instanceof Error ? error.message : 'Check gateway availability and retry.', type: 'error' }); }
     finally { setQrLoading(false); }
   }, [toast]);
-  useVisiblePolling(() => { if (qrOpen && !connected) void loadQr(); }, 15000);
+  useVisiblePolling(() => { if (qrOpen && !connected) void loadQr(); }, 30000);
 
   return (
     <div className="space-y-8">
