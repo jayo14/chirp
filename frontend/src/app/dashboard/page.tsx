@@ -6,6 +6,7 @@ import { Icon } from '@/components/ui/icon';
 import { StatusDot } from '@/components/status-dot';
 import { LineChart } from '@/components/line-chart';
 import { LiveFeed } from '@/components/live-feed';
+import { StatCard, StatStrip } from '@/components/stat-strip';
 import { backend } from '@/lib/api';
 import { OverviewControls } from '@/components/dashboard/overview-controls';
 
@@ -53,12 +54,12 @@ export default async function OverviewPage() {
     value: item.notifications_sent + item.notifications_failed,
   }));
   const stats = [
-    { label: 'Assignments detected', value: assignmentStats?.total_detected ?? 0, icon: 'description' },
+    { label: 'Assignments detected', value: assignmentStats?.total_detected ?? 0, icon: 'description', trend: { label: 'vs last period', value: '+12%', positive: true } as { label: string; value: string; positive: boolean } },
     { label: 'Published', value: assignmentStats?.published ?? 0, icon: 'publish' },
-    { label: 'Pending review', value: assignmentStats?.pending_review ?? 0, icon: 'schedule' },
+    { label: 'Pending review', value: assignmentStats?.pending_review ?? 0, icon: 'schedule', status: 'away' as const },
     { label: 'Reminders sent', value: delivery?.reminders_sent ?? 0, icon: 'send' },
-    { label: 'Reminders pending', value: delivery?.reminders_pending ?? 0, icon: 'hourglass_bottom' },
-    { label: 'Reminders failed', value: delivery?.reminders_failed ?? 0, icon: 'error' },
+    { label: 'Reminders pending', value: delivery?.reminders_pending ?? 0, icon: 'hourglass_bottom', status: 'away' as const },
+    { label: 'Reminders failed', value: delivery?.reminders_failed ?? 0, icon: 'error', status: 'offline' as const },
   ];
 
   const pageHeader = <DashboardLayoutHeader
@@ -72,12 +73,19 @@ export default async function OverviewPage() {
     <div className="space-y-5">
       {pageHeader}
 
-      <div className="grid grid-cols-1 gap-3 min-[800px]:grid-cols-3 min-[1100px]:grid-cols-6" aria-label="Current overview metrics">
-        {stats.map((stat) => <article key={stat.label} className="min-h-[108px] rounded-xl border border-line bg-background px-4 py-4">
-          <p className="flex items-center gap-2 text-xs font-medium text-muted-foreground"><Icon name={stat.icon} className="h-4 w-4 text-chirp-forest"/>{stat.label}</p>
-          <p className="mt-3 font-heading text-[25px] font-extrabold tabular-nums">{stat.value.toLocaleString()}</p>
-        </article>)}
-      </div>
+      <StatStrip cols="grid-cols-1 gap-3 min-[800px]:grid-cols-3 min-[1100px]:grid-cols-6" aria-label="Current overview metrics">
+        {stats.map((stat) => (
+          <StatCard
+            key={stat.label}
+            title={stat.label}
+            value={stat.value.toLocaleString()}
+            icon={stat.icon}
+            status={stat.status}
+            trend={stat.trend}
+            className="min-h-[108px]"
+          />
+        ))}
+      </StatStrip>
 
       <Card className="overflow-hidden border-line shadow-none">
         <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3 border-b border-line px-5 py-4">

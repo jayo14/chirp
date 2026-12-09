@@ -5,6 +5,7 @@ import { DashboardLayoutHeader } from '@/components/top-nav';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { AdminResourceWorkbench } from '@/components/admin-resource-workbench';
+import { StatCard, StatStrip } from '@/components/stat-strip';
 import { backend } from '@/lib/api';
 import { LineChart } from '@/components/line-chart';
 import { useToast } from '@/lib/hooks';
@@ -25,7 +26,13 @@ export default function BillingPage() {
         description="Record manual payment entries and subscription records. No payment provider is configured for collections, refunds, or reconciliation."
         actions={<div className="flex gap-1 rounded-lg border border-line p-1" aria-label="Revenue date range">{(['24h', '7d', '30d'] as const).map((value) => <Button key={value} variant={range === value ? 'secondary' : 'ghost'} className="min-h-10 px-3" onClick={() => setRange(value)} aria-pressed={range === value}>{value}</Button>)}</div>}
       />
-      <Card><CardHeader><CardTitle>Recorded manual payments</CardTitle><CardDescription>Summed from persisted ledger entries recorded within the selected range. This is not provider-reconciled revenue.</CardDescription></CardHeader><CardContent><div className="mb-3 flex flex-wrap items-end justify-between gap-4"><div><p className="text-sm text-muted-foreground">Total</p><p className="font-heading text-3xl font-bold tabular-nums">{loading ? '—' : formatNaira(summary?.total_minor || 0)}</p></div><div className="text-right"><p className="text-sm text-muted-foreground">Entries</p><p className="font-heading text-2xl font-bold tabular-nums">{loading ? '—' : (summary?.transaction_count || 0).toLocaleString()}</p></div></div><div className="h-52"><LineChart data={(summary?.trend || []).map((point: any) => ({ label: new Date(point.timestamp).toLocaleString([], { month: 'short', day: 'numeric', hour: range === '24h' ? 'numeric' : undefined }), value: point.amount_minor / 100 }))} ariaLabel="Manual payment entry totals in naira" /></div></CardContent></Card>
+      <Card><CardHeader><CardTitle>Recorded manual payments</CardTitle><CardDescription>Summed from persisted ledger entries recorded within the selected range. This is not provider-reconciled revenue.</CardDescription></CardHeader><CardContent>
+        <StatStrip cols="grid-cols-1 sm:grid-cols-2 lg:grid-cols-4">
+          <StatCard title="Total" value={loading ? '—' : formatNaira(summary?.total_minor || 0)} icon="attach_money" subtitle="Manual payment entries in NGN" />
+          <StatCard title="Entries" value={loading ? '—' : (summary?.transaction_count || 0).toLocaleString()} icon="receipt" subtitle="Ledger entries recorded" />
+        </StatStrip>
+        <div className="mt-4 h-52"><LineChart data={(summary?.trend || []).map((point: any) => ({ label: new Date(point.timestamp).toLocaleString([], { month: 'short', day: 'numeric', hour: range === '24h' ? 'numeric' : undefined }), value: point.amount_minor / 100 }))} ariaLabel="Manual payment entry totals in naira" /></div>
+      </CardContent></Card>
       <AdminResourceWorkbench kind="billing_payments" title="Manual payment ledger" description="Amounts are stored as integer kobo. Every record requires NGN and a reason, and is audited with its creator and timestamp. Entries are append-only." statuses={['recorded']} appendOnly fields={[{ key: 'amount_minor', label: 'Amount (kobo)', type: 'number', required: true }, { key: 'currency', label: 'Currency', required: true }, { key: 'reference', label: 'Reference' }, { key: 'reason', label: 'Reason', type: 'long', required: true }]} />
       <AdminResourceWorkbench kind="subscriptions" title="Subscriptions" description="Persisted subscription records. Automatic billing and provider sync are unavailable." statuses={['active', 'paused', 'cancelled']} fields={[{ key: 'customer', label: 'Customer', required: true }, { key: 'plan', label: 'Plan', required: true }, { key: 'amount_minor', label: 'Amount (minor units)', type: 'number' }, { key: 'provider_reference', label: 'Provider reference' }]} />
       <Card className="border-line shadow-none">

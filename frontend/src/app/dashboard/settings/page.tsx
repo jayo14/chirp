@@ -1,23 +1,27 @@
 'use client';
 
-import * as React from 'react';
+import React from 'react';
 import { DashboardLayoutHeader } from '@/components/top-nav';
-import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
 import { Icon } from '@/components/ui/icon';
-import { DialogForm, ConfirmDialog } from '@/components/dialog-form';
-import { SecretField } from '@/components/secret-field';
+import { cn } from '@/lib/utils';
 import { backend } from '@/lib/api';
 import type { BotSetting } from '@/lib/api';
 import { useToast } from '@/lib/hooks';
+import { ConfirmDialog, DialogForm } from '@/components/dialog-form';
+import { DataTable, MonoIdCell, StatusDotCell } from '@/components/data-table';
+import { DialogField } from '@/components/dialog-fields';
+import { SecretField } from '@/components/secret-field';
 import { AdminResourceWorkbench } from '@/components/admin-resource-workbench';
 
 type SettingDraft = { key: string; value: string; description: string; isSecret: boolean };
 const emptyDraft = (): SettingDraft => ({ key: '', value: '', description: '', isSecret: false });
+
+function isSecretKey(key: string): boolean {
+  return /key|secret|token|password|credential|auth|private|signing|cookie|jwt|webhook/i.test(key);
+}
 
 function SettingDialog({
   title,
@@ -38,7 +42,7 @@ function SettingDialog({
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
-  const secret = draft.isSecret || /key|secret|token|password|credential|auth|private|signing|cookie|jwt|webhook/i.test(draft.key);
+  const secret = draft.isSecret || isSecretKey(draft.key);
   return (
     <DialogForm
       title={title}
@@ -51,22 +55,46 @@ function SettingDialog({
       trigger={editing ? undefined : <Button className="min-h-11"><Icon name="add" className="mr-2 h-4 w-4" />Add setting</Button>}
     >
       <div className="space-y-4">
-        <div className="space-y-2">
-          <Label htmlFor={`${editing ? 'edit' : 'new'}-setting-key`}>Key</Label>
-          <Input id={`${editing ? 'edit' : 'new'}-setting-key`} value={draft.key} disabled={editing} autoComplete="off" onChange={(event) => onDraft({ ...draft, key: event.target.value })} required maxLength={100} />
-        </div>
-        <div className="space-y-2">
-          <Label htmlFor={`${editing ? 'edit' : 'new'}-setting-value`}>Value</Label>
-          {secret ? (
-            <SecretField id={`${editing ? 'edit' : 'new'}-setting-value`} value={draft.value} placeholder={editing ? 'Enter a new value to replace the saved secret' : 'Enter secret'} onChange={(value) => onDraft({ ...draft, value })} />
-          ) : (
-            <Input id={`${editing ? 'edit' : 'new'}-setting-value`} value={draft.value} autoComplete="off" onChange={(event) => onDraft({ ...draft, value: event.target.value })} required />
-          )}
-        </div>
-        <div className="space-y-2">
-          <Label htmlFor={`${editing ? 'edit' : 'new'}-setting-description`}>Description</Label>
-          <Input id={`${editing ? 'edit' : 'new'}-setting-description`} value={draft.description} onChange={(event) => onDraft({ ...draft, description: event.target.value })} maxLength={255} />
-        </div>
+        <DialogField
+          id={`${editing ? 'edit' : 'new'}-setting-key`}
+          label="Key"
+          type="text"
+          value={draft.key}
+          onChange={(value) => onDraft({ ...draft, key: String(value) })}
+          placeholder="e.g. whatsapp_webhook_secret"
+          required
+          disabled={editing}
+          validation={{ required: true, maxLength: { value: 100, message: 'Key must be 100 characters or fewer' } }}
+        />
+        <DialogField
+          id={`${editing ? 'edit' : 'new'}-setting-description`}
+          label="Description"
+          type="text"
+          value={draft.description}
+          onChange={(value) => onDraft({ ...draft, description: String(value) })}
+          validation={{ maxLength: { value: 255, message: 'Description must be 255 characters or fewer' } }}
+        />
+        {secret ? (
+          <div className="space-y-2">
+            <label className="text-xs font-medium text-foreground">Value</label>
+            <SecretField
+              id={`${editing ? 'edit' : 'new'}-setting-value`}
+              value={draft.value}
+              placeholder={editing ? 'Enter a new value to replace the saved secret' : 'Enter secret'}
+              onChange={(value) => onDraft({ ...draft, value })}
+            />
+          </div>
+        ) : (
+          <DialogField
+            id={`${editing ? 'edit' : 'new'}-setting-value`}
+            label="Value"
+            type="text"
+            value={draft.value}
+            onChange={(value) => onDraft({ ...draft, value: String(value) })}
+            placeholder="Enter value"
+            required
+          />
+        )}
       </div>
     </DialogForm>
   );
@@ -74,6 +102,9 @@ function SettingDialog({
 
 export default function SettingsPage() {
   const [settings, setSettings] = React.useState<BotSetting[]>([]);
+  const [total, setTotal] = React.useState(0);
+  const [page, setPage] = React.useState(1);
+  const [search, setSearch] = React.useState('');
   const [loading, setLoading] = React.useState(true);
   const [loadError, setLoadError] = React.useState<string | null>(null);
   const [saving, setSaving] = React.useState(false);
@@ -84,19 +115,25 @@ export default function SettingsPage() {
   const [deleting, setDeleting] = React.useState(false);
   const { toast } = useToast();
 
+  const loadSettings = React.useCallback(async () => {
+    const result = await backend.listSettings();
+    const items = Array.isArray(result) ? result : result.items ?? [];
+    setSettings(items);
+    setTotal(Array.isArray(result) ? result.length : result.total ?? 0);
+    setLoadError(null);
+  }, []);
+
   const load = React.useCallback(async () => {
     setLoading(true);
     try {
-      const result = await backend.listSettings();
-      setSettings(result);
-      setLoadError(null);
+      await loadSettings();
     } catch {
       setLoadError('Settings could not be loaded. Check your connection and try again.');
       toast({ title: 'Could not load settings', description: 'Check your connection and try again.', type: 'error' });
     } finally {
       setLoading(false);
     }
-  }, [toast]);
+  }, [loadSettings, toast]);
 
   React.useEffect(() => { void load(); }, [load]);
 
@@ -114,7 +151,6 @@ export default function SettingsPage() {
     }
     setSaving(true);
     try {
-      // For write-only secrets, an empty edit preserves the existing server value.
       if (editing && draft.isSecret && !draft.value) {
         toast({ title: 'Secret unchanged', description: 'Enter a replacement value to rotate this secret.', type: 'error' });
         return;
@@ -124,6 +160,7 @@ export default function SettingsPage() {
       toast({ title: editing ? 'Setting updated' : 'Setting added', type: 'success' });
       setDialogOpen(false);
       setDraft(emptyDraft());
+      setEditing(false);
       await load();
     } catch (error) {
       toast({ title: 'Setting was not saved', description: error instanceof Error ? error.message : 'Try again.', type: 'error' });
@@ -147,6 +184,30 @@ export default function SettingsPage() {
     }
   }
 
+  const columns = React.useMemo(() => [
+    { key: 'key', header: 'Key', accessor: (r: BotSetting) => <MonoIdCell value={r.key} />, sortable: true, filterable: true },
+    { key: 'value', header: 'Value', accessor: (r: BotSetting) => (
+      r.is_secret ? <Badge variant="outline">{r.configured ? 'Configured · hidden' : 'Not configured'}</Badge> : <span className="max-w-xs break-all">{r.value}</span>
+    ), sortable: false, filterable: true },
+    { key: 'description', header: 'Description', accessor: (r: BotSetting) => r.description || '—', sortable: true },
+    { key: 'updated_at', header: 'Updated', accessor: (r: BotSetting) => r.updated_at ? new Date(r.updated_at).toLocaleString() : '—', sortable: true },
+    { key: 'actions', header: 'Actions', accessor: () => null },
+  ], []);
+
+  const rowActions = React.useCallback((row: BotSetting) => [
+    {
+      label: row.is_secret ? 'Rotate' : 'Edit',
+      icon: 'edit',
+      onClick: () => beginEdit(row),
+    },
+    {
+      label: 'Delete',
+      icon: 'delete',
+      variant: 'destructive' as const,
+      onClick: () => setDeleteKey(row.key),
+    },
+  ], []);
+
   return (
     <div className="space-y-6">
       <DashboardLayoutHeader title="System Settings" description="Manage persisted bot configuration. Sensitive values are write-only in this console." actions={
@@ -164,22 +225,31 @@ export default function SettingsPage() {
       <Card>
         <CardHeader><CardTitle>Configuration</CardTitle></CardHeader>
         <CardContent>
-          <div className="overflow-x-auto">
-            <Table className="dashboard-data-table">
-              <TableHeader><TableRow><TableHead>Key</TableHead><TableHead>Value</TableHead><TableHead>Description</TableHead><TableHead>Updated</TableHead><TableHead className="text-right">Actions</TableHead></TableRow></TableHeader>
-              <TableBody>
-                {loading ? <TableRow><TableCell colSpan={5} className="h-24 text-center text-muted-foreground">Loading settings…</TableCell></TableRow> : loadError ? <TableRow><TableCell colSpan={5} className="h-24 text-center text-muted-foreground">{loadError}<Button variant="link" onClick={() => void load()}>Retry</Button></TableCell></TableRow> : settings.length === 0 ? <TableRow><TableCell colSpan={5} className="h-24 text-center text-muted-foreground">No settings configured.</TableCell></TableRow> : settings.map((setting) => (
-                  <TableRow key={setting.key}>
-                    <TableCell label="Key" className="font-mono text-xs">{setting.key}</TableCell>
-                    <TableCell label="Value">{setting.is_secret ? <Badge variant="outline">{setting.configured ? 'Configured · hidden' : 'Not configured'}</Badge> : <span className="max-w-xs break-all">{setting.value}</span>}</TableCell>
-                    <TableCell label="Description">{setting.description || '—'}</TableCell>
-                    <TableCell label="Updated">{setting.updated_at ? new Date(setting.updated_at).toLocaleString() : '—'}</TableCell>
-                    <TableCell label="Actions" className="text-right"><div className="flex justify-end gap-2"><Button variant="outline" size="sm" className="min-h-11" onClick={() => beginEdit(setting)}>{setting.is_secret ? 'Rotate' : 'Edit'}</Button><Button variant="ghost" size="icon" className="h-11 w-11" aria-label={`Delete ${setting.key}`} onClick={() => setDeleteKey(setting.key)}><Icon name="delete" className="h-4 w-4" /></Button></div></TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </div>
+          <DataTable
+            columns={columns}
+            fetchData={async ({ page, page_size, search, filters }) => {
+              await loadSettings();
+              // DataTable calls fetchData directly; we use loadSettings above via useEffect on search.
+              // Return current page slice from already-loaded settings (settings are small; backend
+              // also paginates, but for settings we load all and slice client-side for simplicity).
+              const filtered = settings.filter((s) =>
+                !search || s.key.toLowerCase().includes(search.toLowerCase()) ||
+                (s.description && s.description.toLowerCase().includes(search.toLowerCase()))
+              );
+              const start = (page - 1) * page_size;
+              return {
+                items: filtered.slice(start, start + page_size),
+                page,
+                page_size,
+                total: filtered.length,
+                total_pages: Math.max(1, Math.ceil(filtered.length / page_size)),
+              };
+            }}
+            rowActions={rowActions}
+            idAccessor={(r) => r.key}
+            caption="Configuration"
+            emptyState={<span>No settings configured.</span>}
+          />
         </CardContent>
       </Card>
       <AdminResourceWorkbench kind="feature_flags" title="Feature flags" description="Runtime flags currently supported: whatsapp_ingestion (stops new inbound processing) and weekly_digest_scheduling (stops new scheduled and manual digests). Missing flags default to enabled to preserve current behavior." statuses={['enabled', 'disabled']} fields={[{ key: 'description', label: 'Description' }]} />

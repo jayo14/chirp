@@ -29,7 +29,7 @@ export default function RootLayout({
           crossOrigin="anonymous"
         />
       </head>
-      <body className={figtree.className}>
+      <body className={figtree.className} suppressHydrationWarning>
         <Providers>{children}</Providers>
       </body>
     </html>

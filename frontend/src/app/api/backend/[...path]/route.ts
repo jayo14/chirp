@@ -20,7 +20,8 @@ async function proxy(request: NextRequest, context: { params: Promise<{ path: st
   const backendPath = path[0] === 'health'
     ? '/health'
     : `/${path.map(encodeURIComponent).join('/')}`;
-  const target = new URL(`${backendPath}${new URL(request.url).search}`, backendUrl);
+  const search = request.nextUrl.search || '';
+  const target = new URL(`${backendPath}${search}`, backendUrl);
   const headers = new Headers({
     'X-Admin-API-Key': adminKey,
     'X-Admin-Actor': process.env.CHIRP_ADMIN_EMAIL || 'dashboard-admin',
