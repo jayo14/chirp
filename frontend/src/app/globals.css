@@ -59,9 +59,9 @@
     --primary-foreground: 210 40% 98%;
     --focus-ring: 148 55% 24%;
 
-    /* Fonts */
-    --font-sans: 'Figtree', sans-serif;
-    --font-heading: 'Nunito', sans-serif;
+    /* Fonts (populated by next/font/google self-hosted fonts) */
+    --font-sans: var(--font-figtree);
+    --font-heading: var(--font-nunito);
   }
 
   .dark {
@@ -116,8 +116,8 @@
     --status-offline: #D64545;
     --status-idle: #B8C2BA;
 
-    --font-sans: 'Figtree', sans-serif;
-    --font-heading: 'Nunito', sans-serif;
+    --font-sans: var(--font-figtree);
+    --font-heading: var(--font-nunito);
   }
 }
 
@@ -143,7 +143,7 @@
 .landing-page {
   --landing-line: rgba(27, 94, 59, .14);
   color: #1B5E3B;
-  font-family: 'Figtree', sans-serif;
+  font-family: var(--font-sans);
 }
 .landing-wrap { width: min(100% - 3rem, 1100px); margin-inline: auto; }
 .landing-link { color: inherit; text-decoration: none; transition: color .18s ease; }
