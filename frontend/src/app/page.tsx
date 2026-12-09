@@ -3,8 +3,63 @@ import type { Metadata } from 'next';
 import { Icon } from '@/components/ui/icon';
 
 export const metadata: Metadata = {
-  title: 'Chirp — Never miss an assignment again',
-  description: 'Capture class assignments from connected WhatsApp groups, review and publish them, and keep deadlines visible with reminders.',
+  title: {
+    template: '%s | Chirp',
+    default: 'Chirp — Never miss an assignment again',
+  },
+  description:
+    'Capture class assignments from connected WhatsApp groups, review and publish them, and keep deadlines visible with reminders. The WhatsApp assignment assistant for connected class groups.',
+  keywords: [
+    'WhatsApp assignment assistant',
+    'class assignment bot',
+    'homework reminder',
+    'class group manager',
+    'assignment capture',
+    'deadline reminder',
+    'Chirp',
+  ],
+  authors: [{ name: 'Chirp', url: 'https://chirp.example.edu' }],
+  creator: 'Chirp',
+  publisher: 'Chirp',
+  category: 'education',
+  openGraph: {
+    title: 'Chirp — Never miss an assignment again',
+    description:
+      'Capture class assignments from connected WhatsApp groups, review and publish them, and keep deadlines visible with reminders.',
+    type: 'website',
+    locale: 'en_US',
+    siteName: 'Chirp',
+    url: 'https://chirp.example.edu/',
+    images: [
+      {
+        url: '/opengraph-image.png',
+        width: 1200,
+        height: 630,
+        alt: 'Chirp — WhatsApp assignment assistant',
+      },
+    ],
+  },
+  twitter: {
+    card: 'summary_large_image',
+    title: 'Chirp — Never miss an assignment again',
+    description:
+      'Capture class assignments from connected WhatsApp groups, review and publish them, and keep deadlines visible with reminders.',
+    images: ['/opengraph-image.png'],
+  },
+  robots: {
+    index: true,
+    follow: true,
+    googleBot: {
+      index: true,
+      follow: true,
+      'max-video-preview': -1,
+      'max-image-preview': 'large',
+      'max-snippet': -1,
+    },
+  },
+  alternates: {
+    canonical: 'https://chirp.example.edu/',
+  },
 };
 
 const capabilities = [
@@ -165,6 +220,60 @@ export default function LandingPage() {
         </div>
         <div className="mt-12 flex flex-wrap justify-between gap-4 border-t border-chirp-forest/15 pt-5 text-sm text-ink/65"><span>© {new Date().getFullYear()} Chirp</span><span>Built for class groups</span></div>
       </footer>
+
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{
+          __html: JSON.stringify({
+            '@context': 'https://schema.org',
+            '@graph': [
+              {
+                '@type': 'Organization',
+                '@id': `${process.env.NEXT_PUBLIC_SITE_URL || 'https://chirp.example.edu'}#organization`,
+                name: 'Chirp',
+                url: process.env.NEXT_PUBLIC_SITE_URL || 'https://chirp.example.edu',
+                logo: `${process.env.NEXT_PUBLIC_SITE_URL || 'https://chirp.example.edu'}/opengraph-image.png`,
+                description:
+                  'WhatsApp assignment assistant for connected class groups — capture assignments, publish them, and send deadline reminders.',
+                sameAs: [],
+              },
+              {
+                '@type': 'WebSite',
+                '@id': `${process.env.NEXT_PUBLIC_SITE_URL || 'https://chirp.example.edu'}#website`,
+                url: process.env.NEXT_PUBLIC_SITE_URL || 'https://chirp.example.edu',
+                name: 'Chirp',
+                description:
+                  'Capture class assignments from connected WhatsApp groups, review and publish them, and keep deadlines visible with reminders.',
+                publisher: {
+                  '@id': `${process.env.NEXT_PUBLIC_SITE_URL || 'https://chirp.example.edu'}#organization`,
+                },
+                potentialAction: {
+                  '@type': 'SearchAction',
+                  target: `${process.env.NEXT_PUBLIC_SITE_URL || 'https://chirp.example.edu'}/dashboard/search?q={search_term_string}`,
+                  'query-input': 'required name=search_term_string',
+                },
+              },
+              {
+                '@type': 'BreadcrumbList',
+                itemListElement: [
+                  {
+                    '@type': 'ListItem',
+                    position: 1,
+                    name: 'Home',
+                    item: process.env.NEXT_PUBLIC_SITE_URL || 'https://chirp.example.edu',
+                  },
+                  {
+                    '@type': 'ListItem',
+                    position: 2,
+                    name: 'Admin Dashboard',
+                    item: `${process.env.NEXT_PUBLIC_SITE_URL || 'https://chirp.example.edu'}/dashboard`,
+                  },
+                ],
+              },
+            ],
+          }),
+        }}
+      />
     </main>
   );
 }
