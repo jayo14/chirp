@@ -1,3 +1,14 @@
+import os
+import tempfile
+
+# Must be set before the app (and its settings/engine) is imported: tests must never reach
+# a real AI provider or the developer's database, whatever backend/.env contains.
+os.environ["AI_PROVIDER"] = "mock"
+os.environ["AI_API_KEY"] = ""
+os.environ["AI_BASE_URL"] = ""
+os.environ["AI_FALLBACK_PROVIDERS"] = ""
+os.environ["DATABASE_URL"] = "sqlite+aiosqlite:///" + os.path.join(tempfile.gettempdir(), "chirp_pytest.db")
+
 import pytest
 import pytest_asyncio
 from typing import AsyncGenerator
