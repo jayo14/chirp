@@ -16,28 +16,35 @@ def build_ai_provider(
     api_key: Optional[str] = None,
     model: Optional[str] = None,
     base_url: Optional[str] = None,
+    strict: bool = False,
+    single_attempt: bool = False,
 ) -> AIProvider:
     name = provider_name.lower().strip()
+    extra = {"strict": strict}
+    if single_attempt:
+        extra["max_retries"] = 1
     if name == "gemini":
-        return GeminiAIProvider(api_key=api_key, model=model)
+        return GeminiAIProvider(api_key=api_key, model=model, strict=strict)
     if name == "deepseek":
         return OpenAICompatibleProvider(
             api_key=api_key,
             model=model or "deepseek-ai/DeepSeek-V4-Flash-0731",
             base_url=base_url or "https://inference.dahl.global/v1",
             provider_name="deepseek",
+            **extra,
         )
-    if name in ("openai", "gpt", "openai_compatible"):
+    if name in ("openai", "gpt", "openai_compatible", "openrouter", "groq", "mistral", "together", "xai"):
         return OpenAICompatibleProvider(
             api_key=api_key,
             model=model,
             base_url=base_url,
             provider_name=name,
+            **extra,
         )
     return MockAIProvider()
 
 
-def get_ai_provider() -> AIProvider:
+def build_env_ai_provider() -> AIProvider:
     primary = build_ai_provider(
         provider_name=settings.AI_PROVIDER,
         api_key=settings.AI_API_KEY,
@@ -68,3 +75,10 @@ def get_ai_provider() -> AIProvider:
     if len(providers) == 1:
         return primary
     return FallbackAIProvider(providers)
+
+
+def get_ai_provider() -> AIProvider:
+    """Runtime provider: dashboard-managed models first, environment config as backstop."""
+    from backend.app.integrations.ai.dynamic import DynamicAIProvider
+
+    return DynamicAIProvider(env_provider=build_env_ai_provider())

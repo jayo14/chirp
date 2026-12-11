@@ -5,7 +5,7 @@ from unittest.mock import AsyncMock, MagicMock
 from backend.app.core.config import settings
 from backend.app.core.exceptions import AIExtractionException
 from backend.app.integrations.ai.base import AIProvider
-from backend.app.integrations.ai.factory import get_ai_provider
+from backend.app.integrations.ai.factory import build_env_ai_provider as get_ai_provider
 from backend.app.integrations.ai.fallback import FallbackAIProvider
 from backend.app.integrations.ai.mock import MockAIProvider
 from backend.app.integrations.ai.openai_compatible import OpenAICompatibleProvider
