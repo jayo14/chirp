@@ -20,10 +20,21 @@ async function request(
     ...(options.headers as Record<string, string>),
   };
 
-  const res = await fetch(`/api/backend${path}`, {
-    ...options,
-    headers,
-  });
+  let res: Response;
+  if (typeof window === 'undefined') {
+    // Server components cannot fetch relative URLs. Call the backend directly;
+    // dashboard routes are already protected by the session proxy.
+    const adminKey = process.env.ADMIN_API_KEY;
+    if (!adminKey) throw new Error('Backend proxy is not configured');
+    const base = process.env.BACKEND_URL || 'http://localhost:8000';
+    res = await fetch(new URL(path, base), {
+      ...options,
+      headers: { ...headers, 'X-Admin-API-Key': adminKey, 'X-Admin-Actor': process.env.CHIRP_ADMIN_EMAIL || 'dashboard-admin' },
+      cache: 'no-store',
+    });
+  } else {
+    res = await fetch(`/api/backend${path}`, { ...options, headers });
+  }
 
   if (!res.ok) {
     let data: any;
