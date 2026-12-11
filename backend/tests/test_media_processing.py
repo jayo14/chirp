@@ -90,3 +90,28 @@ async def test_malformed_pdf_does_not_crash(tmp_path):
     assert result.extracted_text is None
     # Original file is preserved
     assert await storage.read_file(result.storage_path) is not None
+
+
+@pytest.mark.asyncio
+async def test_rejects_unsupported_mime_type():
+    from backend.app.services.media_processing.media_service import MediaService
+    from backend.app.schemas.webhook import IncomingMediaInfo
+    from unittest.mock import MagicMock
+
+    service = MediaService(storage_provider=MagicMock())
+    with pytest.raises(ValueError, match="Unsupported media type"):
+        await service.process_incoming_media(
+            IncomingMediaInfo(mimeType="application/x-msdownload", dataBase64="AAAA")
+        )
+
+
+@pytest.mark.asyncio
+async def test_rejects_oversized_payload_before_decoding():
+    from backend.app.services.media_processing import media_service as ms
+    from backend.app.schemas.webhook import IncomingMediaInfo
+    from unittest.mock import MagicMock
+
+    service = ms.MediaService(storage_provider=MagicMock())
+    too_big = "A" * ((ms.MAX_MEDIA_BYTES * 4) // 3 + 100)
+    with pytest.raises(ValueError, match="maximum allowed size"):
+        await service.process_incoming_media(IncomingMediaInfo(mimeType="image/jpeg", dataBase64=too_big))
