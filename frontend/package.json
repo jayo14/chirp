@@ -8,6 +8,7 @@
     "build": "next build --turbo",
     "start": "next start",
     "lint": "next lint",
+    "test": "../whatsapp-gateway/node_modules/.bin/tsx --test tests/*.test.ts",
     "analyze": "ANALYZE=true next build --turbo"
   },
   "dependencies": {

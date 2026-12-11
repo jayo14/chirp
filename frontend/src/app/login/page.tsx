@@ -13,7 +13,7 @@ function LoginForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const requestedPath = searchParams.get('from') || '/dashboard';
-  const from = requestedPath.startsWith('/') && !requestedPath.startsWith('//')
+  const from = requestedPath.startsWith('/dashboard') && !requestedPath.startsWith('//') && !requestedPath.includes('\\')
     ? requestedPath
     : '/dashboard';
   const [loading, setLoading] = React.useState(false);
@@ -31,8 +31,15 @@ function LoginForm() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email, password }),
       });
+      if (response.status === 429) {
+        const data = await response.json().catch(() => null);
+        throw new Error(data?.error || 'Too many attempts. Wait a moment and try again.');
+      }
+      if (response.status === 503) throw new Error('Sign-in is not configured on the server. Contact the workspace owner.');
       if (!response.ok) throw new Error('Email or password is incorrect. Check your details and try again.');
-      router.push(from);
+      setPassword('');
+      router.replace(from);
+      router.refresh();
     } catch (err) {
       toast({ title: err instanceof Error ? err.message : 'Login failed', type: 'error' });
     } finally {
@@ -63,6 +70,9 @@ function LoginForm() {
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 required
+                maxLength={254}
+                autoCapitalize="none"
+                spellCheck={false}
                 className="bg-background"
               />
             </div>
@@ -77,6 +87,7 @@ function LoginForm() {
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   required
+                  maxLength={512}
                   className="bg-background pr-12 border-0"
                 />
                 <button
