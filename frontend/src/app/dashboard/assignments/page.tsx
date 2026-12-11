@@ -15,6 +15,7 @@ import { StatCard, StatStrip } from '@/components/stat-strip';
 import { StatusDot } from '@/components/status-dot';
 import { DataTable, MonoIdCell, StatusDotCell } from '@/components/data-table';
 import { DialogField } from '@/components/dialog-fields';
+import { AssignmentDetailDialog } from '@/components/assignment-detail-dialog';
 
 type AssignmentStatus =
   | 'all'
@@ -52,6 +53,7 @@ export default function AssignmentsPage() {
   const [range, setRange] = React.useState<'24h' | '7d' | '30d'>('7d');
   const [metrics, setMetrics] = React.useState<AssignmentMetrics | null>(null);
   const [metricsRange, setMetricsRange] = React.useState<'24h' | '7d' | '30d' | null>(null);
+  const [detailId, setDetailId] = React.useState<string | null>(null);
   const [rejectDialog, setRejectDialog] = React.useState<{ open: boolean; id: string } | null>(null);
   const [rejectReason, setRejectReason] = React.useState('');
   const [pendingAction, setPendingAction] = React.useState<string | null>(null);
@@ -251,6 +253,7 @@ export default function AssignmentsPage() {
           };
         }}
         rowActions={(row): any[] => [
+          { label: 'View details', icon: 'visibility', onClick: () => setDetailId(row.id) },
           ...(row.status === 'pending_review' ? [
             {
               label: 'Approve',
@@ -281,6 +284,7 @@ export default function AssignmentsPage() {
         caption="Assignment records"
         emptyState={<span>No assignments found.</span>}
       />
+      <AssignmentDetailDialog assignmentId={detailId} onClose={() => setDetailId(null)} />
       {rejectDialog && (
         <DialogForm
           open={true}
