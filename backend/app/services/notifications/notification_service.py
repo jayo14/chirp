@@ -65,7 +65,10 @@ class NotificationService:
             # Remaining time calculation per PRD section 4.9
             remaining_str = ""
             if assign.deadline_at:
-                diff = assign.deadline_at - now_utc
+                deadline = assign.deadline_at
+                if deadline.tzinfo is None:
+                    deadline = deadline.replace(tzinfo=timezone.utc)
+                diff = deadline - now_utc
                 total_secs = int(diff.total_seconds())
                 if total_secs > 86400:
                     days = total_secs // 86400
@@ -120,7 +123,10 @@ class NotificationService:
 
             elif notification.notification_type == NotificationType.WEEKLY_DIGEST:
                 now_utc = datetime.now(timezone.utc)
-                upcoming = await assignment_repo.list_active_upcoming(now_utc)
+                upcoming = [
+                    a for a in await assignment_repo.list_active_upcoming(now_utc)
+                    if (a.target_group_jid or settings.CLASS_GROUP_JID) == notification.target_jid
+                ]
                 text = self.format_weekly_digest(upcoming)
 
                 res = await self.gateway_client.send_text(

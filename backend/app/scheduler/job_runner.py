@@ -10,6 +10,7 @@ from backend.app.repositories.notification_repo import NotificationRepository
 from backend.app.repositories.settings_repo import SettingsRepository
 from backend.app.services.notifications.notification_service import NotificationService
 from backend.app.services.ai_usage_context import feature_is_enabled
+from backend.app.services.class_routing import monitored_group_jids
 
 logger = logging.getLogger(__name__)
 
@@ -116,10 +117,11 @@ class SchedulerService:
                 if not already_sent:
                     mode = "catch-up" if is_monday_catchup else "scheduled"
                     logger.info(f"Queuing {mode} weekly digest for week {now_local.strftime('%Y_%U')}")
-                    await notification_repo.create_notification(
-                        notification_type=NotificationType.WEEKLY_DIGEST,
-                        target_jid=settings.CLASS_GROUP_JID,
-                        scheduled_for=now_utc,
-                    )
+                    for group_jid in await monitored_group_jids(session):
+                        await notification_repo.create_notification(
+                            notification_type=NotificationType.WEEKLY_DIGEST,
+                            target_jid=group_jid,
+                            scheduled_for=now_utc,
+                        )
                     await settings_repo.set(week_key, "true", description="Tracks if weekly digest was sent")
                     await session.commit()

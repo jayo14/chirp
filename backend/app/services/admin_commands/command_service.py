@@ -156,7 +156,7 @@ class AdminCommandService:
                 )
                 cancel_notif = await notification_repo.create_notification(
                     notification_type=NotificationType.ASSIGNMENT_UPDATE,
-                    target_jid=settings.CLASS_GROUP_JID,
+                    target_jid=assignment.target_group_jid or settings.CLASS_GROUP_JID,
                     scheduled_for=datetime.now(timezone.utc),
                     assignment_id=assignment.id,
                     payload={"text": cancel_text},
@@ -220,6 +220,11 @@ class AdminCommandService:
             if "deadline" in parsed_fields or "due" in parsed_fields:
                 d_str = parsed_fields.get("deadline") or parsed_fields.get("due")
                 new_dt, clarif = self.deadline_service.parse_deadline(d_str)
+                if new_dt is None:
+                    return (
+                        "⚠️ I couldn't read that deadline, so nothing was changed.\n"
+                        "Try `deadline=2026-11-20 17:00` or `deadline=Friday 11:59pm`."
+                    )
                 assignment.deadline_at = new_dt
                 assignment.deadline_clarification_needed = clarif
                 updates_made.append(f"deadline -> {self.deadline_service.format_deadline_for_display(new_dt)}")
@@ -239,7 +244,7 @@ class AdminCommandService:
                         if reminder_time:
                             await notification_repo.create_notification(
                                 notification_type=NotificationType.REMINDER_24H,
-                                target_jid=settings.CLASS_GROUP_JID,
+                                target_jid=assignment.target_group_jid or settings.CLASS_GROUP_JID,
                                 scheduled_for=reminder_time,
                                 assignment_id=assignment.id,
                             )
@@ -252,7 +257,7 @@ class AdminCommandService:
                 )
                 update_notif = await notification_repo.create_notification(
                     notification_type=NotificationType.ASSIGNMENT_UPDATE,
-                    target_jid=settings.CLASS_GROUP_JID,
+                    target_jid=assignment.target_group_jid or settings.CLASS_GROUP_JID,
                     scheduled_for=datetime.now(timezone.utc),
                     assignment_id=assignment.id,
                     payload={"text": update_msg},

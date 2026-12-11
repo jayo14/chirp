@@ -32,6 +32,7 @@ from backend.app.services.error_redaction import redact_error
 from backend.app.integrations.ai.factory import build_ai_provider
 from backend.app.services.rate_limit_service import configured_rate_limit
 from backend.app.services.ai_usage_context import feature_is_enabled
+from backend.app.services.class_routing import monitored_group_jids
 
 router = APIRouter(
     prefix="/api/v1/admin",
@@ -269,11 +270,18 @@ async def trigger_weekly_digest(request: Request, db: AsyncSession = Depends(get
         raise HTTPException(status_code=409, detail="Weekly digest scheduling is disabled in System Settings")
     notif_repo = NotificationRepository(db)
     now_utc = datetime.now(timezone.utc)
-    notification = await notif_repo.create_notification(
-        notification_type=NotificationType.WEEKLY_DIGEST,
-        target_jid=settings.CLASS_GROUP_JID,
-        scheduled_for=now_utc,
-    )
+    groups = await monitored_group_jids(db)
+    if not groups:
+        raise HTTPException(status_code=409, detail="No class group is configured")
+    queued = [
+        await notif_repo.create_notification(
+            notification_type=NotificationType.WEEKLY_DIGEST,
+            target_jid=group_jid,
+            scheduled_for=now_utc,
+        )
+        for group_jid in groups
+    ]
+    notification = queued[0]
     await record_admin_event(
         db,
         actor=actor_from_request(request),
