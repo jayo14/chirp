@@ -1,0 +1,127 @@
+"""ChirpAgent workflow runner: executes a workflow's steps from a registry of built-in actions.
+
+Every action supports a dry run that reports what it would do without side effects.
+"""
+import time
+from dataclasses import dataclass
+from datetime import datetime, timezone
+from typing import Awaitable, Callable, Optional
+
+from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from backend.app.core.config import settings
+from backend.app.integrations.whatsapp_gateway import WhatsAppGatewayClient
+from backend.app.models.assignment import Assignment, AssignmentStatus
+from backend.app.models.business import AgentRun, AgentWorkflow
+from backend.app.models.notification import NotificationStatus, NotificationType, ScheduledNotification
+from backend.app.repositories.admin_repo import AdminRepository
+from backend.app.repositories.assignment_repo import AssignmentRepository
+from backend.app.repositories.notification_repo import NotificationRepository
+
+
+@dataclass
+class ActionContext:
+    session: AsyncSession
+    dry_run: bool
+    gateway: WhatsAppGatewayClient
+
+
+ActionFn = Callable[[ActionContext], Awaitable[str]]
+
+
+async def _retry_failed(ctx: ActionContext) -> str:
+    failed = (await ctx.session.execute(select(ScheduledNotification.id).where(ScheduledNotification.status == NotificationStatus.FAILED))).scalars().all()
+    if ctx.dry_run:
+        return f"Would retry {len(failed)} failed notification(s)"
+    repo = NotificationRepository(ctx.session)
+    retried = 0
+    for nid in failed:
+        if await repo.retry(nid):
+            retried += 1
+    return f"Re-queued {retried} failed notification(s)"
+
+
+async def _digest(ctx: ActionContext) -> str:
+    if ctx.dry_run:
+        upcoming = await AssignmentRepository(ctx.session).list_active_upcoming(datetime.now(timezone.utc))
+        return f"Would queue the weekly digest covering {len(upcoming)} upcoming assignment(s)"
+    n = await NotificationRepository(ctx.session).create_notification(
+        notification_type=NotificationType.WEEKLY_DIGEST, target_jid=settings.CLASS_GROUP_JID, scheduled_for=datetime.now(timezone.utc))
+    return f"Queued weekly digest notification {n.id[:8]}"
+
+
+async def _mark_overdue(ctx: ActionContext) -> str:
+    now = datetime.now(timezone.utc)
+    if ctx.dry_run:
+        count = (await ctx.session.execute(select(func.count()).select_from(Assignment).where(
+            Assignment.status == AssignmentStatus.PUBLISHED, Assignment.deadline_at.is_not(None), Assignment.deadline_at < now))).scalar_one()
+        return f"Would mark {count} published assignment(s) overdue"
+    count = await AssignmentRepository(ctx.session).mark_overdue_assignments(now)
+    return f"Marked {count} assignment(s) overdue"
+
+
+async def _remind_admins(ctx: ActionContext) -> str:
+    pending = await AssignmentRepository(ctx.session).list_pending_reviews()
+    admins = await AdminRepository(ctx.session).get_all_active_admin_jids(settings.admin_jid_list)
+    if not pending:
+        return "No assignments are waiting for review"
+    if ctx.dry_run:
+        return f"Would tell {len(admins)} admin(s) that {len(pending)} assignment(s) await review"
+    text = f"📝 {len(pending)} assignment(s) are waiting for review: " + ", ".join(a.short_code for a in pending[:10])
+    sent = 0
+    for jid in admins:
+        if (await ctx.gateway.send_text(to=jid, text=text)).get("success"):
+            sent += 1
+    if admins and sent == 0:
+        raise RuntimeError("WhatsApp gateway did not deliver any admin reminder")
+    return f"Reminded {sent} of {len(admins)} admin(s) about {len(pending)} pending assignment(s)"
+
+
+ACTIONS: dict[str, tuple[str, ActionFn]] = {
+    "retry_failed_notifications": ("Re-queue notifications that failed to send", _retry_failed),
+    "queue_weekly_digest": ("Queue the weekly assignment digest for the class group", _digest),
+    "mark_overdue_assignments": ("Mark published assignments past their deadline as overdue", _mark_overdue),
+    "remind_admins_pending_review": ("WhatsApp admins about assignments awaiting review", _remind_admins),
+}
+
+
+async def run_workflow(
+    session: AsyncSession, workflow: AgentWorkflow, *, dry_run: bool, actor: str, gateway: Optional[WhatsAppGatewayClient] = None,
+) -> AgentRun:
+    started = datetime.now(timezone.utc)
+    run = AgentRun(workflow_id=workflow.id, dry_run=dry_run, triggered_by=actor[:255], started_at=started, status="running", step_results=[])
+    session.add(run)
+    await session.flush()
+    ctx = ActionContext(session=session, dry_run=dry_run, gateway=gateway or WhatsAppGatewayClient())
+    results: list[dict] = []
+    failed: Optional[str] = None
+    for index, step in enumerate(workflow.steps or []):
+        name = step.get("action")
+        began = time.perf_counter()
+        entry = {"step": index + 1, "action": name, "status": "succeeded", "detail": ""}
+        spec = ACTIONS.get(name)
+        if spec is None:
+            entry.update(status="failed", detail="Unknown action")
+            failed = f"Step {index + 1}: unknown action '{name}'"
+        else:
+            try:
+                async with session.begin_nested():
+                    entry["detail"] = await spec[1](ctx)
+            except Exception as exc:
+                entry.update(status="failed", detail=f"{type(exc).__name__}: {str(exc)[:200]}")
+                failed = f"Step {index + 1} ({name}) failed"
+        entry["duration_ms"] = round((time.perf_counter() - began) * 1000)
+        results.append(entry)
+        if failed:
+            results.extend({"step": i + 1, "action": s.get("action"), "status": "skipped", "detail": "Not run after an earlier failure"}
+                           for i, s in enumerate((workflow.steps or [])[index + 1:], start=index + 1))
+            break
+    run.step_results = results
+    run.status = "failed" if failed else "succeeded"
+    run.error = failed
+    run.finished_at = datetime.now(timezone.utc)
+    if not dry_run:
+        workflow.last_run_at = run.finished_at
+    await session.flush()
+    return run

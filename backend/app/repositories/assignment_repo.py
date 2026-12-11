@@ -103,6 +103,8 @@ class AssignmentRepository:
                 )
             )
             .values(status=AssignmentStatus.OVERDUE)
+            # 'fetch' avoids in-Python datetime comparison, which fails on naive SQLite values.
+            .execution_options(synchronize_session="fetch")
         )
         res = await self.session.execute(stmt)
         await self.session.flush()

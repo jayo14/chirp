@@ -6,6 +6,7 @@ from backend.app.api.routes.admin import router as admin_router
 from backend.app.api.routes.admin_resources import router as admin_resources_router
 from backend.app.api.routes.ai_admin import router as ai_admin_router
 from backend.app.api.routes.auth_guard import router as auth_guard_router
+from backend.app.api.routes.business import router as business_router
 
 api_router = APIRouter()
 api_router.include_router(health_router)
@@ -15,3 +16,4 @@ api_router.include_router(admin_router)
 api_router.include_router(admin_resources_router)
 api_router.include_router(ai_admin_router)
 api_router.include_router(auth_guard_router)
+api_router.include_router(business_router)

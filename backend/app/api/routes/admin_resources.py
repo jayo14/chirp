@@ -30,8 +30,7 @@ router = APIRouter(prefix="/api/v1/admin", tags=["Admin resources"], dependencie
 
 RESOURCE_KINDS = {
     "classes", "whatsapp_templates", "whatsapp_webhooks",
-    "ai_pricing", "ai_prompts", "ai_provider_order", "agent_workflows", "partner_orders",
-    "partners", "billing_payments", "subscriptions", "feature_flags",
+    "ai_pricing", "ai_prompts", "ai_provider_order", "feature_flags",
     "rate_limits",
 }
 SUPPORTED_FEATURE_FLAGS = {"whatsapp_ingestion", "weekly_digest_scheduling"}
@@ -86,10 +85,6 @@ def _validate_kind_data(kind: str, name: str, status_value: str, data: dict[str,
         "whatsapp_templates": ("body",),
         "whatsapp_webhooks": ("url",),
         "ai_prompts": ("prompt_key", "content"),
-        "agent_workflows": ("description",),
-        "partner_orders": ("reference",),
-        "billing_payments": ("amount_minor", "currency", "reason"),
-        "subscriptions": ("customer", "plan"),
     }
     for field in required_fields.get(kind, ()):
         if data.get(field) in (None, ""):
@@ -104,16 +99,6 @@ def _validate_kind_data(kind: str, name: str, status_value: str, data: dict[str,
         if not re.fullmatch(r"[0-9-]{5,40}@g\.us", group_jid):
             raise HTTPException(422, "WhatsApp group JID must be a valid group address")
         data["group_jid"] = group_jid
-    if kind == "billing_payments":
-        if status_value != "recorded":
-            raise HTTPException(422, "Manual payment entries must begin in recorded status")
-        amount_minor = data.get("amount_minor")
-        if not isinstance(amount_minor, int) or isinstance(amount_minor, bool) or amount_minor <= 0:
-            raise HTTPException(422, "Payment amount must be a positive integer in minor units")
-        if not data.get("reason"):
-            raise HTTPException(422, "A reason is required for manual payment records")
-        if str(data.get("currency", "")).upper() != "NGN":
-            raise HTTPException(422, "Manual payment entries must use NGN minor units")
     if kind == "ai_pricing":
         currency = data.get("currency")
         if not isinstance(currency, str) or len(currency.strip()) != 3:
@@ -247,8 +232,6 @@ async def resource_versions(kind: str, resource_id: str, db: AsyncSession = Depe
 async def update_resource(kind: str, resource_id: str, body: ResourceWrite, request: Request, db: AsyncSession = Depends(get_db)):
     if kind == "ai_provider_order":
         raise HTTPException(409, "Use the fallback-order endpoint to update provider precedence")
-    if kind == "billing_payments":
-        raise HTTPException(409, "Ledger entries are append-only; add a correcting entry with a clear reason")
     row = await db.get(AdminResource, resource_id)
     if kind not in RESOURCE_KINDS or row is None or row.kind != kind:
         raise HTTPException(404, "Record not found")
@@ -278,8 +261,6 @@ async def update_resource(kind: str, resource_id: str, body: ResourceWrite, requ
 
 @router.delete("/resources/{kind}/{resource_id}", dependencies=[Depends(require_role("super_admin"))])
 async def delete_resource(kind: str, resource_id: str, request: Request, db: AsyncSession = Depends(get_db)):
-    if kind == "billing_payments":
-        raise HTTPException(409, "Ledger entries are append-only")
     if kind in {"ai_pricing", "ai_prompts", "ai_provider_order"}:
         raise HTTPException(409, "Versioned AI configuration is retained; archive it instead")
     row = await db.get(AdminResource, resource_id)
@@ -316,8 +297,7 @@ async def global_search(q: str = Query(..., min_length=2, max_length=120), limit
         .where(or_(AIUsageLog.provider.ilike(term), AIUsageLog.model.ilike(term), AIUsageLog.feature.ilike(term)))
         .order_by(desc(AIUsageLog.created_at)).limit(limit))).all()
     resource_path = {"classes": "users", "whatsapp_templates": "whatsapp", "whatsapp_webhooks": "whatsapp",
-        "ai_pricing": "ai", "ai_prompts": "ai", "ai_provider_order": "ai", "agent_workflows": "chirpagent", "partner_orders": "chirppartner",
-        "partners": "chirppartner", "billing_payments": "billing", "subscriptions": "billing", "feature_flags": "settings",
+        "ai_pricing": "ai", "ai_prompts": "ai", "ai_provider_order": "ai", "feature_flags": "settings",
         "rate_limits": "settings"}
     groups = [
         [{"id": r.id, "label": r.title, "detail": r.course_code, "status": r.status, "type": "assignment", "href": "/dashboard/assignments"} for r in assignments],
@@ -357,37 +337,6 @@ async def heartbeat_presence(
         .where(AdminPresence.last_seen_at >= active_since))).scalar_one())
     await db.commit()
     return {"active_sessions": online, "observed_at": now.isoformat()}
-
-
-@router.get("/billing-summary")
-async def billing_summary(metric_range: str = Query("30d", alias="range", pattern="^(24h|7d|30d)$"), db: AsyncSession = Depends(get_db)):
-    now = datetime.now(timezone.utc)
-    hours = {"24h": 24, "7d": 24 * 7, "30d": 24 * 30}[metric_range]
-    since = now - timedelta(hours=hours)
-    rows = (await db.execute(select(AdminResource.created_at, AdminResource.data)
-        .where(AdminResource.kind == "billing_payments", AdminResource.status != "reversed", AdminResource.created_at >= since)
-        .order_by(AdminResource.created_at))).all()
-    interval = timedelta(hours=1) if metric_range == "24h" else timedelta(days=1)
-    count = 24 if metric_range == "24h" else (7 if metric_range == "7d" else 30)
-    current = now.replace(minute=0, second=0, microsecond=0) if metric_range == "24h" else now.replace(hour=0, minute=0, second=0, microsecond=0)
-    start = current - interval * (count - 1)
-    buckets = [0 for _ in range(count)]
-    total_minor = 0
-    transaction_count = 0
-    for created_at, data in rows:
-        amount = (data or {}).get("amount_minor", 0)
-        if not isinstance(amount, int) or isinstance(amount, bool) or amount < 0:
-            continue
-        if created_at.tzinfo is None:
-            created_at = created_at.replace(tzinfo=timezone.utc)
-        delta = created_at.astimezone(timezone.utc) - start
-        index = int(delta.total_seconds() // interval.total_seconds())
-        if 0 <= index < count:
-            buckets[index] += amount
-            total_minor += amount
-            transaction_count += 1
-    return {"range": metric_range, "total_minor": total_minor, "transaction_count": transaction_count,
-        "trend": [{"timestamp": (start + interval * index).isoformat(), "amount_minor": value} for index, value in enumerate(buckets)]}
 
 
 @router.get("/ai-usage/summary")
