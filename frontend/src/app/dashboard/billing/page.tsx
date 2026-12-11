@@ -4,56 +4,107 @@ import * as React from 'react';
 import { DashboardLayoutHeader } from '@/components/top-nav';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
-import { AdminResourceWorkbench } from '@/components/admin-resource-workbench';
-import { StatCard, StatStrip } from '@/components/stat-strip';
-import { backend } from '@/lib/api';
-import { LineChart } from '@/components/line-chart';
-import { useToast } from '@/lib/hooks';
 import { Button } from '@/components/ui/button';
-import { Icon } from '@/components/ui/icon';
+import { StatCard, StatStrip } from '@/components/stat-strip';
+import { LineChart } from '@/components/line-chart';
+import { EntityPanel, naira } from '@/components/entity-panel';
+import { backend } from '@/lib/api';
+import { useToast } from '@/lib/hooks';
+
+interface Txn { id: string; kind: 'payment' | 'refund'; amount_minor: number; customer?: string; reference?: string; reason: string; created_by: string; created_at: string }
+interface Sub { id: string; customer: string; plan: string; amount_minor: number; interval: string; status: string; allowed_next: string[]; current_period_end: string }
 
 export default function BillingPage() {
   const [range, setRange] = React.useState<'24h' | '7d' | '30d'>('30d');
   const [summary, setSummary] = React.useState<any>(null);
-  const [loading, setLoading] = React.useState(true);
+  const [tick, setTick] = React.useState(0);
   const { toast } = useToast();
-  React.useEffect(() => { let alive = true; setLoading(true); backend.billingSummary(range).then((data) => { if (alive) setSummary(data); }).catch((error) => toast({ title: 'Could not load manual ledger summary', description: error instanceof Error ? error.message : 'Try again.', type: 'error' })).finally(() => { if (alive) setLoading(false); }); return () => { alive = false; }; }, [range, toast]);
-  const formatNaira = (minor: number) => new Intl.NumberFormat('en-NG', { style: 'currency', currency: 'NGN', maximumFractionDigits: 2 }).format(minor / 100);
+
+  React.useEffect(() => {
+    let alive = true;
+    setSummary(null);
+    backend.billingOverview(range).then((d) => { if (alive) setSummary(d); })
+      .catch((e) => toast({ title: 'Could not load billing summary', description: e instanceof Error ? e.message : 'Try again.', type: 'error' }));
+    return () => { alive = false; };
+  }, [range, tick, toast]);
+
+  const loadTxns = React.useCallback((page: number, kind: string) => backend.listTransactions({ page, ...(kind ? { kind } : {}) }), []);
+  const loadSubs = React.useCallback((page: number, status: string) => backend.listSubscriptions({ page, ...(status ? { status } : {}) }), []);
+  const changed = () => setTick((t) => t + 1);
+  const dash = (v: unknown) => (summary ? v : '—');
+
   return (
     <div className="space-y-6">
       <DashboardLayoutHeader
         title="Billing & Payments"
-        description="Record manual payment entries and subscription records. No payment provider is configured for collections, refunds, or reconciliation."
-        actions={<div className="flex gap-1 rounded-lg border border-line p-1" aria-label="Revenue date range">{(['24h', '7d', '30d'] as const).map((value) => <Button key={value} variant={range === value ? 'secondary' : 'ghost'} className="min-h-10 px-3" onClick={() => setRange(value)} aria-pressed={range === value}>{value}</Button>)}</div>}
+        description="An append-only ledger of payments and refunds, plus subscriptions. Entries are recorded by admins; no payment provider is connected, so nothing here is reconciled against a bank or gateway."
+        actions={<div className="flex gap-1 rounded-lg border border-line p-1" aria-label="Date range">{(['24h', '7d', '30d'] as const).map((v) => <Button key={v} variant={range === v ? 'secondary' : 'ghost'} className="min-h-10 px-3" aria-pressed={range === v} onClick={() => setRange(v)}>{v}</Button>)}</div>}
       />
-      <Card><CardHeader><CardTitle>Recorded manual payments</CardTitle><CardDescription>Summed from persisted ledger entries recorded within the selected range. This is not provider-reconciled revenue.</CardDescription></CardHeader><CardContent>
-        <StatStrip cols="grid-cols-1 sm:grid-cols-2 lg:grid-cols-4">
-          <StatCard title="Total" value={loading ? '—' : formatNaira(summary?.total_minor || 0)} icon="attach_money" subtitle="Manual payment entries in NGN" />
-          <StatCard title="Entries" value={loading ? '—' : (summary?.transaction_count || 0).toLocaleString()} icon="receipt" subtitle="Ledger entries recorded" />
-        </StatStrip>
-        <div className="mt-4 h-52"><LineChart data={(summary?.trend || []).map((point: any) => ({ label: new Date(point.timestamp).toLocaleString([], { month: 'short', day: 'numeric', hour: range === '24h' ? 'numeric' : undefined }), value: point.amount_minor / 100 }))} ariaLabel="Manual payment entry totals in naira" /></div>
-      </CardContent></Card>
-      <AdminResourceWorkbench kind="billing_payments" title="Manual payment ledger" description="Amounts are stored as integer kobo. Every record requires NGN and a reason, and is audited with its creator and timestamp. Entries are append-only." statuses={['recorded']} appendOnly fields={[{ key: 'amount_minor', label: 'Amount (kobo)', type: 'number', required: true }, { key: 'currency', label: 'Currency', required: true }, { key: 'reference', label: 'Reference' }, { key: 'reason', label: 'Reason', type: 'long', required: true }]} />
-      <AdminResourceWorkbench kind="subscriptions" title="Subscriptions" description="Persisted subscription records. Automatic billing and provider sync are unavailable." statuses={['active', 'paused', 'cancelled']} fields={[{ key: 'customer', label: 'Customer', required: true }, { key: 'plan', label: 'Plan', required: true }, { key: 'amount_minor', label: 'Amount (minor units)', type: 'number' }, { key: 'provider_reference', label: 'Provider reference' }]} />
-      <Card className="border-line shadow-none">
-        <CardHeader>
-          <CardTitle className="text-base">Billing integration status</CardTitle>
-          <CardDescription>
-            Billing, payments, refunds, subscriptions, and wallet data are not yet
-            implemented in the backend and are not exposed through the admin API.
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="p-6 text-center">
-          <div className="flex flex-col items-center justify-center gap-3">
-            <Icon name="attach_money" className="h-12 w-12 text-muted-foreground" />
-            <Badge variant="outline">Not supported yet</Badge>
-            <p className="text-sm text-muted-foreground max-w-md">
-              Revenue tracking, transaction history, refunds, and payment-provider
-              configuration will be added once the billing service and API are available.
-            </p>
-          </div>
+      <Card>
+        <CardHeader><CardTitle>Ledger summary</CardTitle><CardDescription>Net = payments minus refunds recorded in the selected range.</CardDescription></CardHeader>
+        <CardContent>
+          <StatStrip cols="grid-cols-1 sm:grid-cols-2 lg:grid-cols-4">
+            <StatCard title="Payments" value={dash(summary && naira(summary.payments_minor)) as string} icon="attach_money" />
+            <StatCard title="Refunds" value={dash(summary && naira(summary.refunds_minor)) as string} icon="undo" />
+            <StatCard title="Net" value={dash(summary && naira(summary.net_minor)) as string} icon="account_balance" />
+            <StatCard title="Monthly recurring" value={dash(summary && naira(summary.monthly_recurring_minor)) as string} icon="autorenew" subtitle={summary ? `${summary.active_subscriptions} active subscription(s)` : undefined} />
+          </StatStrip>
+          <div className="mt-4 h-52"><LineChart data={(summary?.trend ?? []).map((p: any) => ({ label: new Date(p.timestamp).toLocaleString([], { month: 'short', day: 'numeric', hour: range === '24h' ? 'numeric' : undefined }), value: p.amount_minor / 100 }))} ariaLabel="Net amount per period in naira" /></div>
         </CardContent>
       </Card>
+
+      <EntityPanel<Txn>
+        title="Transactions" description="Corrections are made by adding a refund, never by editing history." load={loadTxns} onChanged={changed}
+        filters={[{ label: 'Payments', value: 'payment' }, { label: 'Refunds', value: 'refund' }]}
+        columns={[
+          { header: 'Date', render: (t) => new Date(t.created_at).toLocaleString() },
+          { header: 'Type', render: (t) => <Badge variant="outline">{t.kind}</Badge> },
+          { header: 'Amount', render: (t) => <span className={t.kind === 'refund' ? 'text-red-700' : ''}>{t.kind === 'refund' ? '−' : ''}{naira(t.amount_minor)}</span> },
+          { header: 'Customer', render: (t) => t.customer ?? '—' },
+          { header: 'Reference', render: (t) => <span className="font-mono text-xs">{t.reference ?? '—'}</span> },
+          { header: 'Reason', render: (t) => t.reason },
+          { header: 'By', render: (t) => <span className="text-xs text-muted-foreground">{t.created_by}</span> },
+        ]}
+        createLabel="Record payment"
+        createFields={[
+          { key: 'amount_minor', label: 'Amount (₦)', type: 'naira', required: true }, { key: 'customer', label: 'Customer' },
+          { key: 'reference', label: 'Reference', help: 'Must be unique, e.g. a bank transfer reference.' }, { key: 'reason', label: 'Reason', type: 'textarea', required: true },
+        ]}
+        onCreate={(payload) => backend.recordTransaction({ ...payload, kind: 'payment' })}
+        rowActions={(t) => [{
+          label: 'Refund', danger: true, hidden: t.kind !== 'payment',
+          confirm: `Refund part or all of ${naira(t.amount_minor)}. The total refunded cannot exceed the payment.`,
+          fields: [{ key: 'amount_minor', label: 'Refund amount (₦)', type: 'naira', required: true }, { key: 'reason', label: 'Reason', type: 'textarea', required: true }],
+          run: (_r, v) => backend.recordTransaction({ ...v, kind: 'refund', related_id: t.id }), success: 'Refund recorded',
+        }]}
+        emptyText="No transactions recorded yet."
+      />
+
+      <EntityPanel<Sub>
+        title="Subscriptions" description="Renewing records the payment in the ledger and extends the paid period in one step." load={loadSubs} onChanged={changed} refreshKey={tick}
+        filters={['active', 'paused', 'cancelled'].map((s) => ({ label: s, value: s }))}
+        columns={[
+          { header: 'Customer', render: (s) => <span className="font-medium">{s.customer}</span> },
+          { header: 'Plan', render: (s) => `${s.plan} · ${s.interval}` },
+          { header: 'Price', render: (s) => naira(s.amount_minor) },
+          { header: 'Paid until', render: (s) => new Date(s.current_period_end).toLocaleDateString() },
+          { header: 'Status', render: (s) => <Badge variant="outline">{s.status}</Badge> },
+        ]}
+        createLabel="New subscription"
+        createFields={[
+          { key: 'customer', label: 'Customer', required: true }, { key: 'plan', label: 'Plan', required: true },
+          { key: 'amount_minor', label: 'Price per period (₦)', type: 'naira', required: true },
+          { key: 'interval', label: 'Billing period', type: 'select', initial: 'monthly', required: true, options: [{ label: 'Monthly', value: 'monthly' }, { label: 'Termly', value: 'termly' }, { label: 'Yearly', value: 'yearly' }] },
+        ]}
+        onCreate={(payload) => backend.createSubscription(payload)}
+        rowActions={(s) => [
+          { label: 'Record renewal', hidden: s.status !== 'active' || s.amount_minor <= 0, fields: [{ key: 'reference', label: 'Payment reference' }], run: (_r, v) => backend.renewSubscription(s.id, v.reference as string | undefined), success: 'Renewal recorded' },
+          { label: 'Pause', hidden: !s.allowed_next.includes('paused'), run: () => backend.transitionSubscription(s.id, 'paused') },
+          { label: 'Resume', hidden: s.status !== 'paused', run: () => backend.transitionSubscription(s.id, 'active') },
+          { label: 'Cancel', danger: true, hidden: !s.allowed_next.includes('cancelled'), confirm: 'A cancelled subscription cannot be reactivated.', run: () => backend.transitionSubscription(s.id, 'cancelled') },
+        ]}
+        emptyText="No subscriptions."
+      />
     </div>
   );
 }
