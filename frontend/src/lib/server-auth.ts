@@ -12,15 +12,43 @@ function sign(value: string, secret: string): string {
   return createHmac('sha256', secret).update(value).digest('hex');
 }
 
-// Sessions revoked by logout. In-memory: valid for a single server instance.
-const globalStore = globalThis as unknown as { __chirpRevoked?: Map<string, number> };
-const revokedSessions = (globalStore.__chirpRevoked ??= new Map<string, number>());
+import { serverBackend } from '@/lib/backend-server';
 
-function pruneRevoked(nowSeconds: number) {
-  for (const [id, expiresAt] of revokedSessions) {
-    if (expiresAt <= nowSeconds) revokedSessions.delete(id);
-  }
+// Revocation lives in the backend database so sign-out survives restarts and applies to every
+// dashboard instance. Lookups are cached briefly; a lookup failure does not lock admins out of
+// pages (the API proxy still needs the backend and fails on its own when it is down).
+export interface RevocationStore {
+  revoke(id: string, expiresAt: number): Promise<void>;
+  isRevoked(id: string): Promise<boolean>;
 }
+
+const CACHE_MS = 5000;
+const cache = new Map<string, { revoked: boolean; at: number }>();
+
+export const backendRevocationStore: RevocationStore = {
+  async revoke(id, expiresAt) {
+    const res = await serverBackend('/api/v1/admin/auth-guard/revoke', { method: 'POST', body: JSON.stringify({ session_id: id, expires_at: expiresAt }) });
+    if (!res.ok) throw new Error(`session revoke failed (${res.status})`);
+    cache.set(id, { revoked: true, at: Date.now() });
+  },
+  async isRevoked(id) {
+    const hit = cache.get(id);
+    if (hit && (hit.revoked || Date.now() - hit.at < CACHE_MS)) return hit.revoked;
+    try {
+      const res = await serverBackend(`/api/v1/admin/auth-guard/revoked/${id}`);
+      if (!res.ok) return false;
+      const revoked = Boolean((await res.json()).revoked);
+      if (cache.size > 2000) cache.clear();
+      cache.set(id, { revoked, at: Date.now() });
+      return revoked;
+    } catch {
+      return false;
+    }
+  },
+};
+
+let revocations: RevocationStore = backendRevocationStore;
+export function setRevocationStore(next: RevocationStore) { revocations = next; }
 
 export function createSessionToken(): string | null {
   const secret = sessionSecret();
@@ -42,19 +70,17 @@ function verifySessionToken(token: string | undefined): { id: string; expiresAt:
   const actualBytes = Buffer.from(signature, 'hex');
   const expectedBytes = Buffer.from(sign(payload, secret), 'hex');
   if (actualBytes.length !== expectedBytes.length || !timingSafeEqual(actualBytes, expectedBytes)) return null;
-  if (revokedSessions.has(id)) return null;
   return { id, expiresAt };
 }
 
-export function revokeSessionToken(token: string | undefined) {
+export async function revokeSessionToken(token: string | undefined): Promise<void> {
   const session = verifySessionToken(token);
-  if (!session) return;
-  pruneRevoked(Math.floor(Date.now() / 1000));
-  revokedSessions.set(session.id, session.expiresAt);
+  if (session) await revocations.revoke(session.id, session.expiresAt);
 }
 
-export function isAuthenticatedToken(token: string | undefined): boolean {
-  return verifySessionToken(token) !== null;
+export async function isAuthenticatedToken(token: string | undefined): Promise<boolean> {
+  const session = verifySessionToken(token);
+  return session !== null && !(await revocations.isRevoked(session.id));
 }
 
 /** Same-origin check for state-changing requests (CSRF defence in depth on top of SameSite). */
@@ -79,7 +105,7 @@ export function safeRedirectPath(value: string | null | undefined): string {
   return value.startsWith('/dashboard') || value === '/' ? value : '/dashboard';
 }
 
-export function isAuthenticatedRequest(request: NextRequest): boolean {
+export async function isAuthenticatedRequest(request: NextRequest): Promise<boolean> {
   return isAuthenticatedToken(request.cookies.get(SESSION_COOKIE)?.value);
 }
 

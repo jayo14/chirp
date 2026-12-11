@@ -8,30 +8,36 @@ process.env.CHIRP_ADMIN_PASSWORD = 'correct horse battery staple';
 const auth = await import('../src/lib/server-auth.ts');
 const guard = await import('../src/lib/login-guard.ts');
 
+const revoked = new Set<string>();
+auth.setRevocationStore({
+  async revoke(id) { revoked.add(id); },
+  async isRevoked(id) { return revoked.has(id); },
+});
+
 test('valid credentials match case-insensitively on email only', () => {
   assert.equal(auth.validDashboardCredentials('admin@example.edu', 'correct horse battery staple'), true);
   assert.equal(auth.validDashboardCredentials('admin@example.edu', 'Correct horse battery staple'), false);
   assert.equal(auth.validDashboardCredentials(undefined, 'x'), false);
 });
 
-test('session tokens verify, are unique, and can be revoked', () => {
+test('session tokens verify, are unique, and can be revoked', async () => {
   const a = auth.createSessionToken()!;
   const b = auth.createSessionToken()!;
   assert.notEqual(a, b);
-  assert.equal(auth.isAuthenticatedToken(a), true);
-  auth.revokeSessionToken(a);
-  assert.equal(auth.isAuthenticatedToken(a), false);
-  assert.equal(auth.isAuthenticatedToken(b), true);
+  assert.equal(await auth.isAuthenticatedToken(a), true);
+  await auth.revokeSessionToken(a);
+  assert.equal(await auth.isAuthenticatedToken(a), false);
+  assert.equal(await auth.isAuthenticatedToken(b), true);
 });
 
-test('tampered or malformed tokens are rejected', () => {
+test('tampered or malformed tokens are rejected', async () => {
   const token = auth.createSessionToken()!;
   const [payload, sig] = token.split('.');
-  assert.equal(auth.isAuthenticatedToken(`${payload}.${'0'.repeat(sig.length)}`), false);
-  assert.equal(auth.isAuthenticatedToken(`${Number(payload.split(':')[0]) + 999}:${payload.split(':')[1]}.${sig}`), false);
-  assert.equal(auth.isAuthenticatedToken('garbage'), false);
-  assert.equal(auth.isAuthenticatedToken(undefined), false);
-  assert.equal(auth.isAuthenticatedToken(`1:abc.${sig}`), false);
+  assert.equal(await auth.isAuthenticatedToken(`${payload}.${'0'.repeat(sig.length)}`), false);
+  assert.equal(await auth.isAuthenticatedToken(`${Number(payload.split(':')[0]) + 999}:${payload.split(':')[1]}.${sig}`), false);
+  assert.equal(await auth.isAuthenticatedToken('garbage'), false);
+  assert.equal(await auth.isAuthenticatedToken(undefined), false);
+  assert.equal(await auth.isAuthenticatedToken(`1:abc.${sig}`), false);
 });
 
 test('short session secret disables sessions', () => {
@@ -49,22 +55,23 @@ test('redirect targets stay inside the dashboard', () => {
   assert.equal(auth.safeRedirectPath('/login'), '/dashboard');
 });
 
-test('login guard locks out after repeated failures with growing back-off', () => {
-  guard.resetLoginGuardForTests();
+test('login guard locks out after repeated failures with growing back-off', async () => {
+  let now = 1_000_000;
+  guard.setGuardStore(new guard.MemoryGuardStore(() => now));
   const keys = guard.clientKeys('1.2.3.4', 'a@b.c');
-  const t0 = 1_000_000;
-  for (let i = 0; i < 4; i++) guard.recordFailure(keys, t0);
-  assert.equal(guard.lockoutSeconds(keys, t0), 0);
-  guard.recordFailure(keys, t0);
-  assert.equal(guard.lockoutSeconds(keys, t0), 30);
-  guard.recordFailure(keys, t0 + 31_000);
-  assert.equal(guard.lockoutSeconds(keys, t0 + 31_000), 60);
-  guard.recordSuccess(keys);
-  assert.equal(guard.lockoutSeconds(keys, t0 + 31_000), 0);
+  for (let i = 0; i < 4; i++) await guard.recordFailure(keys);
+  assert.equal(await guard.lockoutSeconds(keys), 0);
+  await guard.recordFailure(keys);
+  assert.equal(await guard.lockoutSeconds(keys), 30);
+  now += 31_000;
+  await guard.recordFailure(keys);
+  assert.equal(await guard.lockoutSeconds(keys), 60);
+  await guard.recordSuccess(keys);
+  assert.equal(await guard.lockoutSeconds(keys), 0);
 });
 
-test('lockout is shared across emails from one IP', () => {
-  guard.resetLoginGuardForTests();
-  for (let i = 0; i < 5; i++) guard.recordFailure(guard.clientKeys('9.9.9.9', `user${i}@x.y`), 5);
-  assert.ok(guard.lockoutSeconds(guard.clientKeys('9.9.9.9', 'new@x.y'), 5) > 0);
+test('lockout is shared across emails from one IP', async () => {
+  guard.setGuardStore(new guard.MemoryGuardStore());
+  for (let i = 0; i < 5; i++) await guard.recordFailure(guard.clientKeys('9.9.9.9', `user${i}@x.y`));
+  assert.ok((await guard.lockoutSeconds(guard.clientKeys('9.9.9.9', 'new@x.y'))) > 0);
 });

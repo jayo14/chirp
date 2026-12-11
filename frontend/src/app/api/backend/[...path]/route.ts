@@ -9,7 +9,7 @@ export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
 async function proxy(request: NextRequest, context: { params: Promise<{ path: string[] }> }) {
-  if (!isAuthenticatedRequest(request)) {
+  if (!(await isAuthenticatedRequest(request))) {
     return NextResponse.json({ detail: 'Authentication required' }, { status: 401 });
   }
 

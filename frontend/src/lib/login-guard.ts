@@ -1,56 +1,55 @@
-// In-memory brute-force protection for the single-instance dashboard login.
-// Tracks failures per client IP and per email; locks out with exponential back-off.
-type Entry = { failures: number; lockedUntil: number; last: number };
+// Brute-force protection for the dashboard login. State lives in the backend database so
+// lockouts survive restarts and are shared by every dashboard instance.
+import { serverBackend } from '@/lib/backend-server';
 
-const MAX_FREE_ATTEMPTS = 5;
-const BASE_LOCK_MS = 30_000;
-const MAX_LOCK_MS = 15 * 60_000;
-const STALE_MS = 60 * 60_000;
-const MAX_ENTRIES = 5000;
-
-const globalStore = globalThis as unknown as { __chirpLoginGuard?: Map<string, Entry> };
-const store = (globalStore.__chirpLoginGuard ??= new Map<string, Entry>());
-
-function prune(now: number) {
-  if (store.size < MAX_ENTRIES) return;
-  for (const [key, entry] of store) {
-    if (now - entry.last > STALE_MS) store.delete(key);
-  }
-  if (store.size >= MAX_ENTRIES) store.clear();
+export interface GuardStore {
+  /** Seconds the caller must wait, or 0 if allowed. */
+  check(keys: string[]): Promise<number>;
+  failure(keys: string[]): Promise<void>;
+  success(keys: string[]): Promise<void>;
 }
 
 export function clientKeys(ip: string, email: string): string[] {
   return [`ip:${ip}`, `email:${email.trim().toLowerCase().slice(0, 254)}`];
 }
 
-/** Seconds the caller must wait, or 0 if allowed. */
-export function lockoutSeconds(keys: string[], now = Date.now()): number {
-  let wait = 0;
-  for (const key of keys) {
-    const entry = store.get(key);
-    if (entry && entry.lockedUntil > now) wait = Math.max(wait, Math.ceil((entry.lockedUntil - now) / 1000));
-  }
-  return wait;
+async function call<T>(path: string, keys: string[]): Promise<T> {
+  const res = await serverBackend(`/api/v1/admin/auth-guard/${path}`, { method: 'POST', body: JSON.stringify({ keys }) });
+  if (!res.ok) throw new Error(`auth guard ${path} failed (${res.status})`);
+  return res.json();
 }
 
-export function recordFailure(keys: string[], now = Date.now()) {
-  prune(now);
-  for (const key of keys) {
-    const entry = store.get(key) ?? { failures: 0, lockedUntil: 0, last: now };
-    entry.failures += 1;
-    entry.last = now;
-    if (entry.failures >= MAX_FREE_ATTEMPTS) {
-      const exponent = entry.failures - MAX_FREE_ATTEMPTS;
-      entry.lockedUntil = now + Math.min(BASE_LOCK_MS * 2 ** exponent, MAX_LOCK_MS);
+export const backendGuardStore: GuardStore = {
+  check: async (keys) => (await call<{ wait_seconds: number }>('check', keys)).wait_seconds,
+  failure: async (keys) => { await call('failure', keys); },
+  success: async (keys) => { await call('success', keys); },
+};
+
+/** In-process store for tests only. */
+export class MemoryGuardStore implements GuardStore {
+  private entries = new Map<string, { failures: number; lockedUntil: number }>();
+  constructor(private now: () => number = Date.now) {}
+  async check(keys: string[]) {
+    let wait = 0;
+    for (const k of keys) {
+      const e = this.entries.get(k);
+      if (e && e.lockedUntil > this.now()) wait = Math.max(wait, Math.ceil((e.lockedUntil - this.now()) / 1000));
     }
-    store.set(key, entry);
+    return wait;
   }
+  async failure(keys: string[]) {
+    for (const k of keys) {
+      const e = this.entries.get(k) ?? { failures: 0, lockedUntil: 0 };
+      e.failures += 1;
+      if (e.failures >= 5) e.lockedUntil = this.now() + Math.min(30_000 * 2 ** (e.failures - 5), 900_000);
+      this.entries.set(k, e);
+    }
+  }
+  async success(keys: string[]) { for (const k of keys) this.entries.delete(k); }
 }
 
-export function recordSuccess(keys: string[]) {
-  for (const key of keys) store.delete(key);
-}
-
-export function resetLoginGuardForTests() {
-  store.clear();
-}
+let store: GuardStore = backendGuardStore;
+export function setGuardStore(next: GuardStore) { store = next; }
+export const lockoutSeconds = (keys: string[]) => store.check(keys);
+export const recordFailure = (keys: string[]) => store.failure(keys);
+export const recordSuccess = (keys: string[]) => store.success(keys);

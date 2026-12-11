@@ -4,7 +4,7 @@ import { isAuthenticatedRequest } from '@/lib/server-auth';
 
 export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
-  const isAuthenticated = isAuthenticatedRequest(request);
+  const isAuthenticated = await isAuthenticatedRequest(request);
 
   // Protect dashboard routes
   if (pathname.startsWith('/dashboard') && !isAuthenticated) {

@@ -30,20 +30,26 @@ export async function POST(request: NextRequest) {
   }
 
   const keys = clientKeys(clientIp(request), body.email);
-  const wait = lockoutSeconds(keys);
+  let wait: number;
+  try {
+    wait = await lockoutSeconds(keys);
+  } catch {
+    // Fail closed: without the guard we cannot rate-limit guesses.
+    return reply({ error: 'Sign-in is temporarily unavailable. Try again shortly.' }, 503);
+  }
   if (wait > 0) {
     return reply({ error: `Too many attempts. Try again in ${wait} seconds.` }, 429, { 'Retry-After': String(wait) });
   }
 
   if (!validDashboardCredentials(body.email, body.password)) {
-    recordFailure(keys);
+    await recordFailure(keys).catch(() => undefined);
     return reply({ error: 'Invalid email or password' }, 401);
   }
 
   const token = createSessionToken();
   if (!token) return reply({ error: 'Dashboard authentication is not configured securely' }, 503);
 
-  recordSuccess(keys);
+  await recordSuccess(keys).catch(() => undefined);
   const response = reply({ success: true }, 200);
   response.cookies.set(SESSION_COOKIE, token, {
     httpOnly: true,
