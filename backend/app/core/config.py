@@ -58,6 +58,8 @@ class Settings(BaseSettings):
     WEEKLY_DIGEST_DAY: str = "sunday"
     WEEKLY_DIGEST_TIME: str = "17:00"
     SCHEDULER_INTERVAL_SECONDS: int = 60
+    # Set false on API replicas when a dedicated `python -m backend.app.worker` runs the scheduler.
+    RUN_SCHEDULER: bool = True
 
     @property
     def admin_jid_list(self) -> List[str]:

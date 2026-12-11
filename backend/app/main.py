@@ -27,14 +27,18 @@ async def lifespan(app: FastAPI):
     logger.info("Database initialized successfully.")
 
     # Start persistent scheduler
-    await scheduler.start()
-    logger.info("Scheduler background loop started.")
+    if settings.RUN_SCHEDULER:
+        await scheduler.start()
+        logger.info("Scheduler background loop started.")
+    else:
+        logger.info("Scheduler disabled in this process (RUN_SCHEDULER=false).")
 
     yield
 
     # Shutdown
     logger.info("Shutting down Chirp services...")
-    await scheduler.stop()
+    if settings.RUN_SCHEDULER:
+        await scheduler.stop()
     logger.info("Chirp backend stopped.")
 
 
