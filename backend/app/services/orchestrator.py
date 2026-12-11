@@ -14,7 +14,9 @@ from backend.app.repositories.assignment_repo import AssignmentRepository
 from backend.app.repositories.admin_repo import AdminRepository
 from backend.app.repositories.notification_repo import NotificationRepository
 from backend.app.services.media_processing.media_service import MediaService
-from backend.app.services.assignment_detection.detection_service import DetectionService
+from backend.app.services.assignment_detection.detection_service import DetectionService, looks_relevant
+from backend.app.services.sender_rate_limiter import SlidingWindowLimiter
+from backend.app.models.notification import NotificationType
 from backend.app.services.assignment_extraction.extraction_service import ExtractionService
 from backend.app.services.assignment_review.review_service import ReviewService
 from backend.app.services.assignment_publishing.publishing_service import PublishingService
@@ -26,6 +28,9 @@ from backend.app.services.ai_usage_context import ai_usage_scope, feature_is_ena
 from backend.app.services.class_routing import class_group_for_course
 
 logger = logging.getLogger(__name__)
+
+# Non-admin senders may trigger at most this many AI-backed analyses per window.
+_sender_limiter = SlidingWindowLimiter(limit=20, window_seconds=600)
 
 
 class WhatsAppOrchestrator:
@@ -104,8 +109,8 @@ class WhatsAppOrchestrator:
 
         # 3. Handle Admin commands and Student queries in private chat
         text_content = payload.full_text
+        is_admin = await admin_repo.is_admin(payload.senderJid, settings.admin_jid_list)
         if not payload.isGroup:
-            is_admin = await admin_repo.is_admin(payload.senderJid, settings.admin_jid_list)
             if is_admin and self.admin_command_service.is_command(text_content):
                 reply_text = await self.admin_command_service.handle_command(
                     sender_jid=payload.senderJid,
@@ -146,6 +151,15 @@ class WhatsAppOrchestrator:
                 )
                 await session.commit()
                 return {"status": "student_query_answered"}
+
+        # Cheap guards before any media storage or AI call: skip small talk and
+        # cap how much AI work a single non-admin sender can trigger.
+        if not payload.media and not looks_relevant(text_content):
+            await session.commit()
+            return {"status": "ignored", "reason": "ordinary_conversation"}
+        if not is_admin and not _sender_limiter.allow(payload.senderJid):
+            logger.warning(f"Rate limit hit for sender {payload.senderJid}; ignoring message {payload.messageId}")
+            return {"status": "ignored", "reason": "rate_limited"}
 
         # 4. Process Media if present
         saved_file_url = None
@@ -261,15 +275,30 @@ class WhatsAppOrchestrator:
                 )
 
             if matched_assignment:
-                if classification.classification_type == "deadline_update":
+                kind = classification.classification_type
+                if not is_admin:
+                    # Anyone can type "deadline moved"; only administrators may change
+                    # official records or broadcast to the class.
+                    await self._escalate_to_admins(
+                        payload, admin_repo, matched_assignment,
+                        "cancellation" if kind == "cancellation" else "deadline",
+                        "Reported by a non-administrator.",
+                    )
+                    await assignment_repo.log_audit(
+                        assignment_id=matched_assignment.id,
+                        action="change_report_escalated",
+                        actor_jid=payload.senderJid,
+                        new_state={"type": kind},
+                    )
+                elif kind == "deadline_update":
                     new_dt, clarif = self.deadline_service.parse_deadline(text_content)
-                    if new_dt:
+                    if new_dt and not clarif:
                         matched_assignment.deadline_at = new_dt
-                        matched_assignment.deadline_clarification_needed = clarif
-                        matched_assignment.status = AssignmentStatus.UPDATED
+                        matched_assignment.deadline_clarification_needed = False
+                        if matched_assignment.status != AssignmentStatus.PENDING_REVIEW:
+                            matched_assignment.status = AssignmentStatus.UPDATED
                         await session.flush()
 
-                        # Reschedule reminders
                         await notification_repo.cancel_for_assignment(matched_assignment.id)
                         reminder_time = self.deadline_service.calculate_reminder_time(new_dt)
                         if reminder_time:
@@ -279,36 +308,39 @@ class WhatsAppOrchestrator:
                                 scheduled_for=reminder_time,
                                 assignment_id=matched_assignment.id,
                             )
-
-                        # Announce update to group
-                        update_msg = self.publishing_service.format_update_announcement(
-                            matched_assignment,
-                            f"Deadline extended/modified to: {self.deadline_service.format_deadline_for_display(new_dt)}"
-                        )
-                        await self.gateway_client.send_text(
-                            to=matched_assignment.target_group_jid or settings.CLASS_GROUP_JID,
-                            text=update_msg,
-                        )
-
+                        if matched_assignment.status != AssignmentStatus.PENDING_REVIEW:
+                            await self._queue_broadcast(
+                                notification_repo,
+                                matched_assignment,
+                                self.publishing_service.format_update_announcement(
+                                    matched_assignment,
+                                    f"Deadline changed to {self.deadline_service.format_deadline_for_display(new_dt)}",
+                                ),
+                            )
                         await assignment_repo.log_audit(
                             assignment_id=matched_assignment.id,
                             action="deadline_update",
                             actor_jid=payload.senderJid,
                             new_state={"new_deadline": str(new_dt)},
                         )
+                    else:
+                        await self._escalate_to_admins(
+                            payload, admin_repo, matched_assignment, "deadline",
+                            "I could not work out the new date and time, so nothing was changed.",
+                        )
 
-                elif classification.classification_type == "cancellation":
+                elif kind == "cancellation":
+                    was_live = matched_assignment.status != AssignmentStatus.PENDING_REVIEW
                     matched_assignment.status = AssignmentStatus.CANCELLED
                     await notification_repo.cancel_for_assignment(matched_assignment.id)
-                    cancel_msg = (
-                        f"⚠️ *ASSIGNMENT CANCELLED*\n\n"
-                        f"The assignment for *{matched_assignment.course_code} - {matched_assignment.title}* "
-                        f"has been cancelled.\nNo submission is required."
-                    )
-                    await self.gateway_client.send_text(
-                        to=matched_assignment.target_group_jid or settings.CLASS_GROUP_JID,
-                        text=cancel_msg,
-                    )
+                    if was_live:
+                        await self._queue_broadcast(
+                            notification_repo,
+                            matched_assignment,
+                            f"⚠️ *ASSIGNMENT CANCELLED*\n\n"
+                            f"*{matched_assignment.course_code} – {matched_assignment.title}* "
+                            f"has been cancelled.\nNo submission is required.",
+                        )
                     await assignment_repo.log_audit(
                         assignment_id=matched_assignment.id,
                         action="cancelled",
@@ -421,7 +453,6 @@ class WhatsAppOrchestrator:
 
         # If forwarded privately by a student, send receipt acknowledgement
         if not payload.isGroup:
-            is_admin = await admin_repo.is_admin(payload.senderJid, settings.admin_jid_list)
             if not is_admin:
                 ack_msg = (
                     f"📥 *Assignment Received*\n\n"
@@ -443,3 +474,49 @@ class WhatsAppOrchestrator:
             "short_code": assignment.short_code,
             "course": assignment.course_code,
         }
+
+    async def _escalate_to_admins(
+        self,
+        payload: IncomingWhatsAppWebhook,
+        admin_repo: AdminRepository,
+        assignment,
+        kind: str,
+        detail: str,
+    ) -> None:
+        """Unverified change reports never alter official records; admins decide."""
+        snippet = (payload.full_text or "").strip().replace("\n", " ")[:300]
+        who = payload.senderName or payload.senderJid.split("@")[0]
+        code = assignment.short_code
+        text = (
+            f"⚠️ *UNVERIFIED {kind.upper()} REPORT*\n\n"
+            f"*From:* {who}\n"
+            f"*Assignment:* {assignment.course_code} – {assignment.title} (`{code}`)\n"
+            f"*Message:* \"{snippet}\"\n"
+            f"{detail}\n\n"
+            f"Nothing has been changed. If this is correct:\n"
+            f"• `/edit {code} deadline=YYYY-MM-DD HH:MM`\n"
+            f"• `/cancel {code} reason`"
+        )
+        for admin_jid in await admin_repo.get_all_active_admin_jids(settings.admin_jid_list):
+            try:
+                await self.gateway_client.send_text(to=admin_jid, text=text)
+            except Exception as e:  # noqa: BLE001
+                logger.warning(f"Could not notify admin {admin_jid}: {e}")
+
+    async def _queue_broadcast(
+        self,
+        notification_repo: NotificationRepository,
+        assignment,
+        text: str,
+    ) -> None:
+        """Announcements go through the outbox so a gateway outage cannot lose them."""
+        notif = await notification_repo.create_notification(
+            notification_type=NotificationType.ASSIGNMENT_UPDATE,
+            target_jid=assignment.target_group_jid or settings.CLASS_GROUP_JID,
+            scheduled_for=datetime.now(timezone.utc),
+            assignment_id=assignment.id,
+            payload={"text": text},
+        )
+        await notification_repo.session.flush()
+        # The scheduler retries on failure; nothing more to do here.
+        return notif
