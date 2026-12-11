@@ -121,6 +121,14 @@ chirp/
 
 ---
 
+### Production notes
+
+- `docker compose up -d` starts Postgres, the API, a dedicated **scheduler worker**, the WhatsApp gateway and the dashboard (port 3001, bound to localhost; put a TLS reverse proxy in front).
+- The API refuses to start in production with default secrets, `CORS_ORIGINS=*`, or `AI_PROVIDER=mock`.
+- Deadline changes and cancellations reported by non-admins are **never applied automatically**; admins get an alert and confirm with `/edit` or `/cancel`.
+- Calendar apps can subscribe to `/api/v1/assignments/calendar.ics?token=<CALENDAR_FEED_TOKEN>`.
+- Use a dedicated SIM for the bot: Baileys is unofficial and WhatsApp can ban numbers.
+
 ### Method 1: Local Development
 
 #### 1. Setup Environment Variables

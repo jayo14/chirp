@@ -48,6 +48,11 @@ placeholder/sample data is invented.
 - **Real-time / WebSocket / SSE updates**: all dashboard data is fetched via polling on mount and
   on explicit refresh; no live push.
 
+## Hidden until implemented
+
+The ChirpAgent, ChirpPartner and Billing & Payments pages are removed from the sidebar and
+redirect to the overview. Their files remain so they can be re-enabled once backed by real APIs.
+
 ## Backend auth limitation
 
 All admin routes are guarded by a single `X-Admin-API-Key` (`verify_admin_auth`). The backend does
