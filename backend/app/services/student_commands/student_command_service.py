@@ -35,6 +35,11 @@ class StudentCommandService:
         ]
         return any(phrase in clean for phrase in query_phrases)
 
+    @staticmethod
+    def _brief(text: str, limit: int) -> str:
+        text = (text or "").strip()
+        return text if len(text) <= limit else text[: limit - 1].rstrip() + "… _(ask your rep for the full sheet)_"
+
     async def handle_query(
         self,
         sender_jid: str,
@@ -70,7 +75,7 @@ class StudentCommandService:
                     c_line += "*"
 
                 d_str = self.deadline_service.format_deadline_for_display(a.deadline_at)
-                desc = a.description.split("\n")[0][:100]
+                desc = self._brief(a.description.split("\n")[0], 100)
 
                 item = f"{c_line}\n*Title:* {a.title}\n*Due:* {d_str}\n*Details:* {desc}"
                 lines.append(item)
@@ -96,7 +101,7 @@ class StudentCommandService:
                     lines.append(
                         f"• *{a.title}*\n"
                         f"  *Due:* {d_str}\n"
-                        f"  *Instructions:* {a.description}\n"
+                        f"  *Instructions:* {self._brief(a.description, 600)}\n"
                         f"  *Submission:* {a.submission_instructions or 'As specified by lecturer'}"
                     )
                 return "\n\n".join(lines)

@@ -156,6 +156,7 @@ class WhatsAppOrchestrator:
         # cap how much AI work a single non-admin sender can trigger.
         if not payload.media and not looks_relevant(text_content):
             await session.commit()
+            await self._dm_hint(payload, is_admin)
             return {"status": "ignored", "reason": "ordinary_conversation"}
         if not is_admin and not _sender_limiter.allow(payload.senderJid):
             logger.warning(f"Rate limit hit for sender {payload.senderJid}; ignoring message {payload.messageId}")
@@ -264,6 +265,7 @@ class WhatsAppOrchestrator:
         if not classification.is_assignment_candidate:
             # Ordinary conversation -> ignore
             await session.commit()
+            await self._dm_hint(payload, is_admin)
             return {"status": "ignored", "reason": "ordinary_conversation"}
 
         # 6. Check if it's an update / cancellation to an existing assignment
@@ -474,6 +476,24 @@ class WhatsAppOrchestrator:
             "short_code": assignment.short_code,
             "course": assignment.course_code,
         }
+
+    async def _dm_hint(self, payload: IncomingWhatsAppWebhook, is_admin: bool) -> None:
+        """Private chats must never feel like a black hole: say what the bot can do."""
+        if payload.isGroup or is_admin:
+            return
+        try:
+            await self.gateway_client.send_text(
+                to=payload.senderJid,
+                text=(
+                    "👋 I track class assignments.\n\n"
+                    "• Send `/upcoming` to see what's due\n"
+                    "• Send `/course CSC 301` for one course\n"
+                    "• Forward an assignment sheet or photo here and I'll queue it for review"
+                ),
+                quoted_message_id=payload.messageId,
+            )
+        except Exception as e:  # noqa: BLE001
+            logger.warning(f"Could not send DM hint to {payload.senderJid}: {e}")
 
     async def _escalate_to_admins(
         self,

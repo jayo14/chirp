@@ -254,3 +254,20 @@ async def test_student_private_assignment_forwarding(test_session, mock_gateway_
     student_call = next((c for c in calls if c["to"] == student_jid), None)
     assert student_call is not None
     assert "Assignment Received" in student_call["text"]
+
+
+@pytest.mark.asyncio
+async def test_private_small_talk_gets_a_helpful_hint(test_session, mock_gateway_client):
+    orchestrator = WhatsAppOrchestrator(gateway_client=mock_gateway_client)
+    payload = IncomingWhatsAppWebhook(
+        messageId="msg_dm_hint_1",
+        chatJid="2348077777777@s.whatsapp.net",
+        senderJid="2348077777777@s.whatsapp.net",
+        isGroup=False,
+        timestamp=int(datetime.now(timezone.utc).timestamp()),
+        text="hello bot, how are you?",
+    )
+    result = await orchestrator.handle_incoming_message(payload, test_session)
+    assert result["status"] == "ignored"
+    sent = mock_gateway_client.send_text.call_args.kwargs
+    assert sent["to"] == payload.senderJid and "/upcoming" in sent["text"]
