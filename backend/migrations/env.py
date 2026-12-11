@@ -13,6 +13,9 @@ from alembic import context
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..")))
 
 from backend.app.core.config import settings
+from backend.app.core.db_url import engine_kwargs, engine_url
+
+MIGRATION_URL = settings.DATABASE_MIGRATION_URL or settings.DATABASE_URL
 from backend.app.models import Base
 
 config = context.config
@@ -22,7 +25,7 @@ if config.config_file_name is not None:
 
 target_metadata = Base.metadata
 
-config.set_main_option("sqlalchemy.url", settings.DATABASE_URL)
+config.set_main_option("sqlalchemy.url", MIGRATION_URL.replace("%", "%%"))
 
 
 def run_migrations_offline() -> None:
@@ -47,11 +50,8 @@ def do_run_migrations(connection: Connection) -> None:
 
 async def run_async_migrations() -> None:
     configuration = config.get_section(config.config_ini_section, {})
-    configuration["sqlalchemy.url"] = settings.DATABASE_URL
-
-    connect_args = {}
-    if settings.DATABASE_URL.startswith("sqlite"):
-        connect_args["check_same_thread"] = False
+    configuration["sqlalchemy.url"] = engine_url(MIGRATION_URL)
+    connect_args = engine_kwargs(MIGRATION_URL, settings.DATABASE_SSL).get("connect_args", {})
 
     connectable = async_engine_from_config(
         configuration,

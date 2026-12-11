@@ -2,6 +2,7 @@ import os
 from typing import List, Optional
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from pydantic import Field, field_validator
+from backend.app.core.db_url import normalize_database_url
 
 
 class Settings(BaseSettings):
@@ -32,6 +33,14 @@ class Settings(BaseSettings):
 
     # Database
     DATABASE_URL: str = "sqlite+aiosqlite:///./chirp.db"
+    # Optional direct (non-pooled) connection used only by `alembic upgrade`, e.g. Supabase port 5432.
+    DATABASE_MIGRATION_URL: Optional[str] = None
+    DATABASE_SSL: Optional[bool] = None  # default: on for any non-local Postgres host
+
+    @field_validator("DATABASE_URL", "DATABASE_MIGRATION_URL", mode="before")
+    @classmethod
+    def _normalize_db_url(cls, value):
+        return normalize_database_url(value) if isinstance(value, str) and value.strip() else (None if value == "" else value)
 
     # Storage
     STORAGE_PROVIDER: str = "local"  # "local", "s3", or "supabase"
@@ -42,6 +51,7 @@ class Settings(BaseSettings):
     S3_ACCESS_KEY_ID: Optional[str] = None
     S3_SECRET_ACCESS_KEY: Optional[str] = None
     S3_PUBLIC_BASE_URL: Optional[str] = None
+    S3_PUBLIC_READ: bool = False  # objects are private by default; the dashboard downloads through the API
     SUPABASE_URL: Optional[str] = None
     SUPABASE_SERVICE_ROLE_KEY: Optional[str] = None
     SUPABASE_STORAGE_BUCKET: str = "chirp-attachments"
@@ -121,6 +131,11 @@ class Settings(BaseSettings):
         if self.AI_PROVIDER.lower() in ("gemini", "openai", "deepseek", "openai_compatible"):
             if not self.AI_API_KEY or "your-ai-api-key" in self.AI_API_KEY.lower():
                 errors.append("AI_API_KEY is missing or still set to a placeholder")
+
+        if self.DATABASE_URL.startswith("sqlite"):
+            errors.append("DATABASE_URL must point at Postgres in production (SQLite is for local development)")
+        if self.STORAGE_PROVIDER.lower() not in ("s3", "supabase"):
+            errors.append("STORAGE_PROVIDER must be s3 or supabase in production; local disk does not survive redeploys")
 
         if self.STORAGE_PROVIDER.lower() == "s3":
             for s3_var in ("S3_ENDPOINT_URL", "S3_BUCKET", "S3_ACCESS_KEY_ID", "S3_SECRET_ACCESS_KEY"):

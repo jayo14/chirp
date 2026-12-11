@@ -147,6 +147,26 @@ async def update_assignment(
     return await repo.get_by_id(assignment.id)
 
 
+@router.get("/attachments/{attachment_id}/download")
+async def download_attachment(attachment_id: str, db: AsyncSession = Depends(get_db)):
+    """Stream an original attachment through the API so storage buckets can stay private."""
+    from backend.app.integrations.storage.factory import get_storage_provider
+    from backend.app.models.attachment import Attachment
+
+    attachment = await db.get(Attachment, attachment_id)
+    if attachment is None:
+        raise HTTPException(status_code=404, detail="Attachment not found")
+    data = await get_storage_provider().read_file(attachment.storage_path)
+    if data is None:
+        raise HTTPException(status_code=404, detail="The stored file is missing")
+    safe_name = "".join(c if c.isalnum() or c in "._- " else "_" for c in attachment.file_name)[:120] or "attachment"
+    return Response(
+        content=data,
+        media_type=attachment.mime_type or "application/octet-stream",
+        headers={"Content-Disposition": f'attachment; filename="{safe_name}"', "X-Content-Type-Options": "nosniff", "Cache-Control": "private, no-store"},
+    )
+
+
 @router.get("/{assignment_id}", response_model=AssignmentOut)
 async def get_assignment(
     assignment_id: str,

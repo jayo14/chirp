@@ -62,7 +62,7 @@ export function AssignmentDetailDialog({ assignmentId, onClose }: { assignmentId
               <h3 className="mb-1 font-semibold">Original attachments</h3>
               {detail.attachments.length ? (
                 <ul className="divide-y divide-line rounded-lg border border-line">{detail.attachments.map((a) => (
-                  <li key={a.id} className="flex items-center justify-between gap-3 px-3 py-2"><span className="break-all">{a.file_name}</span><span className="shrink-0 text-xs text-muted-foreground">{a.mime_type} {size(a.file_size)}</span></li>
+                  <li key={a.id} className="flex items-center justify-between gap-3 px-3 py-2"><a className="break-all text-chirp-forest underline" href={`/api/backend/api/v1/assignments/attachments/${a.id}/download`} download>{a.file_name}</a><span className="shrink-0 text-xs text-muted-foreground">{a.mime_type} {size(a.file_size)}</span></li>
                 ))}</ul>
               ) : <p className="text-muted-foreground">No original files were attached.</p>}
             </section>

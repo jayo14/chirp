@@ -16,7 +16,7 @@ logger = logging.getLogger(__name__)
 
 
 class S3StorageProvider(StorageProvider):
-    """S3-compatible object storage provider (e.g., Rumpty Cloud, AWS S3, R2)."""
+    """S3-compatible object storage provider (Supabase Storage S3, AWS S3, R2, ...)."""
 
     def __init__(
         self,
@@ -56,7 +56,10 @@ class S3StorageProvider(StorageProvider):
     def _build_public_url(self, key: str) -> str:
         if self.public_base_url:
             return f"{self.public_base_url}/{key}"
-        return f"{self.endpoint_url}/{self.bucket}/{key}"
+        if settings.S3_PUBLIC_READ:
+            return f"{self.endpoint_url}/{self.bucket}/{key}"
+        # Private bucket: no fetchable URL. Files are read back through read_file / the download API.
+        return f"s3://{self.bucket}/{key}"
 
     async def save_file(
         self,
@@ -67,14 +70,10 @@ class S3StorageProvider(StorageProvider):
         safe_name = self._sanitize_filename(file_name)
         key = f"{uuid.uuid4().hex[:12]}_{safe_name}"
 
-        await asyncio.to_thread(
-            self.client.put_object,
-            Bucket=self.bucket,
-            Key=key,
-            Body=file_bytes,
-            ContentType=mime_type,
-            ACL="public-read",
-        )
+        put_args = dict(Bucket=self.bucket, Key=key, Body=file_bytes, ContentType=mime_type)
+        if settings.S3_PUBLIC_READ:
+            put_args["ACL"] = "public-read"  # not supported by every provider (e.g. Supabase Storage)
+        await asyncio.to_thread(self.client.put_object, **put_args)
 
         public_url = self._build_public_url(key)
         return public_url, key

@@ -70,11 +70,11 @@ async def test_s3_storage_provider_save_and_read(monkeypatch):
 
     url, key = await storage.save_file(b"pdf-bytes", "../../notes.pdf", "application/pdf")
     assert key.endswith("_notes.pdf")
-    assert url == f"https://s3.example.com/my-bucket/{key}"
+    assert url == f"s3://my-bucket/{key}"  # private by default
     mock_client.put_object.assert_called_once()
     put_kwargs = mock_client.put_object.call_args.kwargs
     assert put_kwargs["Bucket"] == "my-bucket"
-    assert put_kwargs["ACL"] == "public-read"
+    assert "ACL" not in put_kwargs
     assert put_kwargs["ContentType"] == "application/pdf"
 
     read_back = await storage.read_file(key)

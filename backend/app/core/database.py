@@ -6,19 +6,16 @@ from sqlalchemy.ext.asyncio import (
 )
 from sqlalchemy.orm import declarative_base
 from backend.app.core.config import settings
+from backend.app.core.db_url import engine_kwargs, engine_url
 
 Base = declarative_base()
 
-# Engine configuration
-connect_args = {}
-if settings.DATABASE_URL.startswith("sqlite"):
-    connect_args["check_same_thread"] = False
-
+# Engine configuration (SQLite for development; Postgres/Supabase, direct or pooled, for production)
 engine = create_async_engine(
-    settings.DATABASE_URL,
+    engine_url(settings.DATABASE_URL),
     echo=False,
     future=True,
-    connect_args=connect_args,
+    **engine_kwargs(settings.DATABASE_URL, settings.DATABASE_SSL),
 )
 
 async_session_maker = async_sessionmaker(

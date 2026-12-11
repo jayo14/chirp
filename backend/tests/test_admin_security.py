@@ -168,6 +168,8 @@ def test_production_settings_validation_accepts_real_values():
         CLASS_GROUP_JID="120363999999999999@g.us",
         CORS_ORIGINS="https://admin.example.edu",
         DEBUG=False,
+        DATABASE_URL="postgresql://u:p@db.x.supabase.co:5432/postgres",
+        STORAGE_PROVIDER="supabase",
         AI_PROVIDER="gemini",
         AI_API_KEY="AIzaSyRealKeyExample123",
     )
