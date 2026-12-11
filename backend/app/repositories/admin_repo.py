@@ -24,11 +24,12 @@ class AdminRepository:
         configured = {self.normalize_jid(jid) for jid in initial_admin_jids if jid.strip()}
 
         # Database status overrides the bootstrap allow-list so suspension takes effect.
-        result = await self.session.execute(select(Administrator))
-        admins = result.scalars().all()
-        for admin in admins:
-            if self.normalize_jid(admin.phone_or_jid) == clean_jid:
-                return admin.is_active
+        # add_admin() stores normalised JIDs, so an indexed equality lookup suffices.
+        stored = (await self.session.execute(
+            select(Administrator.is_active).where(Administrator.phone_or_jid == clean_jid)
+        )).scalars().first()
+        if stored is not None:
+            return bool(stored)
         return clean_jid in configured
 
     async def get_all_active_admin_jids(self, initial_admin_jids: List[str]) -> List[str]:

@@ -1,6 +1,6 @@
 from datetime import datetime, timezone, timedelta
 from typing import List, Optional
-from sqlalchemy import select, and_, or_, update
+from sqlalchemy import select, and_, or_, update, func
 from sqlalchemy.orm import selectinload
 from sqlalchemy.ext.asyncio import AsyncSession
 from backend.app.models.assignment import Assignment, AssignmentStatus
@@ -259,13 +259,10 @@ class AssignmentRepository:
             .where(
                 and_(
                     Assignment.status.in_([AssignmentStatus.APPROVED, AssignmentStatus.PUBLISHED, AssignmentStatus.UPDATED, AssignmentStatus.PENDING_REVIEW]),
+                    func.replace(func.upper(Assignment.course_code), " ", "") == code,
                 )
             )
             .order_by(Assignment.created_at.desc())
+            .limit(1)
         )
-        result = await self.session.execute(stmt)
-        assignments = result.scalars().all()
-        for assign in assignments:
-            if assign.course_code.replace(" ", "").upper() == code:
-                return assign
-        return None
+        return (await self.session.execute(stmt)).scalars().first()
