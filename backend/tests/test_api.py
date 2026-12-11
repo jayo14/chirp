@@ -80,6 +80,10 @@ async def test_list_assignments_api(test_session):
         transport=ASGITransport(app=app), base_url="http://test"
     ) as client:
         response = await client.get("/api/v1/assignments")
+        assert response.status_code == 403
+        response = await client.get(
+            "/api/v1/assignments", headers={"X-Admin-API-Key": settings.ADMIN_API_KEY}
+        )
         assert response.status_code == 200
         assert isinstance(response.json(), list)
     app.dependency_overrides.clear()
