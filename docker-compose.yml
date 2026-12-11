@@ -91,6 +91,26 @@ services:
       retries: 5
       start_period: 15s
 
+  frontend:
+    build:
+      context: .
+      dockerfile: frontend/Dockerfile
+      args:
+        NEXT_PUBLIC_SITE_URL: ${NEXT_PUBLIC_SITE_URL:-https://chirp.example.edu}
+    container_name: chirp-frontend
+    restart: always
+    depends_on:
+      backend:
+        condition: service_healthy
+    environment:
+      BACKEND_URL: http://backend:8000
+      ADMIN_API_KEY: ${ADMIN_API_KEY:?ADMIN_API_KEY must be set in .env}
+      CHIRP_ADMIN_EMAIL: ${CHIRP_ADMIN_EMAIL:?CHIRP_ADMIN_EMAIL must be set in .env}
+      CHIRP_ADMIN_PASSWORD: ${CHIRP_ADMIN_PASSWORD:?CHIRP_ADMIN_PASSWORD must be set in .env}
+      CHIRP_SESSION_SECRET: ${CHIRP_SESSION_SECRET:?CHIRP_SESSION_SECRET must be set in .env}
+    ports:
+      - "127.0.0.1:3001:3001"
+
 volumes:
   postgres_data:
   chirp_uploads:
