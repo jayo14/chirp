@@ -11,7 +11,7 @@ from sqlalchemy.exc import IntegrityError
 
 from backend.app.core.config import settings
 from backend.app.core.database import get_db
-from backend.app.core.security import verify_admin_auth
+from backend.app.core.security import verify_admin_auth, require_role
 from backend.app.models.admin import Administrator
 from backend.app.models.admin_resource import AdminResource
 from backend.app.models.audit import AssignmentAuditLog, AdminAuditEvent
@@ -106,7 +106,7 @@ class AIProviderOrderRequest(BaseModel):
     providers: List[str] = Field(max_length=20)
 
 
-@router.put("/ai-operations/order")
+@router.put("/ai-operations/order", dependencies=[Depends(require_role("super_admin"))])
 async def update_ai_provider_order(body: AIProviderOrderRequest, request: Request, db: AsyncSession = Depends(get_db)):
     summary = _safe_ai_summary()
     allowed = [item["id"] for item in summary["fallbacks"]]
@@ -129,7 +129,7 @@ async def update_ai_provider_order(body: AIProviderOrderRequest, request: Reques
     return {"providers": body.providers}
 
 
-@router.post("/ai-operations/test")
+@router.post("/ai-operations/test", dependencies=[Depends(require_role("super_admin"))])
 async def test_ai_provider(request: Request, db: AsyncSession = Depends(get_db)):
     summary = _safe_ai_summary()
     if summary["primary"]["mock"]:
@@ -241,7 +241,7 @@ async def list_pending_assignments(db: AsyncSession = Depends(get_db)):
     return await repo.list_pending_reviews()
 
 
-@router.post("/add")
+@router.post("/add", dependencies=[Depends(require_role("super_admin"))])
 async def add_admin(req: AddAdminRequest, request: Request, db: AsyncSession = Depends(get_db)):
     repo = AdminRepository(db)
     try:
@@ -260,7 +260,7 @@ async def add_admin(req: AddAdminRequest, request: Request, db: AsyncSession = D
     return {"success": True, "admin_id": admin.id, "phone_or_jid": admin.phone_or_jid}
 
 
-@router.post("/trigger-digest")
+@router.post("/trigger-digest", dependencies=[Depends(require_role("admin"))])
 async def trigger_weekly_digest(request: Request, db: AsyncSession = Depends(get_db)):
     """
     Manually queues the weekly assignment digest to the class group.
@@ -450,7 +450,7 @@ class AdminToggleRequest(BaseModel):
     is_active: bool
 
 
-@router.patch("/admins/{admin_id}")
+@router.patch("/admins/{admin_id}", dependencies=[Depends(require_role("super_admin"))])
 async def toggle_admin(
     admin_id: str,
     req: AdminToggleRequest,
@@ -476,7 +476,7 @@ class NotificationActionResponse(BaseModel):
     status: str
 
 
-@router.post("/notifications/{notification_id}/retry", response_model=NotificationActionResponse)
+@router.post("/notifications/{notification_id}/retry", response_model=NotificationActionResponse, dependencies=[Depends(require_role("admin"))])
 async def retry_notification(
     notification_id: str,
     request: Request,
@@ -500,7 +500,7 @@ async def retry_notification(
     }
 
 
-@router.post("/notifications/{notification_id}/cancel", response_model=NotificationActionResponse)
+@router.post("/notifications/{notification_id}/cancel", response_model=NotificationActionResponse, dependencies=[Depends(require_role("admin"))])
 async def cancel_notification(
     notification_id: str,
     request: Request,
@@ -555,7 +555,7 @@ async def list_settings(db: AsyncSession = Depends(get_db)):
     return [safe_setting(setting) for setting in result.scalars().all()]
 
 
-@router.post("/settings", response_model=SettingOut)
+@router.post("/settings", response_model=SettingOut, dependencies=[Depends(require_role("super_admin"))])
 async def set_setting(req: SettingRequest, request: Request, db: AsyncSession = Depends(get_db)):
     repo = SettingsRepository(db)
     existed = await repo.get(req.key) is not None
@@ -572,7 +572,7 @@ async def set_setting(req: SettingRequest, request: Request, db: AsyncSession = 
     return safe_setting(setting)
 
 
-@router.patch("/settings/{key}", response_model=SettingOut)
+@router.patch("/settings/{key}", response_model=SettingOut, dependencies=[Depends(require_role("super_admin"))])
 async def update_setting(
     key: str,
     req: SettingRequest,
@@ -595,7 +595,7 @@ async def update_setting(
     return safe_setting(setting)
 
 
-@router.delete("/settings/{key}")
+@router.delete("/settings/{key}", dependencies=[Depends(require_role("super_admin"))])
 async def delete_setting(key: str, request: Request, db: AsyncSession = Depends(get_db)):
     repo = SettingsRepository(db)
     setting = await repo.get(key)

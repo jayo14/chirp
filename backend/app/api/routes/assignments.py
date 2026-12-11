@@ -7,7 +7,7 @@ from sqlalchemy.orm import selectinload
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.app.core.database import get_db
-from backend.app.core.security import verify_admin_auth
+from backend.app.core.security import verify_admin_auth, require_role
 from backend.app.models.assignment import Assignment, AssignmentStatus
 from backend.app.schemas.assignment import AssignmentOut, AssignmentCreate, AssignmentUpdate
 from backend.app.schemas.admin import AdminApprovalRequest, AdminRejectionRequest
@@ -92,7 +92,7 @@ async def list_assignments(
     return page_result(items, total, page or 1, page_size)
 
 
-@router.post("", response_model=AssignmentOut, status_code=status.HTTP_201_CREATED)
+@router.post("", response_model=AssignmentOut, status_code=status.HTTP_201_CREATED, dependencies=[Depends(require_role("moderator"))])
 async def create_assignment(
     body: AssignmentCreate,
     request: Request,
@@ -119,7 +119,7 @@ async def create_assignment(
     return await repo.get_by_id(assignment.id)
 
 
-@router.patch("/{assignment_id}", response_model=AssignmentOut)
+@router.patch("/{assignment_id}", response_model=AssignmentOut, dependencies=[Depends(require_role("moderator"))])
 async def update_assignment(
     assignment_id: str,
     body: AssignmentUpdate,
@@ -162,7 +162,7 @@ async def get_assignment(
     return assignment
 
 
-@router.post("/{assignment_id}/approve")
+@router.post("/{assignment_id}/approve", dependencies=[Depends(require_role("moderator"))])
 async def approve_assignment(
     assignment_id: str,
     request: Request,
@@ -186,7 +186,7 @@ async def approve_assignment(
     return {"success": True, "message": message}
 
 
-@router.post("/{assignment_id}/reject")
+@router.post("/{assignment_id}/reject", dependencies=[Depends(require_role("moderator"))])
 async def reject_assignment(
     assignment_id: str,
     request: Request,

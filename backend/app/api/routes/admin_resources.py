@@ -15,7 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from backend.app.api.pagination import page_result
 from backend.app.core.config import settings
 from backend.app.core.database import get_db
-from backend.app.core.security import verify_admin_auth
+from backend.app.core.security import verify_admin_auth, require_role
 from backend.app.models.admin_resource import AdminResource
 from backend.app.models.admin import Administrator
 from backend.app.models.ai_usage import AIUsageLog
@@ -181,7 +181,7 @@ async def list_resources(
     return page_result([_serialize(row) for row in rows], total, page, page_size)
 
 
-@router.post("/resources/{kind}")
+@router.post("/resources/{kind}", dependencies=[Depends(require_role("admin"))])
 async def create_resource(kind: str, body: ResourceWrite, request: Request, db: AsyncSession = Depends(get_db)):
     if kind not in RESOURCE_KINDS:
         raise HTTPException(404, "This admin resource is not available")
@@ -243,7 +243,7 @@ async def resource_versions(kind: str, resource_id: str, db: AsyncSession = Depe
     return {"items": versions}
 
 
-@router.patch("/resources/{kind}/{resource_id}")
+@router.patch("/resources/{kind}/{resource_id}", dependencies=[Depends(require_role("admin"))])
 async def update_resource(kind: str, resource_id: str, body: ResourceWrite, request: Request, db: AsyncSession = Depends(get_db)):
     if kind == "ai_provider_order":
         raise HTTPException(409, "Use the fallback-order endpoint to update provider precedence")
@@ -276,7 +276,7 @@ async def update_resource(kind: str, resource_id: str, body: ResourceWrite, requ
     return _serialize(row)
 
 
-@router.delete("/resources/{kind}/{resource_id}")
+@router.delete("/resources/{kind}/{resource_id}", dependencies=[Depends(require_role("super_admin"))])
 async def delete_resource(kind: str, resource_id: str, request: Request, db: AsyncSession = Depends(get_db)):
     if kind == "billing_payments":
         raise HTTPException(409, "Ledger entries are append-only")
