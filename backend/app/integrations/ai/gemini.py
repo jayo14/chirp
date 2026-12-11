@@ -7,7 +7,7 @@ from backend.app.core.exceptions import AIExtractionException
 from backend.app.schemas.assignment import AssignmentClassification, ExtractedAssignmentInfo
 from backend.app.integrations.ai.base import AIProvider
 from backend.app.integrations.ai.mock import MockAIProvider
-from backend.app.integrations.ai.json_utils import parse_clean_json
+from backend.app.integrations.ai.json_utils import parse_clean_json, sanitize_untrusted, UNTRUSTED_INPUT_NOTICE
 from backend.app.services.ai_usage_context import apply_admin_prompt, record_ai_provider_call
 
 logger = logging.getLogger(__name__)
@@ -31,6 +31,7 @@ class GeminiAIProvider(AIProvider):
 
         prompt = f"""
 You are an academic assistant for university students.
+{UNTRUSTED_INPUT_NOTICE}
 Classify the following WhatsApp message into one of these categories:
 - new_assignment: Announces a new university assignment/homework/term paper/project.
 - deadline_update: Extends or changes an existing assignment deadline.
@@ -39,7 +40,7 @@ Classify the following WhatsApp message into one of these categories:
 - ordinary_conversation: General chatter, greetings, questions between students, banter, etc.
 
 Message text:
-\"\"\"{text}\"\"\"
+\"\"\"{sanitize_untrusted(text)}\"\"\"
 
 Has media attachment: {has_media}
 
@@ -99,11 +100,12 @@ Return ONLY a valid JSON object matching this schema:
             )
 
         prompt = f"""
-You are an academic assistant. Extract structured assignment details from the provided message and/or attachment.
+You are an academic assistant. {UNTRUSTED_INPUT_NOTICE}
+Extract structured assignment details from the provided message and/or attachment.
 All dates/times should be interpreted for university students in Nigeria (timezone Africa/Lagos).
 
 Message text:
-\"\"\"{text}\"\"\"
+\"\"\"{sanitize_untrusted(text)}\"\"\"
 
 Extracted Document Text (if any):
 \"\"\"{extracted_doc_text or ''}\"\"\"

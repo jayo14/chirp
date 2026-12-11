@@ -8,7 +8,7 @@ from backend.app.core.exceptions import AIExtractionException
 from backend.app.schemas.assignment import AssignmentClassification, ExtractedAssignmentInfo
 from backend.app.integrations.ai.base import AIProvider
 from backend.app.integrations.ai.mock import MockAIProvider
-from backend.app.integrations.ai.json_utils import parse_clean_json
+from backend.app.integrations.ai.json_utils import parse_clean_json, sanitize_untrusted, UNTRUSTED_INPUT_NOTICE
 from backend.app.services.ai_usage_context import apply_admin_prompt, record_ai_provider_call
 
 logger = logging.getLogger(__name__)
@@ -86,8 +86,9 @@ class OpenAICompatibleProvider(AIProvider):
             return await self.fallback.classify_message(text, has_media)
 
         prompt = f"""
-Classify this WhatsApp message:
-Message: \"\"\"{text}\"\"\"
+Classify this WhatsApp message.
+{UNTRUSTED_INPUT_NOTICE}
+Message: \"\"\"{sanitize_untrusted(text)}\"\"\"
 Has Media: {has_media}
 
 Return ONLY a JSON object:
@@ -154,7 +155,8 @@ Return ONLY a JSON object:
 
         text_prompt = (
             f"Extract assignment details in Africa/Lagos timezone.\n"
-            f"Text: {text}\nDocument: {extracted_doc_text or ''}\n"
+            f"{UNTRUSTED_INPUT_NOTICE}\n"
+            f"Text: \"\"\"{sanitize_untrusted(text)}\"\"\"\nDocument: \"\"\"{sanitize_untrusted(extracted_doc_text, 50000)}\"\"\"\n"
             "Output ONLY a valid JSON object with fields: course_code, course_title, assignment_title, "
             "description, questions, deadline_iso, deadline_clarification_needed, submission_instructions, "
             "confidence, notes_or_warnings."
