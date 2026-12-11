@@ -7,8 +7,10 @@ placeholder/sample data is invented.
 
 ## Pages present but capability not yet exposed via API
 
-- **AI Operations** (`/dashboard/ai`): provider configuration, prompt/system-instruction editing,
-  and usage/performance analytics. Managed server-side / in backend code only; no admin API endpoint.
+- **AI Operations** (`/dashboard/ai`): supported. Add provider keys (OpenAI, Gemini, DeepSeek,
+  OpenRouter, Groq, Mistral, Together, xAI, or any OpenAI-compatible endpoint). Chirp lists the key's
+  models, test-calls the best candidates, enables those that work, and routes requests by priority with
+  automatic failover and back-off. Anthropic's native API is not integrated yet.
 - **ChirpAgent** (`/dashboard/chirpagent`): autonomous agent creation, scheduling, and oversight.
   Not implemented in the backend; not exposed through the admin API.
 - **ChirpPartner** (`/dashboard/chirppartner`): partner institutions, orders, and fulfillment
@@ -25,9 +27,6 @@ placeholder/sample data is invented.
 - **WhatsApp templates**: creating, editing, listing, or previewing message templates.
 - **WhatsApp webhooks**: webhook endpoint configuration, secret rotation, delivery webhooks.
 - **WhatsApp multi-account connect**: adding/switching multiple Baileys sessions or phone numbers.
-- **AI provider / model / fallback-chain configuration**: editing primary provider, fallback models,
-  base URL, API keys. Settings table only covers `BotSetting` key/value pairs; AI-specific values
-  are not differentiated.
 - **AI pricing / token usage / per-model analytics**: cost tracking, success rate by model.
   Requires a metrics endpoint not yet implemented.
 - **Pipeline / workflows**: visual assignment pipeline builder, stage automation, workflow rules.
@@ -50,7 +49,9 @@ placeholder/sample data is invented.
 
 ## Backend auth limitation
 
-All admin routes are guarded by a single `X-Admin-API-Key` (`verify_admin_auth`). The backend does
-not enforce per-admin roles (e.g. moderator vs super_admin) — role is stored on the `Administrator`
-record but not checked server-side. Role-based authorization is a known limitation to address before
-production use.
+All admin routes are guarded by the `X-Admin-API-Key` (`verify_admin_auth`). Roles are enforced
+server-side on top of it (`require_role`): `moderator` can review assignments, `admin` can also manage
+resources and notifications, `super_admin` can change settings, admins and AI providers. The acting
+administrator comes from `X-Admin-Actor`; an actor that matches a registered administrator gets that
+administrator's role (disabled accounts are blocked). The dashboard login is a single shared account and
+is treated as `super_admin`.
