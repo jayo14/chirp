@@ -52,7 +52,18 @@ class StudentCommandService:
                 "I track class assignments and deadlines so you never miss a submission!\n\n"
                 "• `/upcoming` or `/assignments` - View all active upcoming assignments\n"
                 "• `/course <CODE>` - View assignments for a specific course (e.g. `/course CSC 301`)\n"
-                "• Forward any assignment sheet, image, or document here to have it tracked."
+                "• Forward any assignment sheet, image, or document here to have it tracked.\n"
+                "• `/privacy` - What Chirp stores and who can see it"
+            )
+
+        if cmd == "privacy":
+            return (
+                "🔒 *PRIVACY*\n\n"
+                "Chirp reads messages in the class group and anything you send me privately, only to find "
+                "assignments. Assignment text, photos and documents are stored so they can be shown again, and "
+                "class admins review them before anything is posted. Parts of an assignment may be processed by "
+                "an AI service. Chirp does not sell data or track grades. Ask a class admin to remove anything "
+                "you shared by mistake."
             )
 
         if cmd in ["upcoming", "assignments"] or any(k in lower for k in ["what do we have", "due date", "deadline"]):

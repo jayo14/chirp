@@ -54,3 +54,12 @@ async def test_student_course_filter_query(test_session):
 
     assert "ICT 305" in reply
     assert "Subnetting" in reply
+
+
+@pytest.mark.asyncio
+async def test_privacy_command(test_session):
+    from backend.app.repositories.assignment_repo import AssignmentRepository
+    from backend.app.services.student_commands.student_command_service import StudentCommandService
+
+    reply = await StudentCommandService().handle_query("2348000000001@s.whatsapp.net", "/privacy", AssignmentRepository(test_session))
+    assert "PRIVACY" in reply and "AI service" in reply

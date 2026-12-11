@@ -61,6 +61,15 @@ Chirp uses a modular clean architecture with two independent services:
 
 ---
 
+## 🧠 AI providers, OCR and roles
+
+- **AI providers (dashboard → AI Operations):** add keys for OpenAI, Gemini, DeepSeek, OpenRouter, Groq, Mistral, Together, xAI or any OpenAI-compatible endpoint. Chirp lists the key's models, test-calls the best candidates, enables those that work, and ranks them (balanced fast models first, flagships as stronger failover). Requests walk the chain in priority order; a failing model rests with growing back-off. Images only go to vision-capable models. Keys are encrypted at rest with `BACKEND_SECRET_KEY` and never returned by the API. `AI_PROVIDER`/`AI_API_KEY` in `.env` remain only as a backstop; the mock provider is the last resort.
+- **OCR:** Tesseract reads printed text from photos and scanned PDFs locally. Reliable text (`OCR_MIN_CONFIDENCE`) is sent to the AI instead of the image, saving vision tokens; handwriting, diagrams and low-confidence scans still go to a vision model. Install `tesseract-ocr` (the Docker image does) or set `OCR_ENABLED=false`.
+- **Roles:** `moderator` reviews assignments, `admin` also manages resources and notifications, `super_admin` manages settings, admins and AI providers. Enforced server-side.
+- **Dashboard login:** rate-limited with back-off lockout, same-origin checks, revocable sessions, strict cookies and a CSP. Run `npm test` in `frontend/` for the auth tests.
+
+---
+
 ## 📁 Repository Structure
 
 ```text
