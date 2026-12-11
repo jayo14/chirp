@@ -62,6 +62,8 @@ class NotificationRepository:
         if not candidate_ids:
             return []
 
+        # RETURNING tells us which rows *this* worker actually won, so concurrent
+        # workers can never both execute the same notification.
         claim_stmt = (
             update(ScheduledNotification)
             .where(
@@ -71,13 +73,16 @@ class NotificationRepository:
                 )
             )
             .values(status=NotificationStatus.CLAIMED)
+            .returning(ScheduledNotification.id)
         )
-        await self.session.execute(claim_stmt)
+        claimed_ids = list((await self.session.execute(claim_stmt)).scalars().all())
         await self.session.flush()
+        if not claimed_ids:
+            return []
 
         fetch_stmt = (
             select(ScheduledNotification)
-            .where(ScheduledNotification.id.in_(candidate_ids))
+            .where(ScheduledNotification.id.in_(claimed_ids))
             .options(
                 selectinload(ScheduledNotification.assignment).selectinload(Assignment.attachments)
             )
