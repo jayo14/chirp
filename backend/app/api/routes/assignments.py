@@ -1,4 +1,6 @@
+import secrets
 from typing import List, Optional
+from backend.app.core.config import settings
 from datetime import datetime, timezone
 from fastapi import APIRouter, Depends, HTTPException, Query, status, Request
 from fastapi.encoders import jsonable_encoder
@@ -20,6 +22,9 @@ from backend.app.api.pagination import page_result
 from backend.app.services.admin_audit_service import actor_from_request, record_admin_event
 from fastapi.responses import Response
 
+# Calendar apps cannot send auth headers, so the feed has its own token-guarded router.
+feed_router = APIRouter(prefix="/api/v1/assignments", tags=["Assignments"])
+
 router = APIRouter(
     prefix="/api/v1/assignments",
     tags=["Assignments"],
@@ -31,11 +36,17 @@ def get_review_service() -> ReviewService:
     return ReviewService()
 
 
-@router.get("/calendar.ics")
-async def get_assignments_calendar_feed(db: AsyncSession = Depends(get_db)):
+@feed_router.get("/calendar.ics")
+async def get_assignments_calendar_feed(
+    token: Optional[str] = Query(None, max_length=200),
+    db: AsyncSession = Depends(get_db),
+):
     """
     Subscribable iCalendar feed (.ics) for Google Calendar, Apple Calendar, Outlook.
     """
+    configured = settings.CALENDAR_FEED_TOKEN
+    if not configured or not token or not secrets.compare_digest(token, configured):
+        raise HTTPException(status_code=404, detail="Not found")
     repo = AssignmentRepository(db)
     now_utc = datetime.now(timezone.utc)
     upcoming = await repo.list_active_upcoming(now_utc)

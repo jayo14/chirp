@@ -103,3 +103,19 @@ async def test_health_returns_503_when_database_down():
     app.dependency_overrides.clear()
     assert response.status_code == 503
     assert response.json()["database"] == "unhealthy"
+
+
+@pytest.mark.asyncio
+async def test_calendar_feed_requires_configured_token(test_session, monkeypatch):
+    async def override_db():
+        yield test_session
+
+    app.dependency_overrides[get_db] = override_db
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        monkeypatch.setattr(settings, "CALENDAR_FEED_TOKEN", None)
+        assert (await client.get("/api/v1/assignments/calendar.ics?token=x")).status_code == 404
+        monkeypatch.setattr(settings, "CALENDAR_FEED_TOKEN", "s3cret-feed-token")
+        assert (await client.get("/api/v1/assignments/calendar.ics?token=wrong")).status_code == 404
+        ok = await client.get("/api/v1/assignments/calendar.ics?token=s3cret-feed-token")
+        assert ok.status_code == 200 and ok.headers["content-type"].startswith("text/calendar")
+    app.dependency_overrides.clear()

@@ -21,6 +21,8 @@ class Settings(BaseSettings):
     BACKEND_SECRET_KEY: str = "chirp-insecure-secret-key-change-in-production"
     ADMIN_API_KEY: str = "chirp-admin-secret-key-change-in-production"
     CORS_ORIGINS: str = "*"
+    # Optional long random token that lets calendar apps subscribe to /api/v1/assignments/calendar.ics?token=...
+    CALENDAR_FEED_TOKEN: Optional[str] = None
 
     # Gateway
     WHATSAPP_GATEWAY_URL: str = "http://localhost:3000"
