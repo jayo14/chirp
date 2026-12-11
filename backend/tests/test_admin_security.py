@@ -168,5 +168,25 @@ def test_production_settings_validation_accepts_real_values():
         CLASS_GROUP_JID="120363999999999999@g.us",
         AI_PROVIDER="gemini",
         AI_API_KEY="AIzaSyRealKeyExample123",
+        CORS_ORIGINS="https://chirp.example.edu",
     )
     good_prod.validate_production_settings()
+
+
+@pytest.mark.parametrize("override", [{"CORS_ORIGINS": "*"}, {"AI_PROVIDER": "mock"}])
+def test_production_rejects_wildcard_cors_and_mock_ai(override):
+    from backend.app.core.config import Settings
+
+    values = dict(
+        APP_ENV="production",
+        BACKEND_SECRET_KEY="super-random-prod-secret-key-xyz",
+        ADMIN_API_KEY="super-random-admin-api-key-xyz",
+        WHATSAPP_GATEWAY_SECRET="super-random-gateway-secret-xyz",
+        CLASS_GROUP_JID="120363999999999999@g.us",
+        AI_PROVIDER="gemini",
+        AI_API_KEY="AIzaSyRealKeyExample123",
+        CORS_ORIGINS="https://chirp.example.edu",
+    )
+    values.update(override)
+    with pytest.raises(RuntimeError):
+        Settings(**values).validate_production_settings()

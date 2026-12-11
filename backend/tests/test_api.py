@@ -86,3 +86,20 @@ async def test_list_assignments_api(test_session):
         assert response.status_code == 200
         assert isinstance(response.json(), list)
     app.dependency_overrides.clear()
+
+
+@pytest.mark.asyncio
+async def test_health_returns_503_when_database_down():
+    class BrokenSession:
+        async def execute(self, *_):
+            raise RuntimeError("db down")
+
+    async def override_db():
+        yield BrokenSession()
+
+    app.dependency_overrides[get_db] = override_db
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        response = await client.get("/health")
+    app.dependency_overrides.clear()
+    assert response.status_code == 503
+    assert response.json()["database"] == "unhealthy"

@@ -36,7 +36,7 @@ services:
       BACKEND_HOST: 0.0.0.0
       BACKEND_PORT: 8000
       ADMIN_API_KEY: ${ADMIN_API_KEY:?ADMIN_API_KEY must be set in .env}
-      CORS_ORIGINS: ${CORS_ORIGINS:-*}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3001}
       CLASS_GROUP_JID: ${CLASS_GROUP_JID:?CLASS_GROUP_JID must be set in .env}
       INITIAL_ADMIN_JIDS: ${INITIAL_ADMIN_JIDS:?INITIAL_ADMIN_JIDS must be set in .env}
       STORAGE_PROVIDER: ${STORAGE_PROVIDER:-local}
@@ -90,7 +90,7 @@ services:
       BACKEND_HOST: 0.0.0.0
       BACKEND_PORT: 8000
       ADMIN_API_KEY: ${ADMIN_API_KEY:?ADMIN_API_KEY must be set in .env}
-      CORS_ORIGINS: ${CORS_ORIGINS:-*}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3001}
       CLASS_GROUP_JID: ${CLASS_GROUP_JID:?CLASS_GROUP_JID must be set in .env}
       INITIAL_ADMIN_JIDS: ${INITIAL_ADMIN_JIDS:?INITIAL_ADMIN_JIDS must be set in .env}
       STORAGE_PROVIDER: ${STORAGE_PROVIDER:-local}

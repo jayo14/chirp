@@ -12,20 +12,20 @@ class IncomingMediaInfo(BaseModel):
     fileName: Optional[str] = None
     mimeType: str
     fileSize: Optional[int] = None
-    dataBase64: str
+    dataBase64: str = Field(max_length=40_000_000)
     caption: Optional[str] = None
 
 
 class IncomingWhatsAppWebhook(BaseModel):
-    messageId: str
-    chatJid: str
-    senderJid: str
-    senderName: Optional[str] = None
+    messageId: str = Field(max_length=128)
+    chatJid: str = Field(max_length=128)
+    senderJid: str = Field(max_length=128)
+    senderName: Optional[str] = Field(None, max_length=255)
     isGroup: bool
     isForwarded: bool = False
     timestamp: int
-    text: Optional[str] = None
-    caption: Optional[str] = None
+    text: Optional[str] = Field(None, max_length=20_000)
+    caption: Optional[str] = Field(None, max_length=20_000)
     quotedMessage: Optional[QuotedMessageInfo] = None
     media: Optional[IncomingMediaInfo] = None
 

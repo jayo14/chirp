@@ -104,6 +104,12 @@ class Settings(BaseSettings):
             if not val or val in bad_vals:
                 errors.append(f"{name} is missing or still set to an insecure/placeholder value")
 
+        if "*" in self.cors_origin_list:
+            errors.append("CORS_ORIGINS must list explicit origins in production (not '*')")
+
+        if self.AI_PROVIDER.lower() == "mock":
+            errors.append("AI_PROVIDER=mock must not be used in production")
+
         if self.AI_PROVIDER.lower() in ("gemini", "openai", "deepseek", "openai_compatible"):
             if not self.AI_API_KEY or "your-ai-api-key" in self.AI_API_KEY.lower():
                 errors.append("AI_API_KEY is missing or still set to a placeholder")

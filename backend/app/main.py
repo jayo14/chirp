@@ -23,8 +23,11 @@ async def lifespan(app: FastAPI):
     settings.validate_production_settings()
 
     # Initialize database tables
-    await init_db()
-    logger.info("Database initialized successfully.")
+    if settings.APP_ENV.lower() == "production":
+        logger.info("Production: schema is managed by Alembic migrations.")
+    else:
+        await init_db()
+        logger.info("Database initialized successfully.")
 
     # Start persistent scheduler
     if settings.RUN_SCHEDULER:
