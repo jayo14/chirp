@@ -25,7 +25,9 @@ class OpenAICompatibleProvider(AIProvider):
         provider_name: str = "openai",
         max_retries: int = 3,
         base_delay: float = 2.0,
+        strict: bool = False,
     ):
+        self.strict = strict
         self.api_key = api_key if api_key is not None else settings.AI_API_KEY
         self.model = model or settings.AI_MODEL or "gpt-4o-mini"
         self.base_url = (base_url or getattr(settings, "AI_BASE_URL", None) or "https://api.openai.com/v1").rstrip("/")
@@ -83,6 +85,8 @@ class OpenAICompatibleProvider(AIProvider):
         has_media: bool = False,
     ) -> AssignmentClassification:
         if not self.api_key:
+            if self.strict:
+                raise AIExtractionException(f"{self.provider_name} API key is missing")
             return await self.fallback.classify_message(text, has_media)
 
         prompt = f"""
@@ -134,7 +138,7 @@ Return ONLY a JSON object:
                 input_tokens=usage.get("prompt_tokens", usage.get("input_tokens")),
                 output_tokens=usage.get("completion_tokens", usage.get("output_tokens")))
             logger.error("%s classification failed (%s)", self.provider_name, type(e).__name__)
-            if settings.APP_ENV in ["production", "staging"] or settings.AI_PROVIDER != "mock":
+            if self.strict or settings.APP_ENV in ["production", "staging"] or settings.AI_PROVIDER != "mock":
                 raise AIExtractionException(f"{self.provider_name} classification failed") from None
             return await self.fallback.classify_message(text, has_media)
 
@@ -146,6 +150,8 @@ Return ONLY a JSON object:
         extracted_doc_text: Optional[str] = None,
     ) -> ExtractedAssignmentInfo:
         if not self.api_key:
+            if self.strict:
+                raise AIExtractionException(f"{self.provider_name} API key is missing")
             if settings.APP_ENV in ["production", "staging"]:
                 raise AIExtractionException("AI_API_KEY is required in production environment.")
             return await self.fallback.extract_assignment(
@@ -203,7 +209,7 @@ Return ONLY a JSON object:
                 input_tokens=usage.get("prompt_tokens", usage.get("input_tokens")),
                 output_tokens=usage.get("completion_tokens", usage.get("output_tokens")))
             logger.error("%s extraction failed (%s)", self.provider_name, type(e).__name__)
-            if settings.APP_ENV in ["production", "staging"] or settings.AI_PROVIDER != "mock":
+            if self.strict or settings.APP_ENV in ["production", "staging"] or settings.AI_PROVIDER != "mock":
                 raise AIExtractionException(f"{self.provider_name} extraction failed") from None
             return await self.fallback.extract_assignment(
                 text, media_base64, mime_type, extracted_doc_text

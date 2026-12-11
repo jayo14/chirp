@@ -14,7 +14,8 @@ logger = logging.getLogger(__name__)
 
 
 class GeminiAIProvider(AIProvider):
-    def __init__(self, api_key: Optional[str] = None, model: Optional[str] = None):
+    def __init__(self, api_key: Optional[str] = None, model: Optional[str] = None, strict: bool = False):
+        self.strict = strict
         self.api_key = api_key if api_key is not None else settings.AI_API_KEY
         self.model = model or settings.AI_MODEL or "gemini-2.5-flash"
         self.fallback = MockAIProvider()
@@ -25,6 +26,8 @@ class GeminiAIProvider(AIProvider):
         has_media: bool = False,
     ) -> AssignmentClassification:
         if not self.api_key:
+            if self.strict:
+                raise AIExtractionException("Gemini API key is missing")
             if settings.APP_ENV in ["production", "staging"]:
                 raise AIExtractionException("AI_API_KEY is required in production environment.")
             return await self.fallback.classify_message(text, has_media)
@@ -80,7 +83,7 @@ Return ONLY a valid JSON object matching this schema:
                 success=False, latency_ms=round((time.perf_counter() - started) * 1000),
                 input_tokens=usage.get("promptTokenCount"), output_tokens=usage.get("candidatesTokenCount"))
             logger.error("Gemini API classification failed (%s)", type(e).__name__)
-            if settings.APP_ENV in ["production", "staging"] or settings.AI_PROVIDER != "mock":
+            if self.strict or settings.APP_ENV in ["production", "staging"] or settings.AI_PROVIDER != "mock":
                 raise AIExtractionException("Gemini AI classification failed") from None
             return await self.fallback.classify_message(text, has_media)
 
@@ -92,6 +95,8 @@ Return ONLY a valid JSON object matching this schema:
         extracted_doc_text: Optional[str] = None,
     ) -> ExtractedAssignmentInfo:
         if not self.api_key:
+            if self.strict:
+                raise AIExtractionException("Gemini API key is missing")
             if settings.APP_ENV in ["production", "staging"]:
                 raise AIExtractionException("AI_API_KEY is required in production environment.")
             return await self.fallback.extract_assignment(
@@ -163,7 +168,7 @@ Return ONLY a valid JSON object matching this schema:
                 success=False, latency_ms=round((time.perf_counter() - started) * 1000),
                 input_tokens=usage.get("promptTokenCount"), output_tokens=usage.get("candidatesTokenCount"))
             logger.error("Gemini API extraction failed (%s)", type(e).__name__)
-            if settings.APP_ENV in ["production", "staging"] or settings.AI_PROVIDER != "mock":
+            if self.strict or settings.APP_ENV in ["production", "staging"] or settings.AI_PROVIDER != "mock":
                 raise AIExtractionException("Gemini AI extraction failed") from None
             return await self.fallback.extract_assignment(
                 text, media_base64, mime_type, extracted_doc_text

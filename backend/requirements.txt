@@ -30,3 +30,4 @@ filetype>=1.2.0
 pytest>=8.3.0
 pytest-asyncio>=0.24.0
 pytest-mock>=3.14.0
+cryptography>=43.0.0

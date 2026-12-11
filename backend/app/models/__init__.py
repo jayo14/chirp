@@ -13,6 +13,7 @@ from backend.app.models.settings import BotSetting
 from backend.app.models.audit import AssignmentAuditLog, AdminAuditEvent
 from backend.app.models.admin_resource import AdminResource
 from backend.app.models.ai_usage import AIUsageLog
+from backend.app.models.ai_provider import AIProviderAccount, AIModel
 from backend.app.models.rate_limit_counter import RateLimitCounter
 from backend.app.models.admin_presence import AdminPresence
 
@@ -37,6 +38,8 @@ __all__ = [
     "AdminAuditEvent",
     "AdminResource",
     "AIUsageLog",
+    "AIProviderAccount",
+    "AIModel",
     "RateLimitCounter",
     "AdminPresence",
 ]
