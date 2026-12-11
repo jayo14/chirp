@@ -166,6 +166,8 @@ def test_production_settings_validation_accepts_real_values():
         ADMIN_API_KEY="super-random-admin-api-key-xyz",
         WHATSAPP_GATEWAY_SECRET="super-random-gateway-secret-xyz",
         CLASS_GROUP_JID="120363999999999999@g.us",
+        CORS_ORIGINS="https://admin.example.edu",
+        DEBUG=False,
         AI_PROVIDER="gemini",
         AI_API_KEY="AIzaSyRealKeyExample123",
     )

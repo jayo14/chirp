@@ -53,6 +53,14 @@ class Settings(BaseSettings):
     AI_BASE_URL: Optional[str] = None
     AI_FALLBACK_PROVIDERS: Optional[str] = None
 
+    # OCR (Tesseract). Reliable local OCR text replaces image/PDF tokens sent to the AI.
+    OCR_ENABLED: bool = True
+    OCR_BINARY: str = "tesseract"
+    OCR_LANGUAGES: str = "eng"
+    OCR_MIN_CONFIDENCE: float = 70.0
+    OCR_MIN_CHARS: int = 40
+    PREFER_TEXT_OVER_VISION: bool = True  # skip sending the file to the AI when its text was read locally
+
     # Reminder & Digests
     DEFAULT_REMINDER_HOURS: int = 24
     WEEKLY_DIGEST_DAY: str = "sunday"

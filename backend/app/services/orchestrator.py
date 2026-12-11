@@ -227,7 +227,7 @@ class WhatsAppOrchestrator:
         try:
             with ai_usage_scope(session):
                 classification = await self.detection_service.detect_assignment_intent(
-                    text=text_content,
+                    text=(text_content or (extracted_doc_text or "")[:2000]),
                     has_media=bool(payload.media),
                 )
         except Exception as e:
@@ -339,6 +339,11 @@ class WhatsAppOrchestrator:
         if media_result and media_result.is_scanned and media_result.rendered_images:
             media_b64 = media_result.rendered_images[0]
             mime = "image/jpeg"
+
+        # Text already read locally (PDF text or Tesseract OCR): do not spend vision tokens on the file.
+        if media_result and not media_result.vision_needed and extracted_doc_text:
+            media_b64 = None
+            mime = None
 
         try:
             with ai_usage_scope(session):
