@@ -19,3 +19,20 @@ async def test_custom_exception_handler():
         assert data["success"] is False
         assert data["error_type"] == "AssignmentNotFoundException"
         assert "TEST1234" in data["message"]
+
+
+def test_production_validation_rejects_weak_settings(monkeypatch):
+    from backend.app.core.config import Settings
+
+    weak = Settings(APP_ENV="production", DEBUG=True, CORS_ORIGINS="*", ADMIN_API_KEY="short",
+                    BACKEND_SECRET_KEY="short", WHATSAPP_GATEWAY_SECRET="short", CLASS_GROUP_JID="1203@g.us")
+    import pytest as _pytest
+    with _pytest.raises(RuntimeError) as exc:
+        weak.validate_production_settings()
+    message = str(exc.value)
+    assert "CORS_ORIGINS" in message and "DEBUG" in message and "ADMIN_API_KEY" in message
+
+    strong = Settings(APP_ENV="production", DEBUG=False, CORS_ORIGINS="https://admin.example.edu",
+                      ADMIN_API_KEY="a" * 40, BACKEND_SECRET_KEY="b" * 40, WHATSAPP_GATEWAY_SECRET="c" * 40,
+                      CLASS_GROUP_JID="1203@g.us", AI_PROVIDER="mock")
+    strong.validate_production_settings()

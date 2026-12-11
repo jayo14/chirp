@@ -98,6 +98,14 @@ class Settings(BaseSettings):
             }),
         }
 
+        for name in ("BACKEND_SECRET_KEY", "ADMIN_API_KEY", "WHATSAPP_GATEWAY_SECRET"):
+            if len(getattr(self, name) or "") < 24:
+                errors.append(f"{name} must be at least 24 characters in production")
+        if "*" in self.cors_origin_list:
+            errors.append("CORS_ORIGINS must list explicit origins in production, not '*'")
+        if self.DEBUG:
+            errors.append("DEBUG must be false in production")
+
         for name, (val, bad_vals) in insecure_defaults.items():
             if not val or val in bad_vals:
                 errors.append(f"{name} is missing or still set to an insecure/placeholder value")
