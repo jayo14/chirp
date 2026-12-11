@@ -36,6 +36,10 @@ async function request(
     res = await fetch(`/api/backend${path}`, { ...options, headers });
   }
 
+  if (res.status === 401 && typeof window !== 'undefined' && !window.location.pathname.startsWith('/login')) {
+    window.location.assign(`/login?from=${encodeURIComponent(window.location.pathname)}`);
+  }
+
   if (!res.ok) {
     let data: any;
     try {

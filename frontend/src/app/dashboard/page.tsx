@@ -21,20 +21,26 @@ interface MetricsSummary {
 }
 interface HealthPayload { status: string; connected_phone?: string | null; database?: string; gateway_status?: string }
 type Range = '24h' | '7d' | '30d';
-type TrendMetric = 'assignments' | 'notifications';
-
-const metricLabels: Record<TrendMetric, string> = { assignments: 'Assignments', notifications: 'Notifications' };
-
-export default async function OverviewPage() {
-  const range: Range = '7d';
+export default async function OverviewPage({ searchParams }: { searchParams: Promise<{ range?: string }> }) {
+  const requested = (await searchParams).range;
+  const range: Range = requested === '24h' || requested === '30d' ? requested : '7d';
   const [summary, system, feed, whatsapp, pending, failed] = await Promise.all([
-    backend.getMetrics(range),
-    backend.health(),
+    backend.getMetrics(range).catch(() => null),
+    backend.health().catch(() => ({ status: 'unavailable' })),
     backend.listNotifications({ page: 1, page_size: 25 }).catch(() => ({ items: [] })),
     backend.whatsappStatus().catch(() => ({ status: 'unreachable' })),
     backend.listPending().catch(() => []),
     backend.listNotifications({ status: 'failed', page: 1, page_size: 1 }).catch(() => ({ total: 0 })),
   ]);
+
+  if (!summary) {
+    return (
+      <div className="space-y-5">
+        <DashboardLayoutHeader title="Overview" description="A live view of assignments, notifications and service health." actions={<OverviewControls initialRange={range} />} />
+        <p role="alert" className="rounded-xl border border-status-away/40 bg-status-away/10 p-4 text-sm">The backend could not be reached, so no metrics are available. Check that the API is running and BACKEND_URL / ADMIN_API_KEY are correct, then refresh.</p>
+      </div>
+    );
+  }
 
   const health: HealthPayload = {
     ...system,
@@ -54,7 +60,7 @@ export default async function OverviewPage() {
     value: item.notifications_sent + item.notifications_failed,
   }));
   const stats = [
-    { label: 'Assignments detected', value: assignmentStats?.total_detected ?? 0, icon: 'description', trend: { label: 'vs last period', value: '+12%', positive: true } as { label: string; value: string; positive: boolean } },
+    { label: 'Assignments detected', value: assignmentStats?.total_detected ?? 0, icon: 'description' },
     { label: 'Published', value: assignmentStats?.published ?? 0, icon: 'publish' },
     { label: 'Pending review', value: assignmentStats?.pending_review ?? 0, icon: 'schedule', status: 'away' as const },
     { label: 'Reminders sent', value: delivery?.reminders_sent ?? 0, icon: 'send' },
@@ -81,7 +87,6 @@ export default async function OverviewPage() {
             value={stat.value.toLocaleString()}
             icon={stat.icon}
             status={stat.status}
-            trend={stat.trend}
             className="min-h-[108px]"
           />
         ))}
@@ -89,8 +94,7 @@ export default async function OverviewPage() {
 
       <Card className="overflow-hidden border-line shadow-none">
         <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3 border-b border-line px-5 py-4">
-          <CardTitle className="text-sm font-bold">Usage trend</CardTitle>
-          <div className="flex gap-1 rounded-lg border border-line p-1" aria-label="Trend metric">{(Object.keys(metricLabels) as TrendMetric[]).map((metric) => <Button key={metric} variant="ghost" size="sm" aria-pressed={false} disabled>{metricLabels[metric]}</Button>)}</div>
+          <CardTitle className="text-sm font-bold">Notification activity</CardTitle>
         </CardHeader>
         <CardContent className="px-5 py-4">
           <div className="h-[250px] sm:h-[300px]">
@@ -110,7 +114,7 @@ export default async function OverviewPage() {
         </Card>
 
         <Card className="border-line shadow-none">
-          <CardHeader className="flex flex-row items-center justify-between border-b border-line px-5 py-4"><CardTitle className="text-sm font-bold">Live activity</CardTitle><button className="flex items-center gap-1 text-sm font-medium text-chirp-forest hover:underline">Refresh</button></CardHeader>
+          <CardHeader className="flex flex-row items-center justify-between border-b border-line px-5 py-4"><CardTitle className="text-sm font-bold">Live activity</CardTitle><Link href="/dashboard/queues" className="text-sm font-medium text-chirp-forest hover:underline">View queue</Link></CardHeader>
           <CardContent className="max-h-[310px] overflow-y-auto p-0">
             {notifications.length ? <LiveFeed items={notifications.slice(0, 6).map((item: { id: string; notification_type: string; target_jid: string; created_at: string; status: string }) => ({
               id: String(item.id), title: `${item.notification_type} notification`, subtitle: item.target_jid,

@@ -11,8 +11,7 @@ export function OverviewControls({ initialRange }: { initialRange: Range }) {
   const range = (searchParams.get('range') ?? initialRange) as Range;
 
   const setRange = (value: Range) => {
-    void router.push(`/dashboard?range=${value}`);
-    void router.refresh();
+    router.push(`/dashboard?range=${value}`);
   };
 
   const handleRefresh = () => {
