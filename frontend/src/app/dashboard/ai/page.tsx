@@ -12,6 +12,7 @@ import { StatusDot } from '@/components/status-dot';
 import { AdminResourceWorkbench } from '@/components/admin-resource-workbench';
 import { StatCard, StatStrip } from '@/components/stat-strip';
 import { DataTable, MonoIdCell, StatusDotCell } from '@/components/data-table';
+import { AIProvidersPanel } from '@/components/ai-providers-panel';
 import { useVisiblePolling } from '@/lib/hooks/use-visible-polling';
 
 interface ProviderConfig {
@@ -108,9 +109,11 @@ export default function AIPage() {
         actions={<Button variant="outline" className="min-h-11" onClick={testConnection} disabled={testing || loading || !config?.primary.configured || config.primary.mock}><Icon name="bolt" className="mr-2 h-4 w-4" />{testing ? 'Testing…' : 'Test connection'}</Button>}
       />
 
+      <AIProvidersPanel />
+
       <Card>
         <CardHeader className="flex flex-wrap items-center justify-between gap-3">
-          <div><CardTitle>Provider fallback order</CardTitle><CardDescription>Primary remains first; fallback order is persisted and applied by the backend. Credentials are never returned to this page.</CardDescription></div>
+          <div><CardTitle>Environment provider (backstop)</CardTitle><CardDescription>Primary remains first; fallback order is persisted and applied by the backend. Credentials are never returned to this page.</CardDescription></div>
           {orderChanged && <Button className="min-h-11" onClick={() => void saveFallbackOrder()} disabled={savingOrder}>{savingOrder ? 'Saving…' : 'Save order'}</Button>}
         </CardHeader>
         <CardContent>
