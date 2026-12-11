@@ -21,11 +21,6 @@ const sections = [
     { name: 'AI Operations', href: '/dashboard/ai-operations', icon: 'smart_toy' },
     { name: 'Queues & Jobs', href: '/dashboard/queues', icon: 'schedule' },
   ] },
-  { label: 'PRODUCTS', items: [
-    { name: 'ChirpAgent', href: '/dashboard/chirpagent', icon: 'robot' },
-    { name: 'ChirpPartner', href: '/dashboard/chirppartner', icon: 'handshake' },
-    { name: 'Billing & Payments', href: '/dashboard/billing-payments', icon: 'credit_card' },
-  ] },
   { label: 'SYSTEM', items: [
     { name: 'System Settings', href: '/dashboard/settings', icon: 'settings' },
     { name: 'Audit Logs', href: '/dashboard/audit', icon: 'verified' },
