@@ -16,7 +16,9 @@ RUN pip install --no-cache-dir --upgrade pip && \
     pip install --no-cache-dir -r /app/requirements.txt
 
 COPY backend /app/backend
-RUN mkdir -p /app/uploads
+RUN useradd --system --uid 10001 --home /app chirp \
+    && mkdir -p /app/uploads && chown -R chirp:chirp /app/uploads
+USER chirp
 
 EXPOSE 8000
 

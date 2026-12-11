@@ -6,7 +6,9 @@ COPY whatsapp-gateway/package*.json ./
 RUN npm ci
 
 COPY whatsapp-gateway ./
-RUN npm run build && npm prune --omit=dev && mkdir -p /app/auth_info_baileys
+RUN npm run build && npm prune --omit=dev && mkdir -p /app/auth_info_baileys \
+    && chown -R node:node /app/auth_info_baileys
+USER node
 
 EXPOSE 3000
 
