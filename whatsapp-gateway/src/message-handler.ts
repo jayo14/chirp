@@ -5,14 +5,18 @@ import { extractMediaFromMessage } from './media-handler.js';
 import { unwrapActualMessage } from './message-utils.js';
 import { IncomingWhatsAppMessage } from './types.js';
 import { WebhookClient } from './webhook-client.js';
+import { QuoteCache } from './quote-cache.js';
 
 const logger = pino({ level: CONFIG.logLevel });
 
 export class MessageHandler {
   private webhookClient: WebhookClient;
 
-  constructor(webhookClient: WebhookClient) {
+  private quotes: QuoteCache;
+
+  constructor(webhookClient: WebhookClient, quotes: QuoteCache = new QuoteCache()) {
     this.webhookClient = webhookClient;
+    this.quotes = quotes;
   }
 
   public async handleMessage(msg: WAMessage): Promise<void> {
@@ -23,6 +27,7 @@ export class MessageHandler {
 
     const remoteJid = msg.key.remoteJid;
     if (!remoteJid) return;
+    this.quotes.remember(msg);
 
     const isGroup = !!isJidGroup(remoteJid);
     const senderJid = isGroup ? msg.key.participant || remoteJid : remoteJid;

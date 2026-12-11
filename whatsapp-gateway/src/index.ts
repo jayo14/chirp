@@ -1,6 +1,5 @@
 import crypto from 'crypto';
 import express, { Request, Response, NextFunction } from 'express';
-import cors from 'cors';
 import pino from 'pino';
 import QRCode from 'qrcode';
 import { CONFIG } from './config.js';
@@ -8,18 +7,20 @@ import { WebhookClient } from './webhook-client.js';
 import { MessageHandler } from './message-handler.js';
 import { WhatsAppConnection } from './connection.js';
 import { MessageSender } from './sender.js';
+import { QuoteCache } from './quote-cache.js';
 import { SendMediaMessageRequest, SendTextMessageRequest } from './types.js';
 
 const logger = pino({ level: CONFIG.logLevel });
 const app = express();
 
-app.use(cors());
+app.disable('x-powered-by');
 app.use(express.json({ limit: '50mb' }));
 
 const webhookClient = new WebhookClient();
-const messageHandler = new MessageHandler(webhookClient);
+const quotes = new QuoteCache();
+const messageHandler = new MessageHandler(webhookClient, quotes);
 const connection = new WhatsAppConnection(messageHandler);
-const sender = new MessageSender(() => connection.getSocket());
+const sender = new MessageSender(() => connection.getSocket(), quotes);
 
 // Authentication middleware for incoming requests from backend
 const authMiddleware = (req: Request, res: Response, next: NextFunction): void => {
