@@ -8,6 +8,7 @@ from backend.app.core.exceptions import AIExtractionException
 from backend.app.schemas.assignment import AssignmentClassification, ExtractedAssignmentInfo
 from backend.app.integrations.ai.base import AIProvider
 from backend.app.integrations.ai.mock import MockAIProvider
+from backend.app.integrations.ai.planning import parse_plan, planning_prompt
 from backend.app.integrations.ai.json_utils import parse_clean_json
 from backend.app.services.ai_usage_context import apply_admin_prompt, record_ai_provider_call
 
@@ -214,3 +215,16 @@ Return ONLY a JSON object:
             return await self.fallback.extract_assignment(
                 text, media_base64, mime_type, extracted_doc_text
             )
+
+    async def plan_workflow(self, goal: str, actions: dict[str, str]) -> list[str]:
+        if not self.api_key:
+            raise AIExtractionException(f"{self.provider_name} API key is missing")
+        headers = {"Authorization": f"Bearer {self.api_key}", "Content-Type": "application/json"}
+        payload = {
+            "model": self.model,
+            "messages": [{"role": "user", "content": planning_prompt(goal, actions)}],
+            "response_format": {"type": "json_object"},
+        }
+        async with httpx.AsyncClient(timeout=30.0) as client:
+            res = await self._post_with_retry(client, f"{self.base_url}/chat/completions", payload, headers, 30.0)
+        return parse_plan(res.json()["choices"][0]["message"]["content"], actions)

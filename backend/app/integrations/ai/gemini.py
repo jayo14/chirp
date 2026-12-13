@@ -7,6 +7,7 @@ from backend.app.core.exceptions import AIExtractionException
 from backend.app.schemas.assignment import AssignmentClassification, ExtractedAssignmentInfo
 from backend.app.integrations.ai.base import AIProvider
 from backend.app.integrations.ai.mock import MockAIProvider
+from backend.app.integrations.ai.planning import parse_plan, planning_prompt
 from backend.app.integrations.ai.json_utils import parse_clean_json
 from backend.app.services.ai_usage_context import apply_admin_prompt, record_ai_provider_call
 
@@ -173,3 +174,16 @@ Return ONLY a valid JSON object matching this schema:
             return await self.fallback.extract_assignment(
                 text, media_base64, mime_type, extracted_doc_text
             )
+
+    async def plan_workflow(self, goal: str, actions: dict[str, str]) -> list[str]:
+        if not self.api_key:
+            raise AIExtractionException("Gemini API key is missing")
+        url = f"https://generativelanguage.googleapis.com/v1beta/models/{self.model}:generateContent"
+        payload = {
+            "contents": [{"parts": [{"text": planning_prompt(goal, actions)}]}],
+            "generationConfig": {"response_mime_type": "application/json"},
+        }
+        async with httpx.AsyncClient(timeout=30.0) as client:
+            res = await client.post(url, json=payload, headers={"x-goog-api-key": self.api_key})
+            res.raise_for_status()
+        return parse_plan(res.json()["candidates"][0]["content"]["parts"][0]["text"], actions)

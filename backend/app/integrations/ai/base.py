@@ -28,3 +28,7 @@ class AIProvider(ABC):
         Extracts structured assignment information (course_code, title, description, questions, deadline, submission instructions).
         """
         pass
+
+    async def plan_workflow(self, goal: str, actions: dict[str, str]) -> list[str]:
+        """Pick an ordered list of action names (keys of `actions`) that achieves `goal`."""
+        raise NotImplementedError(f"{type(self).__name__} cannot plan workflows")

@@ -146,3 +146,7 @@ class MockAIProvider(AIProvider):
             submission_instructions="Submit as specified by your lecturer.",
             confidence=0.92,
         )
+
+    async def plan_workflow(self, goal: str, actions: dict[str, str]) -> list[str]:
+        words = set(re.findall(r"[a-z]+", goal.lower()))
+        return [name for name, desc in actions.items() if words & {w for w in re.findall(r"[a-z]{5,}", f"{name} {desc}".lower())}]
