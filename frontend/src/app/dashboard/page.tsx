@@ -92,7 +92,7 @@ export default async function OverviewPage({ searchParams }: { searchParams: Pro
         ))}
       </StatStrip>
 
-      <Card className="overflow-hidden border-line shadow-none">
+      <Card className="overflow-hidden">
         <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3 border-b border-line px-5 py-4">
           <CardTitle className="text-sm font-bold">Notification activity</CardTitle>
         </CardHeader>
@@ -104,7 +104,7 @@ export default async function OverviewPage({ searchParams }: { searchParams: Pro
       </Card>
 
       <div className="grid gap-5 lg:grid-cols-[1fr_1fr]">
-        <Card className="border-line shadow-none">
+        <Card>
           <CardHeader className="flex flex-row items-center justify-between border-b border-line px-5 py-4"><CardTitle className="text-sm font-bold">Service health</CardTitle><span className="text-xs text-muted-foreground">Live checks</span></CardHeader>
           <CardContent className="space-y-2 p-4">
             <HealthRow icon="cloud" label="Chirp API" detail="Application health endpoint" status={health.status === 'healthy' ? 'Healthy' : health.status === 'degraded' ? 'Degraded' : 'Unavailable'} tone={health.status === 'healthy' ? 'online' : health.status === 'degraded' ? 'away' : 'offline'} />
@@ -113,7 +113,7 @@ export default async function OverviewPage({ searchParams }: { searchParams: Pro
           </CardContent>
         </Card>
 
-        <Card className="border-line shadow-none">
+        <Card>
           <CardHeader className="flex flex-row items-center justify-between border-b border-line px-5 py-4"><CardTitle className="text-sm font-bold">Live activity</CardTitle><Link href="/dashboard/queues" className="text-sm font-medium text-chirp-forest hover:underline">View queue</Link></CardHeader>
           <CardContent className="max-h-[310px] overflow-y-auto p-0">
             {notifications.length ? <LiveFeed items={notifications.slice(0, 6).map((item: { id: string; notification_type: string; target_jid: string; created_at: string; status: string }) => ({
@@ -125,7 +125,7 @@ export default async function OverviewPage({ searchParams }: { searchParams: Pro
         </Card>
       </div>
 
-      <Card className="border-line shadow-none">
+      <Card>
         <CardHeader className="border-b border-line px-5 py-4"><CardTitle className="text-sm font-bold">Needs attention</CardTitle></CardHeader>
         <CardContent className="grid gap-3 p-4 sm:grid-cols-2">
           <AttentionLink href="/dashboard/assignments" label="Pending assignment reviews" count={attention.pendingAssignments} icon="description"/>

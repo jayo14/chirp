@@ -129,7 +129,7 @@ export function DialogField({
     readOnly,
     required,
     className: cn(
-      'min-h-11 w-full rounded-md border bg-background px-3 py-2 text-sm transition-colors',
+      ' w-full rounded-md border bg-background px-3 py-2 text-sm transition-colors',
       focused ? 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-focus-ring' : '',
       computedError ? 'border-destructive focus-visible:ring-destructive' : 'border-input',
       disabled ? 'bg-muted/50 text-muted-foreground cursor-not-allowed' : '',
@@ -161,7 +161,7 @@ export function DialogField({
         if (!options) throw new Error(`DialogField type "select" requires options for id "${id}"`);
         return (
           <Select value={String(currentValue ?? '')} onValueChange={(v) => handleChange(v)} disabled={disabled} required={required}>
-            <SelectTrigger className="min-h-11 w-full"><SelectValue placeholder={placeholder} /></SelectTrigger>
+            <SelectTrigger className=" w-full"><SelectValue placeholder={placeholder} /></SelectTrigger>
             <SelectContent>
               {options.map((opt) => (
                 <SelectItem key={String(opt.value)} value={String(opt.value)}>
@@ -286,7 +286,7 @@ export function PasswordField({
         required={required}
         autoComplete="new-password"
         onChange={(e) => onChange(e.target.value)}
-        className={cn('pr-16 min-h-11 w-full rounded-md border bg-background px-3 py-2 text-sm', disabled ? 'border-input bg-muted/50 text-muted-foreground cursor-not-allowed' : 'border-input focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-focus-ring')}
+        className={cn('pr-16 w-full rounded-md border bg-background px-3 py-2 text-sm', disabled ? 'border-input bg-muted/50 text-muted-foreground cursor-not-allowed' : 'border-input focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-focus-ring')}
       />
       <button
         type="button"

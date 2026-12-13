@@ -85,8 +85,8 @@ export function AIProvidersPanel() {
             <CardDescription>Requests try models top to bottom. A failing model rests with growing back-off, then the next one takes over. Images only go to vision-capable models.</CardDescription>
           </div>
           <div className="flex gap-2">
-            <Button variant="outline" className="min-h-11" disabled={busy !== null || chain.length < 2} onClick={() => void run('rank', () => backend.autoRankAIModels(), 'Models ranked automatically')}><Icon name="auto_awesome" className="mr-2 h-4 w-4" />Auto-rank</Button>
-            <Button className="min-h-11" onClick={() => setAdding((v) => !v)}><Icon name="add" className="mr-2 h-4 w-4" />Add provider</Button>
+            <Button variant="outline" disabled={busy !== null || chain.length < 2} onClick={() => void run('rank', () => backend.autoRankAIModels(), 'Models ranked automatically')}><Icon name="auto_awesome" className="mr-2 h-4 w-4" />Auto-rank</Button>
+            <Button onClick={() => setAdding((v) => !v)}><Icon name="add" className="mr-2 h-4 w-4" />Add provider</Button>
           </div>
         </CardHeader>
         <CardContent className="space-y-3">
@@ -108,7 +108,7 @@ export function AIProvidersPanel() {
                 </label>
               )}
               <div className="flex items-center gap-3 md:col-span-2">
-                <Button type="submit" className="min-h-11" disabled={busy === 'add' || form.api_key.length < 8}>{busy === 'add' ? 'Discovering and testing models…' : 'Connect and test models'}</Button>
+                <Button type="submit" disabled={busy === 'add' || form.api_key.length < 8}>{busy === 'add' ? 'Discovering and testing models…' : 'Connect and test models'}</Button>
                 <p className="text-sm text-muted-foreground">Lists the key&apos;s models, runs a real request against the best candidates, and enables the ones that work.</p>
               </div>
             </form>
@@ -148,9 +148,9 @@ export function AIProvidersPanel() {
               <CardDescription>{a.last_error ? <span role="alert">{a.last_error}</span> : a.last_synced_at ? `Models checked ${new Date(a.last_synced_at).toLocaleString()}` : 'Not checked yet'}</CardDescription>
             </div>
             <div className="flex flex-wrap gap-2">
-              <Button variant="outline" className="min-h-11" disabled={busy !== null} onClick={() => void run(`sync-${a.id}`, () => backend.syncAIProvider(a.id), 'Models re-checked')}><Icon name="sync" className="mr-2 h-4 w-4" />{busy === `sync-${a.id}` ? 'Checking…' : 'Rediscover & test'}</Button>
-              <Button variant="outline" className="min-h-11" disabled={busy !== null} onClick={() => void run(`en-${a.id}`, () => backend.updateAIProvider(a.id, { enabled: !a.enabled }), a.enabled ? 'Provider paused' : 'Provider resumed')}>{a.enabled ? 'Pause' : 'Resume'}</Button>
-              <Button variant="outline" className="min-h-11" disabled={busy !== null} onClick={() => { if (window.confirm(`Remove ${a.name} and its stored key?`)) void run(`del-${a.id}`, () => backend.deleteAIProvider(a.id), 'Provider removed'); }}>Remove</Button>
+              <Button variant="outline" disabled={busy !== null} onClick={() => void run(`sync-${a.id}`, () => backend.syncAIProvider(a.id), 'Models re-checked')}><Icon name="sync" className="mr-2 h-4 w-4" />{busy === `sync-${a.id}` ? 'Checking…' : 'Rediscover & test'}</Button>
+              <Button variant="outline" disabled={busy !== null} onClick={() => void run(`en-${a.id}`, () => backend.updateAIProvider(a.id, { enabled: !a.enabled }), a.enabled ? 'Provider paused' : 'Provider resumed')}>{a.enabled ? 'Pause' : 'Resume'}</Button>
+              <Button variant="outline" disabled={busy !== null} onClick={() => { if (window.confirm(`Remove ${a.name} and its stored key?`)) void run(`del-${a.id}`, () => backend.deleteAIProvider(a.id), 'Provider removed'); }}>Remove</Button>
             </div>
           </CardHeader>
           <CardContent>
@@ -162,8 +162,8 @@ export function AIProvidersPanel() {
                     <p className="text-xs text-muted-foreground">{m.probe_ok === false ? `Check failed: ${m.last_error ?? 'no response'}` : m.probe_ok ? `Verified${m.probe_latency_ms != null ? ` · ${m.probe_latency_ms} ms` : ''}` : 'Not verified'}{m.supports_vision ? ' · vision' : ''}</p>
                   </div>
                   <div className="flex items-center gap-2">
-                    <Button variant="ghost" className="min-h-10" disabled={busy !== null} onClick={() => void run(`t-${m.id}`, () => backend.testAIModel(m.id), 'Model tested')}>Test</Button>
-                    <Button variant={m.enabled ? 'secondary' : 'outline'} className="min-h-10" aria-pressed={m.enabled} disabled={busy !== null} onClick={() => void run(`m-${m.id}`, () => backend.updateAIModel(m.id, { enabled: !m.enabled }), m.enabled ? 'Model disabled' : 'Model enabled')}>{m.enabled ? 'Enabled' : 'Enable'}</Button>
+                    <Button variant="ghost" disabled={busy !== null} onClick={() => void run(`t-${m.id}`, () => backend.testAIModel(m.id), 'Model tested')}>Test</Button>
+                    <Button variant={m.enabled ? 'secondary' : 'outline'} aria-pressed={m.enabled} disabled={busy !== null} onClick={() => void run(`m-${m.id}`, () => backend.updateAIModel(m.id, { enabled: !m.enabled }), m.enabled ? 'Model disabled' : 'Model enabled')}>{m.enabled ? 'Enabled' : 'Enable'}</Button>
                   </div>
                 </li>
               ))}

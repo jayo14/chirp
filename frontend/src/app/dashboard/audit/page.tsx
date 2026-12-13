@@ -152,10 +152,10 @@ export default function AuditLogsPage() {
         <CardHeader className="flex items-center justify-between">
           <CardTitle>Audit Trail</CardTitle>
           <div className="flex gap-2">
-            <Button variant="outline" className="min-h-11" onClick={() => void exportLogs()}>
+            <Button variant="outline" onClick={() => void exportLogs()}>
               <Icon name="download" className="h-4 w-4" /> Export CSV
             </Button>
-            <Button variant="outline" className="min-h-11" onClick={() => void load()}>
+            <Button variant="outline" onClick={() => void load()}>
               <Icon name="autorenew" className="h-4 w-4" /> Refresh
             </Button>
           </div>

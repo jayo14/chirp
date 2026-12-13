@@ -177,7 +177,14 @@ export function DataTable<T, F extends string = string>({
 
   const selectAllChecked = enableSelection && data.length > 0 && data.every((r) => selectedIds.has(idAccessor ? idAccessor(r) : String((r as any).id)));
   const runRowAction = async (row: T, action: RowAction<T>) => { if (action.disabled !== undefined) { const d = typeof action.disabled === 'function' ? action.disabled(row) : action.disabled; if (d) return; } await action.onClick(row); void load(); };
-  const renderCell = (column: ColumnDef<T, F>, row: T) => { const value = column.accessor ? column.accessor(row) : (row as any)[column.key]; return column.cell ? column.cell(value, row) : <MonoIdCell value={value} />; };
+  const renderCell = (column: ColumnDef<T, F>, row: T) => {
+    const value = column.accessor ? column.accessor(row) : (row as any)[column.key];
+    if (column.cell) return column.cell(value, row);
+    // Accessors may return ready-made elements or plain text; only raw row fields get the mono style.
+    if (React.isValidElement(value)) return value;
+    if (column.accessor) return value == null || value === '' ? <span className="text-muted-foreground">—</span> : <span>{String(value)}</span>;
+    return <MonoIdCell value={value} />;
+  };
 
   const renderRowActions = (row: T) => {
     const actions = rowActions ? rowActions(row) : [];
@@ -185,7 +192,7 @@ export function DataTable<T, F extends string = string>({
     return (
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <Button variant="ghost" size="icon" className="min-h-10 min-w-10" aria-label="Row actions">
+          <Button variant="ghost" size="icon" className=" min-w-10" aria-label="Row actions">
             <Icon name="more_vert" className="h-4 w-4" />
           </Button>
         </DropdownMenuTrigger>
@@ -195,7 +202,7 @@ export function DataTable<T, F extends string = string>({
             return (
               <React.Fragment key={action.label + i}>
                 {i > 0 && <DropdownMenuSeparator key={`sep-${i}`} />}
-                <DropdownMenuItem key={action.label} onClick={() => void runRowAction(row, action)} disabled={disabled} className={cn(disabled ? 'text-muted-foreground' : '', 'min-h-10')}>
+                <DropdownMenuItem key={action.label} onClick={() => void runRowAction(row, action)} disabled={disabled} className={cn(disabled ? 'text-muted-foreground' : '', ' ')}>
                   {action.icon && <Icon name={action.icon} className="mr-2 h-4 w-4" />}
                   {action.label}
                 </DropdownMenuItem>
@@ -220,34 +227,34 @@ export function DataTable<T, F extends string = string>({
 
   return (
     <div className={cn('w-full', className)}>
-      <div className="mb-4 flex flex-col sm:flex-row sm:items-end sm:justify-between gap-3">
-        <div className="flex flex-col sm:flex-row gap-3 w-full sm:w-auto">
-          {columns.filter((c) => c.filterable || c.filterOptions).length > 0 && (
-            <div className="relative flex-1 w-full sm:w-64">
-              <Icon name="search" className="pointer-events-none absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
-              <Input type="search" placeholder="Search…" value={search} onChange={(e) => setSearch(e.target.value)} className="pl-9 min-h-11" aria-label="Search table" />
-            </div>
-          )}
-          {columns.filter((c) => c.filterable || c.filterOptions).map((column) => (
-            <div key={column.key} className="w-full sm:w-48">
-              <label className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider mb-1 block">{column.header}</label>
-              {column.filterOptions ? (
-                <Select value={filters[String(column.key)] ?? undefined} onValueChange={(value) => handleFilter(String(column.key), value ?? '')}>
-                  <SelectTrigger className="min-h-11 w-full"><SelectValue placeholder="All" /></SelectTrigger>
-                  <SelectContent>{column.filterOptions.map((opt) => (<SelectItem key={opt.value} value={opt.value}>{opt.label}</SelectItem>))}</SelectContent>
-                </Select>
-              ) : (
-                <Input id={`filter-${String(column.key)}`} value={filters[String(column.key)] ?? ''} onChange={(e) => handleFilter(String(column.key), e.target.value)} placeholder="Filter…" className="min-h-11 w-full text-sm" />
-              )}
-            </div>
-          ))}
-          <div className="flex items-center gap-2">
-            <label className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider">Rows per page</label>
-            <Select value={String(pageSize)} onValueChange={(value) => { setPageSize(Number(value)); setPage(1); }}>
-              <SelectTrigger className="min-h-11 w-24"><SelectValue /></SelectTrigger>
-              <SelectContent>{pageSizeOptions.map((opt) => (<SelectItem key={opt} value={String(opt)}>{opt}</SelectItem>))}</SelectContent>
-            </Select>
+      <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-end">
+        {columns.filter((c) => c.filterable || c.filterOptions).length > 0 && (
+          <div className="relative w-full sm:w-64">
+            <Icon name="search" className="pointer-events-none absolute left-3 top-3 size-4 text-muted-foreground" />
+            <Input type="search" placeholder="Search…" value={search} onChange={(e) => setSearch(e.target.value)} className="pl-9" aria-label="Search table" />
           </div>
+        )}
+        {columns.filter((c) => c.filterable || c.filterOptions).map((column) => (
+          <div key={column.key} className="w-full sm:w-44">
+            {column.filterOptions ? (
+              <Select value={filters[String(column.key)] ?? ''} onValueChange={(value) => handleFilter(String(column.key), value ?? '')}>
+                <SelectTrigger className="w-full" aria-label={`Filter by ${column.header}`}><SelectValue placeholder={column.header} /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="">All {column.header.toLowerCase()}</SelectItem>
+                  {column.filterOptions.map((opt) => (<SelectItem key={opt.value} value={opt.value}>{opt.label}</SelectItem>))}
+                </SelectContent>
+              </Select>
+            ) : (
+              <Input id={`filter-${String(column.key)}`} value={filters[String(column.key)] ?? ''} onChange={(e) => handleFilter(String(column.key), e.target.value)} placeholder={`Filter ${column.header.toLowerCase()}…`} aria-label={`Filter by ${column.header}`} />
+            )}
+          </div>
+        ))}
+        <div className="flex items-center gap-2 sm:ml-auto">
+          <span className="text-xs text-muted-foreground">Rows</span>
+          <Select value={String(pageSize)} onValueChange={(value) => { setPageSize(Number(value)); setPage(1); }}>
+            <SelectTrigger className="w-20" aria-label="Rows per page"><SelectValue /></SelectTrigger>
+            <SelectContent>{pageSizeOptions.map((opt) => (<SelectItem key={opt} value={String(opt)}>{opt}</SelectItem>))}</SelectContent>
+          </Select>
         </div>
         {error && (
           <div className="flex items-center gap-2 rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-destructive">
@@ -305,8 +312,8 @@ export function DataTable<T, F extends string = string>({
         <div className="mt-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
           <p className="text-sm text-muted-foreground">{total} {total === 1 ? 'record' : 'records'} &nbsp;·&nbsp; page {page} of {totalPages}</p>
           <div className="flex gap-2">
-            <Button variant="outline" size="sm" className="min-h-10" disabled={page <= 1} onClick={() => handlePageChange(-1)}>Previous</Button>
-            <Button variant="outline" size="sm" className="min-h-10" disabled={page >= totalPages} onClick={() => handlePageChange(1)}>Next</Button>
+            <Button variant="outline" size="sm" disabled={page <= 1} onClick={() => handlePageChange(-1)}>Previous</Button>
+            <Button variant="outline" size="sm" disabled={page >= totalPages} onClick={() => handlePageChange(1)}>Next</Button>
           </div>
         </div>
       )}

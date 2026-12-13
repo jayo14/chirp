@@ -67,7 +67,7 @@ export function DialogForm({
               type="button"
               variant="outline"
               onClick={() => handleOpenChange(false)}
-              className="min-h-11 flex-1"
+              className=" flex-1"
               disabled={loading}
             >
               {cancelLabel}
@@ -76,7 +76,7 @@ export function DialogForm({
               type="submit"
               variant={variant === 'destructive' ? 'destructive' : 'default'}
               disabled={loading}
-              className="min-h-11 flex-1"
+              className=" flex-1"
             >
               {loading ? 'Working…' : confirmLabel}
             </Button>
@@ -121,7 +121,7 @@ export function ConfirmDialog({
           <Button
             variant="outline"
             onClick={() => onOpenChange(false)}
-            className="min-h-11 flex-1"
+            className=" flex-1"
             disabled={loading}
           >
             {cancelLabel}
@@ -130,7 +130,7 @@ export function ConfirmDialog({
             variant={variant}
             onClick={onConfirm}
             disabled={loading}
-            className="min-h-11 flex-1"
+            className=" flex-1"
           >
             {loading ? 'Working…' : confirmLabel}
           </Button>

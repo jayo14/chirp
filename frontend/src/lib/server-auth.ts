@@ -36,16 +36,23 @@ let sessions: SessionBackend = backendSessions;
 export function setSessionBackend(next: SessionBackend) { sessions = next; cache.clear(); }
 
 // Brief cache so one page view does not hit the database for every request. Sign-out clears it at once.
-const CACHE_MS = 5000;
+const CACHE_MS = 30_000;
+const inflight = new Map<string, Promise<DashboardUser | null>>();
 const cache = new Map<string, { user: DashboardUser | null; at: number }>();
 
 export async function sessionUser(token: string | undefined): Promise<DashboardUser | null> {
   if (!token || !/^[A-Za-z0-9_-]{20,200}$/.test(token)) return null;
   const hit = cache.get(token);
   if (hit && Date.now() - hit.at < CACHE_MS) return hit.user;
-  let user: DashboardUser | null = null;
+  // Concurrent checks for the same token (proxy, layout and data calls of one page view) share one request.
+  let pending = inflight.get(token);
+  if (!pending) {
+    pending = sessions.user(token).finally(() => inflight.delete(token));
+    inflight.set(token, pending);
+  }
+  let user: DashboardUser | null;
   try {
-    user = await sessions.user(token);
+    user = await pending;
   } catch {
     return null; // cannot confirm the session: fail closed
   }

@@ -114,30 +114,27 @@ export default function UsersPage() {
           value={(activeTotal + inactiveTotal).toLocaleString()}
           subtitle={`${activeTotal} active`}
           icon="people"
-          status={activeTotal + inactiveTotal === 0 ? 'idle' : inactiveTotal ? 'away' : 'online'}
         />
         <StatCard
           title="Active"
           value={activeTotal.toLocaleString()}
           subtitle="Can issue WhatsApp admin commands"
           icon="check_circle"
-          status="online"
         />
         <StatCard
           title="Suspended"
           value={inactiveTotal.toLocaleString()}
           subtitle="Blocked from WhatsApp admin commands"
           icon="block"
-          status={inactiveTotal > 0 ? 'away' : 'online'}
         />
       </StatStrip>
 
-      <Card className="border-line shadow-none">
+      <Card>
         <CardHeader className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-5 py-4">
           <CardTitle className="text-sm font-bold">WhatsApp administrators</CardTitle>
           <DialogForm
             trigger={
-              <Button variant="outline" size="sm" className="min-h-11 flex items-center gap-1">
+              <Button variant="outline" size="sm" className=" flex items-center gap-1">
                 <Icon name="person_add" className="h-4 w-4" /> Add Admin
               </Button>
             }

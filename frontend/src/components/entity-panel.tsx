@@ -79,8 +79,8 @@ function FormDialog({ open, title, description, fields, submitLabel, danger, onC
         <form onSubmit={submit} className="space-y-3">
           {fields.map((f) => <FieldInput key={f.key} f={f} value={values[f.key] ?? ''} onChange={(v) => setValues((s) => ({ ...s, [f.key]: v }))} />)}
           <div className="flex justify-end gap-2 pt-2">
-            <Button type="button" variant="outline" className="min-h-11" onClick={onClose} disabled={busy}>Cancel</Button>
-            <Button type="submit" variant={danger ? 'destructive' : 'default'} className="min-h-11" disabled={busy}>{busy ? 'Working…' : submitLabel}</Button>
+            <Button type="button" variant="outline" onClick={onClose} disabled={busy}>Cancel</Button>
+            <Button type="submit" variant={danger ? 'destructive' : 'default'} disabled={busy}>{busy ? 'Working…' : submitLabel}</Button>
           </div>
         </form>
       </DialogContent>
@@ -129,7 +129,7 @@ export function EntityPanel<T extends { id: string }>({ title, description, load
               <SelectContent><SelectItem value="">All</SelectItem>{filters.map((f) => <SelectItem key={f.value} value={f.value}>{f.label}</SelectItem>)}</SelectContent>
             </Select>
           )}
-          {createFields && onCreate && <Button className="min-h-11" onClick={() => setCreating(true)}><Icon name="add" className="mr-2 h-4 w-4" />{createLabel ?? 'Add'}</Button>}
+          {createFields && onCreate && <Button onClick={() => setCreating(true)}><Icon name="add" className="mr-2 h-4 w-4" />{createLabel ?? 'Add'}</Button>}
         </div>
       </CardHeader>
       <CardContent>

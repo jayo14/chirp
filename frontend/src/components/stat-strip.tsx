@@ -46,10 +46,7 @@ export function StatCard({ title, value, subtitle, icon, trend, status, live = f
           {live && <span aria-hidden="true" className="size-2 animate-pulse rounded-full bg-chirp-fresh motion-reduce:animate-none" />}
         </div>
         {status && (
-          <span className="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
-            <span aria-hidden="true" className={cn('size-2 rounded-full', STATUS_DOT[status])} />
-            {status.replace(/\b\w/g, (l) => l.toUpperCase())}
-          </span>
+          <span role="img" aria-label={status} title={status.replace(/\b\w/g, (l) => l.toUpperCase())} className={cn('mb-1 size-2.5 rounded-full', STATUS_DOT[status])} />
         )}
       </div>
       {trend && (

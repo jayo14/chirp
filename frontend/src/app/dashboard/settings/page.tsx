@@ -52,7 +52,7 @@ function SettingDialog({
       loading={busy}
       open={open}
       onOpenChange={onOpenChange}
-      trigger={editing ? undefined : <Button className="min-h-11"><Icon name="add" className="mr-2 h-4 w-4" />Add setting</Button>}
+      trigger={editing ? undefined : <Button className=""><Icon name="add" className="mr-2 h-4 w-4" />Add setting</Button>}
     >
       <div className="space-y-4">
         <DialogField

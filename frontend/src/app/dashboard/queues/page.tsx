@@ -117,7 +117,7 @@ export default function QueuesPage() {
       <StatStrip cols="lg:grid-cols-5">
         <StatCard title="Pending" value={counts.pending.toLocaleString()} icon="schedule" status="away" />
         <StatCard title="Claimed" value={counts.claimed.toLocaleString()} icon="autorenew" status="away" />
-        <StatCard title="Sent" value={counts.sent.toLocaleString()} icon="send" status="online" />
+        <StatCard title="Sent" value={counts.sent.toLocaleString()} icon="send" />
         <StatCard title="Failed" value={counts.failed.toLocaleString()} icon="error" status="offline" />
         <StatCard title="Cancelled" value={counts.cancelled.toLocaleString()} icon="block" status="idle" />
       </StatStrip>
@@ -193,7 +193,7 @@ export default function QueuesPage() {
       <Card>
         <CardHeader><CardTitle>Dead-letter queue · {deadLetterTotal.toLocaleString()}</CardTitle><p className="text-sm text-muted-foreground">Failed deliveries that exhausted their configured retries. Requeue creates a real retry job.</p></CardHeader>
         <CardContent>
-          {deadLetters.length === 0 ? <p className="py-5 text-sm text-muted-foreground">No dead-lettered notification jobs.</p> : <div className="space-y-3">{deadLetters.map((job) => <div key={job.id} className="flex flex-col gap-3 rounded-xl border border-border bg-muted/50 p-3 sm:flex-row sm:items-center sm:justify-between"><div className="min-w-0"><div className="mb-1 flex flex-wrap items-center gap-2"><span className="break-all font-mono text-xs text-muted-foreground">{job.id}</span><Badge variant="destructive" className="text-xs">Retries exhausted</Badge></div><p className="break-words text-sm">{job.last_error || 'No stored error detail.'}</p><p className="mt-1 text-xs text-muted-foreground">{job.retry_count} attempts · {job.notification_type.replaceAll('_', ' ')}</p></div><Button variant="outline" className="min-h-11 shrink-0" disabled={pendingAction === job.id} onClick={() => void actionJob(job.id, 'retry')}>{pendingAction === job.id ? 'Requeuing…' : 'Requeue'}</Button></div>)}</div>}
+          {deadLetters.length === 0 ? <p className="py-5 text-sm text-muted-foreground">No dead-lettered notification jobs.</p> : <div className="space-y-3">{deadLetters.map((job) => <div key={job.id} className="flex flex-col gap-3 rounded-xl border border-border bg-muted/50 p-3 sm:flex-row sm:items-center sm:justify-between"><div className="min-w-0"><div className="mb-1 flex flex-wrap items-center gap-2"><span className="break-all font-mono text-xs text-muted-foreground">{job.id}</span><Badge variant="destructive" className="text-xs">Retries exhausted</Badge></div><p className="break-words text-sm">{job.last_error || 'No stored error detail.'}</p><p className="mt-1 text-xs text-muted-foreground">{job.retry_count} attempts · {job.notification_type.replaceAll('_', ' ')}</p></div><Button variant="outline" className=" shrink-0" disabled={pendingAction === job.id} onClick={() => void actionJob(job.id, 'retry')}>{pendingAction === job.id ? 'Requeuing…' : 'Requeue'}</Button></div>)}</div>}
         </CardContent>
       </Card>
     </div>
