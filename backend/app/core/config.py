@@ -71,6 +71,10 @@ class Settings(BaseSettings):
     OCR_MIN_CHARS: int = 40
     PREFER_TEXT_OVER_VISION: bool = True  # skip sending the file to the AI when its text was read locally
 
+    # Onboarding ("Get Chirp for my class")
+    TRIAL_DAYS: int = 14
+    BOT_PUBLIC_NUMBER: Optional[str] = None  # digits only; defaults to the linked WhatsApp number
+
     # Reminder & Digests
     DEFAULT_REMINDER_HOURS: int = 24
     WEEKLY_DIGEST_DAY: str = "sunday"

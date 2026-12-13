@@ -23,6 +23,7 @@ from backend.app.services.admin_commands.command_service import AdminCommandServ
 from backend.app.services.student_commands.student_command_service import StudentCommandService
 from backend.app.integrations.whatsapp_gateway import WhatsAppGatewayClient
 from backend.app.services.ai_usage_context import ai_usage_scope, feature_is_enabled
+from backend.app.services import class_signup_service
 from backend.app.services.class_routing import class_group_for_course
 
 logger = logging.getLogger(__name__)
@@ -93,6 +94,13 @@ class WhatsAppOrchestrator:
             if (row.data or {}).get("group_jid")
         )
         if payload.isGroup and payload.chatJid not in monitored_groups:
+            code = class_signup_service.match_link_code(payload.full_text)
+            if code:  # a course rep linking a new group with their sign-up code
+                signup, reply = await class_signup_service.link_group(session, code, payload.chatJid)
+                if signup is not None:
+                    await session.commit()
+                await self.gateway_client.send_text(to=payload.chatJid, text=reply, quoted_message_id=payload.messageId)
+                return {"status": "class_linked" if signup is not None else "link_rejected"}
             logger.info(
                 f"Ignoring message {payload.messageId} from non-target group {payload.chatJid} "
                 f"(configured target: {settings.CLASS_GROUP_JID})"

@@ -16,6 +16,7 @@ from backend.app.models.ai_usage import AIUsageLog
 from backend.app.models.ai_provider import AIProviderAccount, AIModel
 from backend.app.models.auth_guard import LoginGuardEntry
 from backend.app.models.dashboard_user import DashboardSession, DashboardUser
+from backend.app.models.class_signup import ClassSignup
 from backend.app.models.business import Partner, PartnerOrder, BillingTransaction, Subscription, AgentWorkflow, AgentRun
 from backend.app.models.rate_limit_counter import RateLimitCounter
 from backend.app.models.admin_presence import AdminPresence
