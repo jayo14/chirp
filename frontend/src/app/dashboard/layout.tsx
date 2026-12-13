@@ -1,7 +1,8 @@
 import { DashboardShell } from '@/components/dashboard-shell';
 
 export const metadata = {
-  title: 'Chirp Super Admin Dashboard',
+  title: 'Dashboard',
+  robots: { index: false, follow: false },
 };
 
 export default function DashboardLayout({

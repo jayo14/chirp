@@ -2,16 +2,15 @@ import type { Metadata } from 'next';
 import { Figtree, Nunito } from 'next/font/google';
 import './globals.css';
 import { Providers } from '@/components/providers';
+import { SITE_URL } from '@/lib/site';
 
 const figtree = Figtree({ subsets: ['latin'], variable: '--font-figtree', weight: ['300', '400', '500', '600', '700', '800', '900'] });
 const nunito = Nunito({ subsets: ['latin'], variable: '--font-nunito', weight: ['400', '600', '700', '800', '900'] });
 
-const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || 'http://localhost:3000';
-
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
-  title: 'Chirp Super Admin',
-  description: 'Super Admin Dashboard for Chirp Class Assignment Bot',
+  title: { default: 'Chirp', template: '%s | Chirp' },
+  description: 'Chirp turns class WhatsApp group assignments into reviewed, reminded deadlines.',
 };
 
 export default function RootLayout({

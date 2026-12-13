@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import type { Metadata } from 'next';
 import { Icon } from '@/components/ui/icon';
+import { SITE_URL } from '@/lib/site';
 
 export const metadata: Metadata = {
   title: {
@@ -18,7 +19,7 @@ export const metadata: Metadata = {
     'deadline reminder',
     'Chirp',
   ],
-  authors: [{ name: 'Chirp', url: 'https://chirp.example.edu' }],
+  authors: [{ name: 'Chirp', url: SITE_URL }],
   creator: 'Chirp',
   publisher: 'Chirp',
   category: 'education',
@@ -29,22 +30,13 @@ export const metadata: Metadata = {
     type: 'website',
     locale: 'en_US',
     siteName: 'Chirp',
-    url: 'https://chirp.example.edu/',
-    images: [
-      {
-        url: '/opengraph-image.png',
-        width: 1200,
-        height: 630,
-        alt: 'Chirp — WhatsApp assignment assistant',
-      },
-    ],
+    url: SITE_URL,
   },
   twitter: {
     card: 'summary_large_image',
     title: 'Chirp — Never miss an assignment again',
     description:
       'Capture class assignments from connected WhatsApp groups, review and publish them, and keep deadlines visible with reminders.',
-    images: ['/opengraph-image.png'],
   },
   robots: {
     index: true,
@@ -58,7 +50,7 @@ export const metadata: Metadata = {
     },
   },
   alternates: {
-    canonical: 'https://chirp.example.edu/',
+    canonical: SITE_URL,
   },
 };
 
@@ -229,27 +221,27 @@ export default function LandingPage() {
             '@graph': [
               {
                 '@type': 'Organization',
-                '@id': `${process.env.NEXT_PUBLIC_SITE_URL || 'https://chirp.example.edu'}#organization`,
+                '@id': `${SITE_URL}#organization`,
                 name: 'Chirp',
-                url: process.env.NEXT_PUBLIC_SITE_URL || 'https://chirp.example.edu',
-                logo: `${process.env.NEXT_PUBLIC_SITE_URL || 'https://chirp.example.edu'}/opengraph-image.png`,
+                url: SITE_URL,
+                logo: `${SITE_URL}/opengraph-image`,
                 description:
                   'WhatsApp assignment assistant for connected class groups — capture assignments, publish them, and send deadline reminders.',
                 sameAs: [],
               },
               {
                 '@type': 'WebSite',
-                '@id': `${process.env.NEXT_PUBLIC_SITE_URL || 'https://chirp.example.edu'}#website`,
-                url: process.env.NEXT_PUBLIC_SITE_URL || 'https://chirp.example.edu',
+                '@id': `${SITE_URL}#website`,
+                url: SITE_URL,
                 name: 'Chirp',
                 description:
                   'Capture class assignments from connected WhatsApp groups, review and publish them, and keep deadlines visible with reminders.',
                 publisher: {
-                  '@id': `${process.env.NEXT_PUBLIC_SITE_URL || 'https://chirp.example.edu'}#organization`,
+                  '@id': `${SITE_URL}#organization`,
                 },
                 potentialAction: {
                   '@type': 'SearchAction',
-                  target: `${process.env.NEXT_PUBLIC_SITE_URL || 'https://chirp.example.edu'}/dashboard/search?q={search_term_string}`,
+                  target: `${SITE_URL}/dashboard/search?q={search_term_string}`,
                   'query-input': 'required name=search_term_string',
                 },
               },
@@ -260,13 +252,13 @@ export default function LandingPage() {
                     '@type': 'ListItem',
                     position: 1,
                     name: 'Home',
-                    item: process.env.NEXT_PUBLIC_SITE_URL || 'https://chirp.example.edu',
+                    item: SITE_URL,
                   },
                   {
                     '@type': 'ListItem',
                     position: 2,
                     name: 'Admin Dashboard',
-                    item: `${process.env.NEXT_PUBLIC_SITE_URL || 'https://chirp.example.edu'}/dashboard`,
+                    item: `${SITE_URL}/dashboard`,
                   },
                 ],
               },
