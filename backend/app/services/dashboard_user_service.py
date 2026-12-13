@@ -1,11 +1,14 @@
+import hashlib
+import secrets
+from datetime import datetime, timedelta
 from typing import Optional
 
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.app.core.passwords import DUMMY_HASH, hash_password, verify_password
 from backend.app.models.base import utc_now
-from backend.app.models.dashboard_user import DashboardUser
+from backend.app.models.dashboard_user import DashboardSession, DashboardUser
 
 
 def normalize_email(email: str) -> str:
@@ -44,3 +47,41 @@ async def set_password(db: AsyncSession, email: str, password: str) -> Dashboard
         raise ValueError("No dashboard user with this email")
     user.password_hash = hash_password(password)
     return user
+
+
+SESSION_TTL = timedelta(hours=8)
+
+
+def _hash_token(token: str) -> str:
+    return hashlib.sha256(token.encode("utf-8")).hexdigest()
+
+
+async def create_session(db: AsyncSession, user: DashboardUser) -> tuple[str, datetime]:
+    """Start a session. The raw token is returned once; only its hash is stored."""
+    now = utc_now()
+    await db.execute(delete(DashboardSession).where(DashboardSession.expires_at < now))  # tidy expired rows
+    token = secrets.token_urlsafe(32)
+    expires = now + SESSION_TTL
+    db.add(DashboardSession(token_hash=_hash_token(token), user_id=user.id, expires_at=expires))
+    await db.flush()
+    return token, expires
+
+
+async def resolve_session(db: AsyncSession, token: str) -> Optional[DashboardUser]:
+    """The active user behind a session token, or None if it is unknown, expired, revoked or the user is disabled."""
+    if not token or len(token) > 200:
+        return None
+    row = (await db.execute(select(DashboardSession).where(DashboardSession.token_hash == _hash_token(token)))).scalars().first()
+    if row is None or row.revoked_at is not None:
+        return None
+    expires = row.expires_at if row.expires_at.tzinfo else row.expires_at.replace(tzinfo=utc_now().tzinfo)
+    if expires <= utc_now():
+        return None
+    user = await db.get(DashboardUser, row.user_id)
+    return user if user and user.is_active else None
+
+
+async def revoke_session(db: AsyncSession, token: str) -> None:
+    row = (await db.execute(select(DashboardSession).where(DashboardSession.token_hash == _hash_token(token)))).scalars().first()
+    if row is not None and row.revoked_at is None:
+        row.revoked_at = utc_now()

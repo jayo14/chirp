@@ -7,7 +7,10 @@ from backend.app.models.audit import AdminAuditEvent
 
 
 def actor_from_request(request: Request) -> str:
-    """Use the actor set by the trusted dashboard proxy; fall back for API clients."""
+    """The signed-in dashboard user if any; otherwise the actor header sent with the admin API key."""
+    session_user = getattr(request.state, "dashboard_user", None)
+    if session_user is not None:
+        return session_user.email[:255]
     actor = request.headers.get("x-admin-actor", "api-key-admin").strip()
     return actor[:255] or "api-key-admin"
 

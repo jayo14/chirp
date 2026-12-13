@@ -21,23 +21,30 @@ async def verify_gateway_secret(
 
 
 async def verify_admin_auth(
+    request: Request,
     x_admin_api_key: Optional[str] = Header(None, description="Administrative API Key"),
     authorization: Optional[str] = Header(None, description="Bearer token authentication"),
+    db: AsyncSession = Depends(get_db),
 ) -> str:
-    provided_key = None
+    """Accept the admin API key (scripts, CLI) or a dashboard session token (signed-in super-admin).
 
-    if x_admin_api_key:
-        provided_key = x_admin_api_key
-    elif authorization and authorization.lower().startswith("bearer "):
-        provided_key = authorization[7:].strip()
+    A session token identifies the user, so the audit actor and role come from it and cannot be set by the caller.
+    """
+    from backend.app.services import dashboard_user_service
 
-    if not provided_key or not secrets.compare_digest(provided_key, settings.ADMIN_API_KEY):
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Forbidden: Invalid or missing administrator credentials",
-        )
-
-    return provided_key
+    bearer = authorization[7:].strip() if authorization and authorization.lower().startswith("bearer ") else None
+    api_key = x_admin_api_key or bearer
+    if api_key and secrets.compare_digest(api_key, settings.ADMIN_API_KEY):
+        return api_key
+    if bearer:
+        user = await dashboard_user_service.resolve_session(db, bearer)
+        if user is not None:
+            request.state.dashboard_user = user
+            return bearer
+    raise HTTPException(
+        status_code=status.HTTP_403_FORBIDDEN,
+        detail="Forbidden: Invalid or missing administrator credentials",
+    )
 
 
 ROLE_RANK = {"moderator": 1, "admin": 2, "super_admin": 3}
@@ -52,6 +59,10 @@ async def resolve_actor_role(request: Request, db: AsyncSession) -> str:
     are treated as super_admin.
     """
     from backend.app.models.admin import Administrator
+
+    session_user = getattr(request.state, "dashboard_user", None)
+    if session_user is not None:
+        return session_user.role if session_user.role in ROLE_RANK else "moderator"
 
     actor = request.headers.get("x-admin-actor", "").strip()
     if not actor:

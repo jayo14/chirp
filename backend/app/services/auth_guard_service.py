@@ -5,7 +5,7 @@ from typing import Iterable
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from backend.app.models.auth_guard import LoginGuardEntry, RevokedSession
+from backend.app.models.auth_guard import LoginGuardEntry
 
 MAX_FREE_ATTEMPTS = 5
 BASE_LOCK_SECONDS = 30
@@ -55,15 +55,3 @@ async def record_failure(session: AsyncSession, keys: Iterable[str], now: dateti
 
 async def record_success(session: AsyncSession, keys: Iterable[str]) -> None:
     await session.execute(delete(LoginGuardEntry).where(LoginGuardEntry.key.in_([hash_key(k) for k in keys])))
-
-
-async def revoke_session(session: AsyncSession, session_id: str, expires_at: datetime) -> None:
-    now = _now()
-    await session.execute(delete(RevokedSession).where(RevokedSession.expires_at < now))
-    if await session.get(RevokedSession, session_id) is None:
-        session.add(RevokedSession(session_id=session_id, expires_at=expires_at))
-    await session.flush()
-
-
-async def is_revoked(session: AsyncSession, session_id: str) -> bool:
-    return await session.get(RevokedSession, session_id) is not None

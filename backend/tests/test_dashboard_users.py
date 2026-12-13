@@ -35,22 +35,77 @@ async def test_authenticate_rules(test_session):
     assert await users.authenticate(test_session, "boss@example.edu", PW) is None
 
 
-@pytest.mark.asyncio
-async def test_verify_endpoint_requires_key_and_never_returns_hash(test_session):
-    await users.create_user(test_session, "boss@example.edu", PW)
-    await test_session.commit()
-
+@pytest.fixture
+async def client(test_session):
     async def override_db():
         yield test_session
 
     app.dependency_overrides[get_db] = override_db
-    try:
-        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as c:
-            body = {"email": "boss@example.edu", "password": PW}
-            assert (await c.post("/api/v1/admin/dashboard-users/verify", json=body)).status_code in (401, 403)
-            ok = (await c.post("/api/v1/admin/dashboard-users/verify", json=body, headers=H)).json()
-            assert ok["ok"] and ok["user"]["role"] == "super_admin" and "password" not in str(ok).lower()
-            bad = (await c.post("/api/v1/admin/dashboard-users/verify", json={**body, "password": "nope nope nope"}, headers=H)).json()
-            assert bad == {"ok": False}
-    finally:
-        app.dependency_overrides.clear()
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as c:
+        yield c
+    app.dependency_overrides.clear()
+
+
+async def _login(client, password=PW, ip="9.9.9.9"):
+    return await client.post("/api/v1/auth/login", json={"email": "boss@example.edu", "password": password, "client_ip": ip})
+
+
+@pytest.mark.asyncio
+async def test_login_session_and_logout(client, test_session):
+    await users.create_user(test_session, "boss@example.edu", PW)
+    await test_session.commit()
+
+    assert (await _login(client, "wrong password!!")).status_code == 401
+    res = await _login(client)
+    body = res.json()
+    assert res.status_code == 200 and body["user"]["role"] == "super_admin" and "hash" not in str(body).lower()
+    token = body["token"]
+    auth = {"Authorization": f"Bearer {token}"}
+
+    assert (await client.get("/api/v1/auth/session")).status_code == 401
+    assert (await client.get("/api/v1/auth/session", headers=auth)).json()["user"]["email"] == "boss@example.edu"
+    # the raw token is never stored
+    from sqlalchemy import select
+    from backend.app.models.dashboard_user import DashboardSession
+    stored = (await test_session.execute(select(DashboardSession.token_hash))).scalars().all()
+    assert token not in stored and len(stored) == 1
+
+    assert (await client.post("/api/v1/auth/logout", headers=auth)).status_code == 200
+    assert (await client.get("/api/v1/auth/session", headers=auth)).status_code == 401
+
+
+@pytest.mark.asyncio
+async def test_session_token_opens_admin_api_and_sets_audit_actor(client, test_session):
+    await users.create_user(test_session, "boss@example.edu", PW)
+    await test_session.commit()
+    token = (await _login(client)).json()["token"]
+    auth = {"Authorization": f"Bearer {token}", "X-Admin-Actor": "someone-else"}  # spoofed header is ignored
+
+    assert (await client.get("/api/v1/admin/agent/actions")).status_code == 403
+    assert (await client.get("/api/v1/admin/agent/actions", headers={"Authorization": "Bearer nope"})).status_code == 403
+    assert (await client.get("/api/v1/admin/agent/actions", headers=auth)).status_code == 200
+
+    made = await client.post("/api/v1/admin/partners", json={"name": "Print Hub"}, headers=auth)
+    assert made.status_code in (200, 201)
+    from sqlalchemy import select
+    from backend.app.models.audit import AdminAuditEvent
+    actors = (await test_session.execute(select(AdminAuditEvent.actor))).scalars().all()
+    assert "boss@example.edu" in actors and "someone-else" not in actors
+
+
+@pytest.mark.asyncio
+async def test_disabled_user_loses_session_and_login_locks_out(client, test_session):
+    user = await users.create_user(test_session, "boss@example.edu", PW)
+    await test_session.commit()
+    token = (await _login(client)).json()["token"]
+    user.is_active = False
+    await test_session.commit()
+    assert (await client.get("/api/v1/auth/session", headers={"Authorization": f"Bearer {token}"})).status_code == 401
+    assert (await _login(client)).status_code == 401
+
+    user.is_active = True
+    await test_session.commit()
+    for _ in range(4):  # one failure was already recorded above
+        assert (await _login(client, "wrong password!!", ip="1.1.1.1")).status_code == 401
+    locked = await _login(client, PW, ip="1.1.1.1")
+    assert locked.status_code == 429 and int(locked.headers["Retry-After"]) > 0

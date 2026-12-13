@@ -41,22 +41,3 @@ async def test_keys_are_not_stored_in_clear(test_session):
     await guard.record_failure(test_session, ["ip:10.0.0.1"])
     keys = (await test_session.execute(select(LoginGuardEntry.key))).scalars().all()
     assert keys and all("10.0.0.1" not in k for k in keys)
-
-
-@pytest.mark.asyncio
-async def test_revoked_sessions_via_api(test_session):
-    async def override_db():
-        yield test_session
-
-    app.dependency_overrides[get_db] = override_db
-    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
-        sid = "ab12cd34ef56ab12cd34ef56"
-        assert (await client.get(f"/api/v1/admin/auth-guard/revoked/{sid}", headers=H)).json() == {"revoked": False}
-        expires = int((datetime.now(timezone.utc) + timedelta(hours=1)).timestamp())
-        assert (await client.post("/api/v1/admin/auth-guard/revoke", json={"session_id": sid, "expires_at": expires}, headers=H)).status_code == 200
-        assert (await client.get(f"/api/v1/admin/auth-guard/revoked/{sid}", headers=H)).json() == {"revoked": True}
-        assert (await client.get(f"/api/v1/admin/auth-guard/revoked/not-hex!", headers=H)).json() == {"revoked": True}  # malformed ids fail closed
-        assert (await client.post("/api/v1/admin/auth-guard/check", json={"keys": ["ip:1"]})).status_code == 403  # needs admin key
-        res = await client.post("/api/v1/admin/auth-guard/failure", json={"keys": ["ip:7.7.7.7"]}, headers=H)
-        assert res.json()["wait_seconds"] == 0
-    app.dependency_overrides.clear()
