@@ -361,11 +361,37 @@ ISC / MIT
 
 ---
 
-## 🚢 Deploying on a VPS (docker compose)
+## 🚢 Deployment
 
-1. Copy `.env.example` to `.env`; set strong `BACKEND_SECRET_KEY`, `ADMIN_API_KEY`, `WHATSAPP_GATEWAY_SECRET`, `GATEWAY_QR_PASSWORD`, `CLASS_GROUP_JID`, `INITIAL_ADMIN_JIDS`, `CORS_ORIGINS` (dashboard origin), `AI_API_KEY`, and the Postgres/Supabase + S3 values. The backend refuses to start in production with placeholders, `mock` AI, SQLite or local storage.
-2. `docker compose up -d --build`. The backend container runs `alembic upgrade head` before starting; production never uses `create_all`.
-3. Open the gateway QR page over an SSH tunnel (`operator` / `GATEWAY_QR_PASSWORD`) and scan with the bot's WhatsApp. The `whatsapp_auth` volume keeps the session.
-4. Run the dashboard (`frontend/`, `npm run build && npm start`) behind HTTPS with `BACKEND_URL`, `ADMIN_API_KEY`, `CHIRP_*` and `NEXT_PUBLIC_SITE_URL` set.
-5. Smoke test in a test group first: text, photo, PDF, multi-image set -> review queue -> approve -> reminder. Then set `CLASS_GROUP_JID` to the real group.
-6. In production, if every AI model fails the message is queued for manual review instead of being filled with mock data.
+Chirp runs across three platforms (see the infrastructure diagram above): **Supabase** (database and file storage), a **small VPS** (backend and WhatsApp gateway) and **Vercel** (dashboard).
+
+### A. Small VPS without Docker (what production uses; fits 512 MB RAM)
+
+1. **Server:** Ubuntu with `python3-venv`, `nodejs` and `npm`; add a 2 GB swap file; create an unprivileged `chirp` user with home `/opt/chirp`.
+2. **Code:** copy `backend/` to `/opt/chirp/backend`, create `/opt/chirp/venv` and `pip install -r backend/requirements.txt`. Build the gateway locally (`cd whatsapp-gateway && npm run build`), copy `dist/`, `package.json` and `package-lock.json` to `/opt/chirp/whatsapp-gateway`, then run `npm ci --omit=dev` there.
+3. **Config:** `/opt/chirp/backend.env` (mode 600, from `.env.example`) and `/opt/chirp/gateway.env` (`GATEWAY_PORT`, `BACKEND_WEBHOOK_URL`, `WHATSAPP_GATEWAY_SECRET`, `GATEWAY_QR_PASSWORD`, `WHATSAPP_AUTH_DIR`). Set `OCR_ENABLED=false` on tiny servers.
+4. **Services:** install `deploy/systemd/chirp-backend.service` and `chirp-gateway.service` into `/etc/systemd/system/`, then `systemctl enable --now` both. The backend unit runs `alembic upgrade head` before it starts and caps its memory.
+5. **Pair WhatsApp** by opening the gateway's `/qr` page (user `operator`, password `GATEWAY_QR_PASSWORD`). It refreshes the code automatically. Expose it only while pairing, then remove the public URL. The session is kept in `WHATSAPP_AUTH_DIR`; back it up or you must scan again.
+6. **Go live:** set `CLASS_GROUP_JID` to the real group and `APP_ENV=production`. Production refuses to start with placeholder secrets, `mock` AI, SQLite or local storage, and never falls back to mock AI.
+7. **Create the first dashboard super-admin:** `python -m backend.app.users_cli create you@example.com --name "You"`.
+
+### B. Dashboard on Vercel
+
+Set these in the Vercel project (all server-side; none are `NEXT_PUBLIC_` except the site URL):
+
+| Variable | What it is | Where the value comes from |
+|---|---|---|
+| `BACKEND_URL` | Public HTTPS address of the backend | Your VPS public URL |
+| `ADMIN_API_KEY` | Shared key the dashboard uses to call the backend | Must equal the backend's `ADMIN_API_KEY` |
+| `CHIRP_SESSION_SECRET` | Signs the sign-in cookie | Generate 32+ random characters; it is not shared with anything else |
+| `NEXT_PUBLIC_SITE_URL` | Public dashboard URL for SEO | Your domain |
+
+Then set the backend's `CORS_ORIGINS` to the dashboard's origin.
+
+### C. Everything in Docker (a bigger server)
+
+Copy `.env.example` to `.env`, fill it in (it must include `DATABASE_URL`, e.g. Supabase) and run `docker compose up -d --build`. A bundled Postgres is optional: `docker compose --profile local-db up -d`.
+
+### Smoke test
+
+Try a text, a photo, a PDF and a multi-image set in a test group: review queue, approve, reminder. In production, if every AI model fails, the message is queued for manual review instead of being filled with mock data.

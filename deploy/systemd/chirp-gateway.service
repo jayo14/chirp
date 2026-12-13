@@ -1,0 +1,17 @@
+[Unit]
+Description=Chirp WhatsApp gateway
+After=network-online.target chirp-backend.service
+Wants=network-online.target
+
+[Service]
+User=chirp
+WorkingDirectory=/opt/chirp/whatsapp-gateway
+EnvironmentFile=/opt/chirp/gateway.env
+ExecStart=/usr/bin/node dist/index.js
+Restart=always
+RestartSec=5
+MemoryMax=220M
+MemorySwapMax=512M
+
+[Install]
+WantedBy=multi-user.target

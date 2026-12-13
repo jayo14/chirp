@@ -1,0 +1,18 @@
+[Unit]
+Description=Chirp backend
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=chirp
+WorkingDirectory=/opt/chirp
+EnvironmentFile=/opt/chirp/backend.env
+ExecStartPre=/opt/chirp/venv/bin/alembic -c backend/alembic.ini upgrade head
+ExecStart=/opt/chirp/venv/bin/uvicorn backend.app.main:app --host 0.0.0.0 --port 8080
+Restart=always
+RestartSec=5
+MemoryMax=260M
+MemorySwapMax=512M
+
+[Install]
+WantedBy=multi-user.target
