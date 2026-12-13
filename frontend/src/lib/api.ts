@@ -29,7 +29,7 @@ async function request(
     const base = process.env.BACKEND_URL || 'http://localhost:8000';
     res = await fetch(new URL(path, base), {
       ...options,
-      headers: { ...headers, 'X-Admin-API-Key': adminKey, 'X-Admin-Actor': process.env.CHIRP_ADMIN_EMAIL || 'dashboard-admin' },
+      headers: { ...headers, 'X-Admin-API-Key': adminKey, 'X-Admin-Actor': 'dashboard-admin' },
       cache: 'no-store',
     });
   } else {

@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createHash } from 'node:crypto';
-import { isAuthenticatedRequest, isSameOrigin } from '@/lib/server-auth';
+import { isAuthenticatedRequest, isSameOrigin, sessionEmail } from '@/lib/server-auth';
 
 const MAX_BODY_BYTES = 12 * 1024 * 1024;
 const UPSTREAM_TIMEOUT_MS = 60_000;
@@ -36,7 +36,7 @@ async function proxy(request: NextRequest, context: { params: Promise<{ path: st
   const target = new URL(`${backendPath}${search}`, backendUrl);
   const headers = new Headers({
     'X-Admin-API-Key': adminKey,
-    'X-Admin-Actor': process.env.CHIRP_ADMIN_EMAIL || 'dashboard-admin',
+    'X-Admin-Actor': sessionEmail(request.cookies.get('chirp_admin_session')?.value) || 'dashboard-admin',
     'Accept': request.headers.get('accept') || 'application/json',
   });
   if (path.join('/') === 'api/v1/admin/presence') {

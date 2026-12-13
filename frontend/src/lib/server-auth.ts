@@ -50,27 +50,27 @@ export const backendRevocationStore: RevocationStore = {
 let revocations: RevocationStore = backendRevocationStore;
 export function setRevocationStore(next: RevocationStore) { revocations = next; }
 
-export function createSessionToken(): string | null {
+export function createSessionToken(email: string): string | null {
   const secret = sessionSecret();
   if (!secret || secret.length < 32) return null;
   const expiresAt = Math.floor(Date.now() / 1000) + SESSION_TTL_SECONDS;
-  const payload = `${expiresAt}:${randomBytes(12).toString('hex')}`;
+  const payload = `${expiresAt}:${randomBytes(12).toString('hex')}:${Buffer.from(email.trim().toLowerCase()).toString('base64url')}`;
   return `${payload}.${sign(payload, secret)}`;
 }
 
 /** Returns the session id (nonce) if the token is valid and not revoked. */
-function verifySessionToken(token: string | undefined): { id: string; expiresAt: number } | null {
+function verifySessionToken(token: string | undefined): { id: string; expiresAt: number; email: string } | null {
   const secret = sessionSecret();
   if (!token || !secret || secret.length < 32) return null;
   const [payload, signature, extra] = token.split('.');
   if (!payload || !signature || extra !== undefined || !/^[0-9a-f]+$/.test(signature)) return null;
-  const [expires, id, more] = payload.split(':');
+  const [expires, id, emailPart, more] = payload.split(':');
   const expiresAt = Number(expires);
-  if (!id || more !== undefined || !Number.isSafeInteger(expiresAt) || expiresAt <= Math.floor(Date.now() / 1000)) return null;
+  if (!id || !emailPart || more !== undefined || !Number.isSafeInteger(expiresAt) || expiresAt <= Math.floor(Date.now() / 1000)) return null;
   const actualBytes = Buffer.from(signature, 'hex');
   const expectedBytes = Buffer.from(sign(payload, secret), 'hex');
   if (actualBytes.length !== expectedBytes.length || !timingSafeEqual(actualBytes, expectedBytes)) return null;
-  return { id, expiresAt };
+  return { id, expiresAt, email: Buffer.from(emailPart, 'base64url').toString('utf8') };
 }
 
 export async function revokeSessionToken(token: string | undefined): Promise<void> {
@@ -105,22 +105,30 @@ export function safeRedirectPath(value: string | null | undefined): string {
   return value.startsWith('/dashboard') || value === '/' ? value : '/dashboard';
 }
 
+/** Email of the signed-in super-admin (for audit trails), or null when the session is missing or invalid. */
+export function sessionEmail(token: string | undefined): string | null {
+  return verifySessionToken(token)?.email ?? null;
+}
+
 export async function isAuthenticatedRequest(request: NextRequest): Promise<boolean> {
   return isAuthenticatedToken(request.cookies.get(SESSION_COOKIE)?.value);
 }
 
-export function validDashboardCredentials(email: unknown, password: unknown): boolean {
-  const configuredEmail = process.env.CHIRP_ADMIN_EMAIL;
-  const configuredPassword = process.env.CHIRP_ADMIN_PASSWORD;
-  if (!configuredEmail || !configuredPassword || typeof email !== 'string' || typeof password !== 'string') {
-    return false;
-  }
-  const matches = (provided: string, expected: string) => {
-    const providedBytes = Buffer.from(provided);
-    const expectedBytes = Buffer.from(expected);
-    return providedBytes.length === expectedBytes.length && timingSafeEqual(providedBytes, expectedBytes);
-  };
-  return matches(email.trim().toLowerCase(), configuredEmail.trim().toLowerCase()) && matches(password, configuredPassword);
-}
+export interface DashboardUser { id: string; email: string; name: string | null; role: string }
+export interface CredentialVerifier { verify(email: string, password: string): Promise<DashboardUser | null> }
+
+/** Credentials live in the database; the backend checks the password hash. */
+export const backendCredentialVerifier: CredentialVerifier = {
+  async verify(email, password) {
+    const res = await serverBackend('/api/v1/admin/dashboard-users/verify', { method: 'POST', body: JSON.stringify({ email, password }) });
+    if (!res.ok) throw new Error(`credential check failed (${res.status})`);
+    const data = await res.json();
+    return data.ok ? (data.user as DashboardUser) : null;
+  },
+};
+
+let verifier: CredentialVerifier = backendCredentialVerifier;
+export function setCredentialVerifier(next: CredentialVerifier) { verifier = next; }
+export const verifyDashboardCredentials = (email: string, password: string) => verifier.verify(email, password);
 
 export { SESSION_TTL_SECONDS };

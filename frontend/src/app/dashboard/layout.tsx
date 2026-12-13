@@ -1,3 +1,5 @@
+import { cookies } from 'next/headers';
+import { SESSION_COOKIE, sessionEmail } from '@/lib/server-auth';
 import { DashboardShell } from '@/components/dashboard-shell';
 
 export const metadata = {
@@ -5,10 +7,11 @@ export const metadata = {
   robots: { index: false, follow: false },
 };
 
-export default function DashboardLayout({
+export default async function DashboardLayout({
   children,
 }: {
   children: React.ReactNode;
 }) {
-  return <DashboardShell userKey={process.env.CHIRP_ADMIN_EMAIL || 'dashboard-admin'}>{children}</DashboardShell>;
+  const email = sessionEmail((await cookies()).get(SESSION_COOKIE)?.value);
+  return <DashboardShell userKey={email || 'dashboard-admin'}>{children}</DashboardShell>;
 }

@@ -2,8 +2,6 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 process.env.CHIRP_SESSION_SECRET = 'x'.repeat(40);
-process.env.CHIRP_ADMIN_EMAIL = 'Admin@Example.edu';
-process.env.CHIRP_ADMIN_PASSWORD = 'correct horse battery staple';
 
 const auth = await import('../src/lib/server-auth.ts');
 const guard = await import('../src/lib/login-guard.ts');
@@ -14,15 +12,30 @@ auth.setRevocationStore({
   async isRevoked(id) { return revoked.has(id); },
 });
 
-test('valid credentials match case-insensitively on email only', () => {
-  assert.equal(auth.validDashboardCredentials('admin@example.edu', 'correct horse battery staple'), true);
-  assert.equal(auth.validDashboardCredentials('admin@example.edu', 'Correct horse battery staple'), false);
-  assert.equal(auth.validDashboardCredentials(undefined, 'x'), false);
+auth.setCredentialVerifier({
+  async verify(email, password) {
+    return email === 'admin@example.edu' && password === 'correct horse battery staple'
+      ? { id: '1', email, name: null, role: 'super_admin' } : null;
+  },
+});
+
+test('credentials are checked by the verifier, not by environment variables', async () => {
+  assert.ok(await auth.verifyDashboardCredentials('admin@example.edu', 'correct horse battery staple'));
+  assert.equal(await auth.verifyDashboardCredentials('admin@example.edu', 'wrong'), null);
+  assert.equal(process.env.CHIRP_ADMIN_PASSWORD, undefined);
+});
+
+test('session carries the signed-in email and rejects tampering', () => {
+  const token = auth.createSessionToken('Admin@Example.edu')!;
+  assert.equal(auth.sessionEmail(token), 'admin@example.edu');
+  const [payload, sig] = token.split('.');
+  const forged = `${payload.replace(/:[^:]+$/, ':' + Buffer.from('evil@example.edu').toString('base64url'))}.${sig}`;
+  assert.equal(auth.sessionEmail(forged), null);
 });
 
 test('session tokens verify, are unique, and can be revoked', async () => {
-  const a = auth.createSessionToken()!;
-  const b = auth.createSessionToken()!;
+  const a = auth.createSessionToken('admin@example.edu')!;
+  const b = auth.createSessionToken('admin@example.edu')!;
   assert.notEqual(a, b);
   assert.equal(await auth.isAuthenticatedToken(a), true);
   await auth.revokeSessionToken(a);
@@ -31,7 +44,7 @@ test('session tokens verify, are unique, and can be revoked', async () => {
 });
 
 test('tampered or malformed tokens are rejected', async () => {
-  const token = auth.createSessionToken()!;
+  const token = auth.createSessionToken('admin@example.edu')!;
   const [payload, sig] = token.split('.');
   assert.equal(await auth.isAuthenticatedToken(`${payload}.${'0'.repeat(sig.length)}`), false);
   assert.equal(await auth.isAuthenticatedToken(`${Number(payload.split(':')[0]) + 999}:${payload.split(':')[1]}.${sig}`), false);
@@ -43,7 +56,7 @@ test('tampered or malformed tokens are rejected', async () => {
 test('short session secret disables sessions', () => {
   const saved = process.env.CHIRP_SESSION_SECRET;
   process.env.CHIRP_SESSION_SECRET = 'short';
-  assert.equal(auth.createSessionToken(), null);
+  assert.equal(auth.createSessionToken('admin@example.edu'), null);
   process.env.CHIRP_SESSION_SECRET = saved;
 });
 

@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import {
-  clientIp, createSessionToken, isSameOrigin, SESSION_COOKIE, SESSION_TTL_SECONDS, validDashboardCredentials,
+  clientIp, createSessionToken, isSameOrigin, SESSION_COOKIE, SESSION_TTL_SECONDS, verifyDashboardCredentials,
 } from '@/lib/server-auth';
 import { clientKeys, lockoutSeconds, recordFailure, recordSuccess } from '@/lib/login-guard';
 
@@ -41,12 +41,18 @@ export async function POST(request: NextRequest) {
     return reply({ error: `Too many attempts. Try again in ${wait} seconds.` }, 429, { 'Retry-After': String(wait) });
   }
 
-  if (!validDashboardCredentials(body.email, body.password)) {
+  let user;
+  try {
+    user = await verifyDashboardCredentials(body.email, body.password);
+  } catch {
+    return reply({ error: 'Sign-in is temporarily unavailable. Try again shortly.' }, 503);
+  }
+  if (!user) {
     await recordFailure(keys).catch(() => undefined);
     return reply({ error: 'Invalid email or password' }, 401);
   }
 
-  const token = createSessionToken();
+  const token = createSessionToken(user.email);
   if (!token) return reply({ error: 'Dashboard authentication is not configured securely' }, 503);
 
   await recordSuccess(keys).catch(() => undefined);
