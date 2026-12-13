@@ -47,6 +47,122 @@ Chirp uses a modular clean architecture with two independent services:
 
 ---
 
+## 🗺️ Deployed infrastructure
+
+Chirp is split across three platforms. Supabase holds all data, the VPS runs the two always-on services, and Vercel serves the dashboard.
+
+```mermaid
+flowchart LR
+    subgraph WA["WhatsApp network"]
+        GRP["Class group chat"]
+        ADM["Admin private chat"]
+    end
+
+    subgraph VPS["VPS (Rumpty, Lagos) - systemd services"]
+        GW["WhatsApp gateway<br/>Node + Baileys<br/>127.0.0.1:3000 (private)"]
+        BE["Backend API + scheduler<br/>FastAPI :8080<br/>public HTTPS URL"]
+        AUTH[("WhatsApp session<br/>auth_info_baileys")]
+        GW --- AUTH
+    end
+
+    subgraph SB["Supabase"]
+        PG[("Postgres<br/>assignments, queue,<br/>notifications, billing, agents")]
+        ST[("Storage (S3 API)<br/>original files and photos")]
+    end
+
+    subgraph VC["Vercel"]
+        DASH["Next.js dashboard<br/>+ landing page (SEO)"]
+    end
+
+    AI["AI providers<br/>OpenAI-compatible / Gemini<br/>with failover chain"]
+
+    GRP <-->|"messages, media, replies"| GW
+    ADM <-->|"approve / reject commands"| GW
+    GW -->|"signed webhook<br/>X-Gateway-Secret"| BE
+    BE -->|"send_text / send_media"| GW
+    BE -->|"SQL (pooler :6543)"| PG
+    BE -->|"upload / read attachments"| ST
+    BE -->|"classify + extract<br/>(vision for images/PDF)"| AI
+    DASH -->|"HTTPS + admin API key<br/>server-side proxy"| BE
+    OPS(["Admin in browser"]) -->|"signed-in session"| DASH
+```
+
+| Platform | Runs | Why there |
+|---|---|---|
+| **VPS** | Gateway and backend (plus the scheduler loop inside the backend) | Needs a permanent WhatsApp connection and a process that never sleeps |
+| **Supabase** | Postgres and private file storage | Managed data; the VPS holds nothing precious except the WhatsApp login |
+| **Vercel** | Dashboard and landing page | Free, serverless, only needed while someone is using it |
+
+---
+
+## 🔄 How a message becomes a reminder
+
+From a post in the class group to a printed copy in a student's hand.
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor S as Student / Rep
+    participant G as WhatsApp gateway
+    participant B as Backend
+    participant AI as AI provider
+    participant DB as Supabase (DB + files)
+    actor A as Admin (WhatsApp / dashboard)
+    participant SCH as Scheduler (every 60s)
+
+    S->>G: Post in class group (text, photo, PDF)
+    G->>B: Signed webhook (media as base64)
+    B->>B: Check secret, drop duplicates, route by class group
+    B->>DB: Save original file (never discarded)
+    B->>B: Read text (PDF text, OCR when enabled)
+    B->>AI: Classify: new / deadline update / chat
+    alt ordinary conversation
+        B-->>G: Ignore
+    else assignment or update
+        B->>AI: Extract course, title, questions, deadline (Africa/Lagos)
+        Note over B,AI: If every AI model fails, the message is queued<br/>for manual review. No mock data in production.
+        B->>DB: Create assignment in review queue
+        B->>G: Notify admins
+        G->>A: "New assignment awaiting review"
+        A->>B: Approve, reject or edit (WhatsApp command or dashboard)
+        B->>DB: Mark published, queue notifications
+        B->>G: Publish summary + attachments to the class group
+        G->>S: Assignment details with original files
+    end
+
+    loop Scheduler tick
+        SCH->>DB: Claim due notifications (atomic, no double send)
+        SCH->>G: 24h-before-deadline reminder
+        SCH->>DB: Mark past-deadline as overdue
+        SCH->>G: Sunday 5pm WAT weekly digest
+        SCH->>B: Run due ChirpAgent workflows
+    end
+
+    S->>G: Ask the bot (deadlines, what is due)
+    G->>B: Student command
+    B-->>S: Answer from the database
+```
+
+### Download and printing handoff
+
+The original files are kept so a class rep can print exactly what the lecturer sent.
+
+```mermaid
+flowchart TD
+    A["Published assignment<br/>with original attachments"] --> B["Student gets files in the group<br/>or a rep opens the dashboard"]
+    B --> C["Dashboard: Assignment details"]
+    C --> D["Download original<br/>API streams from private storage"]
+    D --> E{"Print how?"}
+    E -->|"Self"| F["Print at home / school"]
+    E -->|"Print shop"| G["ChirpPartner: record an order<br/>requested, confirmed, fulfilled"]
+    G --> H["Billing: admin records the payment<br/>in the append-only ledger"]
+    G --> I["Hand the file to the print partner<br/>(manual today)"]
+```
+
+> Not automated yet: sending files to a print partner and collecting payment are manual steps. The dashboard records them but does not move money or message the partner. See `NOT_SUPPORTED.md`.
+
+---
+
 ## 🚀 Key Features (MVP Scope)
 
 - **WhatsApp Group Monitoring & Private Forwarding:** Listens to class announcements and accepts student/rep private forwards.
