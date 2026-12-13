@@ -348,7 +348,7 @@ pytest -v
 
 The dashboard requires server-side credentials in `frontend/.env` (see `frontend/.env.example`):
 
-- `CHIRP_ADMIN_EMAIL` and a unique `CHIRP_ADMIN_PASSWORD` for dashboard login.
+- `CHIRP_SESSION_SECRET` (32+ random characters) to sign the session cookie. Dashboard sign-in details are stored in the database (`dashboard_users`), not in `.env`; create the first super-admin with `python -m backend.app.users_cli create you@example.com --name "You"`.
 - `CHIRP_SESSION_SECRET` set to at least 32 random characters. Sessions expire after eight hours.
 - `BACKEND_URL` set to the backend's private URL and `ADMIN_API_KEY` set to the same value used by the backend.
 

@@ -27,5 +27,4 @@ these lists shows invented data.
 - **Audio / voice notes and video**: the gateway only forwards text, images and documents.
 - **Free-form agent actions**: the AI can only choose from the four built-in actions, never arbitrary tools.
 - **Real-time updates**: the dashboard fetches on load and on explicit refresh; no push.
-- **Per-admin dashboard accounts**: the dashboard has one shared login (treated as `super_admin`).
-  Roles apply to named administrators acting through `X-Admin-Actor`.
+- **Dashboard roles and 2FA**: dashboard users are database-backed super-admins (hashed passwords, lockout, revocable sessions) managed with `python -m backend.app.users_cli`; there is no in-dashboard user management, email verification or 2FA yet. Disabling a user does not end a session already issued (it expires within 8 hours).
