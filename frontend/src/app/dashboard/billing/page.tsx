@@ -1,5 +1,6 @@
 'use client';
 
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import * as React from 'react';
 import { DashboardLayoutHeader } from '@/components/top-nav';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -40,6 +41,13 @@ export default function BillingPage() {
         description="An append-only ledger of payments and refunds, plus subscriptions. Entries are recorded by admins; no payment provider is connected, so nothing here is reconciled against a bank or gateway."
         actions={<div className="flex gap-1 rounded-xl border border-border p-1" aria-label="Date range">{(['24h', '7d', '30d'] as const).map((v) => <Button key={v} variant={range === v ? 'secondary' : 'ghost'} className=" px-3" aria-pressed={range === v} onClick={() => setRange(v)}>{v}</Button>)}</div>}
       />
+      <Tabs defaultValue="summary" className="space-y-5">
+        <TabsList>
+          <TabsTrigger value="summary">Summary</TabsTrigger>
+          <TabsTrigger value="transactions">Transactions</TabsTrigger>
+          <TabsTrigger value="subscriptions">Subscriptions</TabsTrigger>
+        </TabsList>
+        <TabsContent value="summary" className="space-y-5">
       <Card>
         <CardHeader><CardTitle>Ledger summary</CardTitle><CardDescription>Net = payments minus refunds recorded in the selected range.</CardDescription></CardHeader>
         <CardContent>
@@ -53,6 +61,8 @@ export default function BillingPage() {
         </CardContent>
       </Card>
 
+        </TabsContent>
+        <TabsContent value="transactions" className="space-y-5">
       <EntityPanel<Txn>
         title="Transactions" description="Corrections are made by adding a refund, never by editing history." load={loadTxns} onChanged={changed}
         filters={[{ label: 'Payments', value: 'payment' }, { label: 'Refunds', value: 'refund' }]}
@@ -80,6 +90,8 @@ export default function BillingPage() {
         emptyText="No transactions recorded yet."
       />
 
+        </TabsContent>
+        <TabsContent value="subscriptions" className="space-y-5">
       <EntityPanel<Sub>
         title="Subscriptions" description="Renewing records the payment in the ledger and extends the paid period in one step." load={loadSubs} onChanged={changed} refreshKey={tick}
         filters={['active', 'paused', 'cancelled'].map((s) => ({ label: s, value: s }))}
@@ -105,6 +117,8 @@ export default function BillingPage() {
         ]}
         emptyText="No subscriptions."
       />
+        </TabsContent>
+      </Tabs>
     </div>
   );
 }

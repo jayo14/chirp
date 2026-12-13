@@ -1,5 +1,6 @@
 'use client';
 
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import React from 'react';
 import { DashboardLayoutHeader } from '@/components/top-nav';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -122,6 +123,12 @@ export default function QueuesPage() {
         <StatCard title="Cancelled" value={counts.cancelled.toLocaleString()} icon="block" status="idle" />
       </StatStrip>
 
+      <Tabs defaultValue="jobs" className="space-y-5">
+        <TabsList>
+          <TabsTrigger value="jobs">Jobs</TabsTrigger>
+          <TabsTrigger value="dead">Dead-letter ({deadLetterTotal.toLocaleString()})</TabsTrigger>
+        </TabsList>
+        <TabsContent value="jobs" className="space-y-5">
       <Card>
         <CardHeader className="flex items-center justify-between">
           <CardTitle>Job Queue</CardTitle>
@@ -190,12 +197,16 @@ export default function QueuesPage() {
         }}
       />
 
+        </TabsContent>
+        <TabsContent value="dead" className="space-y-5">
       <Card>
         <CardHeader><CardTitle>Dead-letter queue · {deadLetterTotal.toLocaleString()}</CardTitle><p className="text-sm text-muted-foreground">Failed deliveries that exhausted their configured retries. Requeue creates a real retry job.</p></CardHeader>
         <CardContent>
           {deadLetters.length === 0 ? <p className="py-5 text-sm text-muted-foreground">No dead-lettered notification jobs.</p> : <div className="space-y-3">{deadLetters.map((job) => <div key={job.id} className="flex flex-col gap-3 rounded-xl border border-border bg-muted/50 p-3 sm:flex-row sm:items-center sm:justify-between"><div className="min-w-0"><div className="mb-1 flex flex-wrap items-center gap-2"><span className="break-all font-mono text-xs text-muted-foreground">{job.id}</span><Badge variant="destructive" className="text-xs">Retries exhausted</Badge></div><p className="break-words text-sm">{job.last_error || 'No stored error detail.'}</p><p className="mt-1 text-xs text-muted-foreground">{job.retry_count} attempts · {job.notification_type.replaceAll('_', ' ')}</p></div><Button variant="outline" className=" shrink-0" disabled={pendingAction === job.id} onClick={() => void actionJob(job.id, 'retry')}>{pendingAction === job.id ? 'Requeuing…' : 'Requeue'}</Button></div>)}</div>}
         </CardContent>
       </Card>
+        </TabsContent>
+      </Tabs>
     </div>
   );
 }

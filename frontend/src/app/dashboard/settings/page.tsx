@@ -1,5 +1,6 @@
 'use client';
 
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import React from 'react';
 import { DashboardLayoutHeader } from '@/components/top-nav';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -222,6 +223,13 @@ export default function SettingsPage() {
           onOpenChange={(open) => { setDialogOpen(open); if (!open) { setDraft(emptyDraft()); setEditing(false); } }}
         />
       } />
+      <Tabs defaultValue="config" className="space-y-5">
+        <TabsList>
+          <TabsTrigger value="config">Configuration</TabsTrigger>
+          <TabsTrigger value="flags">Feature flags</TabsTrigger>
+          <TabsTrigger value="limits">Rate limits</TabsTrigger>
+        </TabsList>
+        <TabsContent value="config" className="space-y-5">
       <Card>
         <CardHeader><CardTitle>Configuration</CardTitle></CardHeader>
         <CardContent>
@@ -252,8 +260,14 @@ export default function SettingsPage() {
           />
         </CardContent>
       </Card>
+        </TabsContent>
+        <TabsContent value="flags" className="space-y-5">
       <AdminResourceWorkbench kind="feature_flags" title="Feature flags" description="Runtime flags currently supported: whatsapp_ingestion (stops new inbound processing) and weekly_digest_scheduling (stops new scheduled and manual digests). Missing flags default to enabled to preserve current behavior." statuses={['enabled', 'disabled']} fields={[{ key: 'description', label: 'Description' }]} />
+        </TabsContent>
+        <TabsContent value="limits" className="space-y-5">
       <AdminResourceWorkbench kind="rate_limits" title="Rate limits" description="Active limits are enforced server-side using shared database counters. The admin API and inbound WhatsApp webhook are supported scopes." statuses={['active', 'disabled']} fields={[{ key: 'scope', label: 'Scope (admin_api or whatsapp_webhook)', required: true }, { key: 'requests', label: 'Requests', type: 'number', required: true }, { key: 'window_seconds', label: 'Window (seconds)', type: 'number', required: true }]} />
+        </TabsContent>
+      </Tabs>
       <ConfirmDialog open={Boolean(deleteKey)} onOpenChange={(open) => !open && setDeleteKey(null)} title="Delete setting?" description={`This removes ${deleteKey ?? 'this setting'} from persisted configuration.`} confirmLabel="Delete setting" loading={deleting} onConfirm={removeSetting} />
     </div>
   );

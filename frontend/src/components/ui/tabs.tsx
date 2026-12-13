@@ -20,7 +20,7 @@ function TabsTrigger({ className, ...props }: React.ComponentPropsWithoutRef<typ
 }
 
 function TabsContent({ className, ...props }: React.ComponentPropsWithoutRef<typeof BaseTabs.Panel>) {
-  return <BaseTabs.Panel className={cn('mt-4 outline-none', className)} {...props} />;
+  return <BaseTabs.Panel className={cn('outline-none', className)} {...props} />;
 }
 
 export { Tabs, TabsList, TabsTrigger, TabsContent };

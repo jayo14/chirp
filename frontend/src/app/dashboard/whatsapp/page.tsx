@@ -1,5 +1,6 @@
 'use client';
 
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import React from 'react';
 import { DashboardLayoutHeader } from '@/components/top-nav';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -128,6 +129,13 @@ export default function WhatsAppPage() {
         />
       </StatStrip>
 
+      <Tabs defaultValue="gateway" className="space-y-5">
+        <TabsList>
+          <TabsTrigger value="gateway">Gateway</TabsTrigger>
+          <TabsTrigger value="templates">Templates</TabsTrigger>
+          <TabsTrigger value="webhooks">Webhooks</TabsTrigger>
+        </TabsList>
+        <TabsContent value="gateway" className="space-y-5">
       <Card><CardHeader className="flex flex-wrap items-center justify-between gap-3"><div><CardTitle>Outbound message funnel</CardTitle><p className="mt-1 text-sm text-muted-foreground">Scheduled notification records in the selected period. Delivery rate excludes pending and cancelled jobs.</p></div><div className="flex gap-1 rounded-xl border border-border p-1">{(['24h', '7d', '30d'] as const).map((value) => <Button key={value} variant={metricRange === value ? 'secondary' : 'ghost'} className=" px-3" onClick={() => setMetricRange(value)} aria-pressed={metricRange === value}>{value}</Button>)}</div></CardHeader><CardContent className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">{[['Scheduled', messageMetrics?.scheduled], ['Sent', messageMetrics?.sent], ['Pending', messageMetrics?.pending], ['Failed', messageMetrics?.failed], ['Cancelled', messageMetrics?.cancelled]].map(([label, value]) => <div key={String(label)} className="rounded-xl border border-border p-4"><p className="text-sm text-muted-foreground">{label}</p><p className="font-heading text-2xl font-bold tabular-nums">{value == null ? '—' : Number(value).toLocaleString()}</p></div>)}<p className="text-sm text-muted-foreground sm:col-span-2 xl:col-span-5">{messageMetrics?.delivery_rate_percent == null ? 'No completed deliveries in this period.' : `${messageMetrics.delivery_rate_percent}% delivery success across completed outbound notifications.`}</p></CardContent></Card>
 
       <Card>
@@ -171,8 +179,14 @@ export default function WhatsAppPage() {
           <p className="text-xs text-muted-foreground mt-3">This gateway supports one linked Baileys session. Pairing QR codes are temporary and only returned to this authenticated admin session.</p>
         </CardContent>
       </Card>
+        </TabsContent>
+        <TabsContent value="templates" className="space-y-5">
       <AdminResourceWorkbench kind="whatsapp_templates" title="Template drafts" description="Local template drafts only. This Baileys integration has no provider template API, so approval status and outbound template sending are unavailable." fields={[{ key: 'category', label: 'Category' }, { key: 'language', label: 'Language' }, { key: 'body', label: 'Message body', type: 'long', required: true }]} statuses={['draft', 'inactive']} />
+        </TabsContent>
+        <TabsContent value="webhooks" className="space-y-5">
       <AdminResourceWorkbench kind="whatsapp_webhooks" title="Webhook definitions" description="Internal endpoint records only. The gateway currently forwards inbound events to one configured backend URL; these records do not change provider routing." fields={[{ key: 'url', label: 'Endpoint URL', required: true }, { key: 'events', label: 'Events' }]} statuses={['configured', 'disabled']} />
+        </TabsContent>
+      </Tabs>
       <Dialog open={qrOpen} onOpenChange={(open) => { setQrOpen(open); if (!open) setQr(null); }}><DialogContent><DialogHeader><DialogTitle>Pair WhatsApp number</DialogTitle><DialogDescription>Scan this short-lived QR from WhatsApp → Linked devices. It links the gateway account to Chirp.</DialogDescription></DialogHeader><div className="flex min-h-56 flex-col items-center justify-center gap-3">{qrLoading ? <p role="status" className="text-sm text-muted-foreground">Loading pairing code…</p> : qr ? <img src={qr} alt="Temporary WhatsApp device pairing QR code" className="h-56 w-56 rounded-lg border bg-white p-2" /> : <p className="text-sm text-muted-foreground">No QR is currently available.</p>}<Button variant="outline" onClick={() => void loadQr()} disabled={qrLoading}>Refresh QR</Button></div></DialogContent></Dialog>
     </div>
   );

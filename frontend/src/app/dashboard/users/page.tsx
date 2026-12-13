@@ -2,6 +2,7 @@
 
 import React from 'react';
 import { DashboardLayoutHeader } from '@/components/top-nav';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -129,6 +130,13 @@ export default function UsersPage() {
         />
       </StatStrip>
 
+      <Tabs defaultValue="admins" className="space-y-5">
+        <TabsList>
+          <TabsTrigger value="admins">Administrators</TabsTrigger>
+          <TabsTrigger value="classes">Classes</TabsTrigger>
+          <TabsTrigger value="signups">Sign-ups</TabsTrigger>
+        </TabsList>
+        <TabsContent value="admins">
       <Card>
         <CardHeader className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-5 py-4">
           <CardTitle className="text-sm font-bold">WhatsApp administrators</CardTitle>
@@ -237,8 +245,14 @@ export default function UsersPage() {
           />
         </CardContent>
       </Card>
+        </TabsContent>
+        <TabsContent value="classes">
       <AdminResourceWorkbench kind="classes" title="Classes" description="Register WhatsApp class groups. Active group JIDs are monitored for assignment intake, and assignments detected there are delivered back to that group." fields={[{ key: 'course_code', label: 'Course code', required: true }, { key: 'group_jid', label: 'WhatsApp group JID' }, { key: 'description', label: 'Description' }]} />
-      <ClassSignupsPanel />
+        </TabsContent>
+        <TabsContent value="signups">
+          <ClassSignupsPanel />
+        </TabsContent>
+      </Tabs>
       <ConfirmDialog
         open={Boolean(suspendTarget)}
         onOpenChange={(open) => !open && setSuspendTarget(null)}

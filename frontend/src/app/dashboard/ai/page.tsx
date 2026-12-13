@@ -3,6 +3,7 @@
 import * as React from 'react';
 import { DashboardLayoutHeader } from '@/components/top-nav';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Icon } from '@/components/ui/icon';
@@ -109,6 +110,14 @@ export default function AIPage() {
         actions={<Button variant="outline" onClick={testConnection} disabled={testing || loading || !config?.primary.configured || config.primary.mock}><Icon name="bolt" className="mr-2 h-4 w-4" />{testing ? 'Testing…' : 'Test connection'}</Button>}
       />
 
+      <Tabs defaultValue="providers" className="space-y-5">
+        <TabsList>
+          <TabsTrigger value="providers">Providers</TabsTrigger>
+          <TabsTrigger value="usage">Usage</TabsTrigger>
+          <TabsTrigger value="pricing">Pricing</TabsTrigger>
+          <TabsTrigger value="prompts">Prompts</TabsTrigger>
+        </TabsList>
+        <TabsContent value="providers" className="space-y-5">
       <AIProvidersPanel />
 
       <Card>
@@ -138,6 +147,8 @@ export default function AIPage() {
         </CardContent>
       </Card>
 
+        </TabsContent>
+        <TabsContent value="usage" className="space-y-5">
       <Card><CardHeader className="flex flex-wrap items-center justify-between gap-3"><div><CardTitle>AI usage</CardTitle><CardDescription>Actual provider request metadata. No prompts or model responses are stored in this log.</CardDescription></div><div className="flex gap-1 rounded-xl border border-border p-1">{(['24h', '7d', '30d'] as const).map((value) => <Button key={value} variant={usageRange === value ? 'secondary' : 'ghost'} className=" px-3" aria-pressed={usageRange === value} onClick={() => setUsageRange(value)}>{value}</Button>)}</div></CardHeader><CardContent>
         <StatStrip cols="grid-cols-1 sm:grid-cols-2 xl:grid-cols-4">
           <StatCard title="Requests" value={usageLoading ? '—' : usageSummary?.request_count?.toLocaleString() ?? '0'} icon="description" />
@@ -195,8 +206,14 @@ export default function AIPage() {
             emptyState={<span>No AI requests have been recorded.</span>}
           />
         </CardContent></Card>
+        </TabsContent>
+        <TabsContent value="pricing">
       <AdminResourceWorkbench kind="ai_pricing" title="Model pricing records" description="Versioned rates per million tokens. The rate active when a call is logged is recorded with that usage event. Retained versions can be archived." noDelete fields={[{ key: 'provider', label: 'Provider', required: true }, { key: 'model', label: 'Model', required: true }, { key: 'input_per_million', label: 'Input price / 1M', type: 'number', required: true }, { key: 'output_per_million', label: 'Output price / 1M', type: 'number', required: true }, { key: 'currency', label: 'Currency', required: true }]} />
+        </TabsContent>
+        <TabsContent value="prompts">
       <AdminResourceWorkbench kind="ai_prompts" title="Prompt versions" description="Active prompt instructions are appended to the built-in assignment classifier/extractor policy. Each call logs the prompt version used. Versions are retained; archive to deactivate." noDelete fields={[{ key: 'prompt_key', label: 'Prompt key', required: true }, { key: 'content', label: 'Instructions', type: 'long', required: true }]} statuses={['draft', 'active', 'archived']} />
+        </TabsContent>
+      </Tabs>
     </div>
   );
 }
