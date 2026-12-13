@@ -11,6 +11,7 @@ import fs from 'fs';
 import { CONFIG } from './config.js';
 import { GatewayStatus } from './types.js';
 import { MessageHandler } from './message-handler.js';
+import { authBackup } from './auth-backup.js';
 
 const logger = pino({ level: CONFIG.logLevel });
 
@@ -53,6 +54,7 @@ export class WhatsAppConnection {
   private removeAuthState(): void {
     try {
       if (fs.existsSync(CONFIG.authDir)) fs.rmSync(CONFIG.authDir, { recursive: true, force: true });
+      authBackup.forget();
     } catch (err: any) {
       logger.warn({ error: err.message }, 'Failed to remove auth directory');
     }
@@ -93,6 +95,8 @@ export class WhatsAppConnection {
 
   public async connect(): Promise<void> {
     this.clearReconnectTimer();
+    await authBackup.restoreIfMissing(); // new or rebuilt server: bring the login back before connecting
+    authBackup.start();
     if (!fs.existsSync(CONFIG.authDir)) {
       fs.mkdirSync(CONFIG.authDir, { recursive: true });
     }
@@ -151,6 +155,7 @@ export class WhatsAppConnection {
             if (fs.existsSync(CONFIG.authDir)) {
               fs.rmSync(CONFIG.authDir, { recursive: true, force: true });
             }
+            authBackup.forget();
           } catch (cleanErr: any) {
             logger.warn({ error: cleanErr.message }, 'Failed to remove stale auth directory');
           }
