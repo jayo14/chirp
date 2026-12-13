@@ -2,7 +2,7 @@
 import re
 from typing import Optional
 
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Request
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -62,13 +62,14 @@ async def _tell_admins(signup: ClassSignup) -> None:
 
 
 @public_router.post("/signups", status_code=201)
-async def create_signup(body: SignupRequest, background: BackgroundTasks, db: AsyncSession = Depends(get_db)):
+async def create_signup(body: SignupRequest, request: Request, background: BackgroundTasks, db: AsyncSession = Depends(get_db)):
     if body.website:  # bots fill hidden fields; answer like success without storing anything
         return {"id": "0" * 36, "token": "", "code": "CHIRP-000000", "bot_number": await bot_number(), "trial_days": settings.TRIAL_DAYS}
     try:
         signup, token = await signups.create_signup(
             db, rep_name=body.rep_name, whatsapp_number=body.whatsapp_number, email=body.email, school=body.school,
-            class_name=body.class_name, class_size=body.class_size, client_ip=body.client_ip)
+            class_name=body.class_name, class_size=body.class_size,
+            client_ip=body.client_ip or (request.client.host if request.client else None))
     except signups.SignupError as exc:
         raise HTTPException(status_code=422 if "valid" in str(exc) else 429, detail=str(exc))
     await db.commit()
