@@ -10,6 +10,7 @@ from backend.app.repositories.notification_repo import NotificationRepository
 from backend.app.repositories.settings_repo import SettingsRepository
 from backend.app.services.notifications.notification_service import NotificationService
 from backend.app.services.ai_usage_context import feature_is_enabled
+from backend.app.services.agent_runner import run_due_workflows
 
 logger = logging.getLogger(__name__)
 
@@ -92,6 +93,14 @@ class SchedulerService:
                     logger.error(f"Error executing claimed notification {notif.id}: {e}")
                     await notification_repo.mark_failed(notif.id, str(e))
                 await session.commit()
+
+            # 2b. Scheduled ChirpAgent workflows (failures are recorded on the run, never abort the tick)
+            try:
+                if await run_due_workflows(session, now_utc):
+                    await session.commit()
+            except Exception as e:
+                await session.rollback()
+                logger.error(f"Scheduled agent workflows failed: {e}", exc_info=True)
 
             # 3. Check if weekly Sunday digest should be queued
             # Standard schedule: Sunday (weekday == 6) at or after WEEKLY_DIGEST_TIME

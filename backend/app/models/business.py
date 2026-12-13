@@ -78,6 +78,7 @@ class AgentWorkflow(Base, UUIDMixin, TimestampMixin):
     steps = Column(JSON, nullable=False, default=list)  # [{"action": "...", "params": {...}}]
     enabled = Column(Boolean, nullable=False, default=True)
     last_run_at = Column(DateTime(timezone=True), nullable=True)
+    interval_minutes = Column(Integer, nullable=True)  # run automatically every N minutes; null = manual only
 
     runs = relationship("AgentRun", back_populates="workflow", cascade="all, delete-orphan")
 

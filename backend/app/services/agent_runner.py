@@ -125,3 +125,21 @@ async def run_workflow(
         workflow.last_run_at = run.finished_at
     await session.flush()
     return run
+
+
+async def run_due_workflows(session: AsyncSession, now: datetime, gateway: Optional[WhatsAppGatewayClient] = None) -> int:
+    """Run every enabled, scheduled workflow whose interval has elapsed. Returns how many ran."""
+    from datetime import timedelta
+
+    rows = (await session.execute(
+        select(AgentWorkflow).where(AgentWorkflow.enabled.is_(True), AgentWorkflow.interval_minutes.is_not(None))
+    )).scalars().all()
+    ran = 0
+    for wf in rows:
+        last = wf.last_run_at
+        if last is not None and last.tzinfo is None:
+            last = last.replace(tzinfo=timezone.utc)
+        if last is None or now - last >= timedelta(minutes=wf.interval_minutes):
+            await run_workflow(session, wf, dry_run=False, actor="scheduler", gateway=gateway)
+            ran += 1
+    return ran

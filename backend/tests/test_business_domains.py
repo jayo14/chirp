@@ -154,3 +154,46 @@ async def test_moderators_cannot_write_business_records(test_session, client):
     res = await client.post(f"{B}/partners", json={"name": "Nope Ltd"}, headers={"X-Admin-Actor": "Mod"})
     assert res.status_code == 403
     assert (await client.get(f"{B}/partners", headers={"X-Admin-Actor": "Mod"})).status_code == 200
+
+
+@pytest.mark.asyncio
+async def test_scheduled_workflow_runs_only_when_due(client, test_session):
+    from backend.app.services.agent_runner import run_due_workflows
+
+    assert (await client.post(f"{B}/agent/workflows", json={"name": "Too fast", "steps": [{"action": "mark_overdue_assignments"}], "interval_minutes": 1})).status_code == 422
+    wf = (await client.post(f"{B}/agent/workflows", json={"name": "Hourly", "steps": [{"action": "mark_overdue_assignments"}], "interval_minutes": 60})).json()
+    assert wf["interval_minutes"] == 60
+    await client.post(f"{B}/agent/workflows", json={"name": "Manual", "steps": [{"action": "mark_overdue_assignments"}]})
+
+    now = datetime.now(timezone.utc)
+    assert await run_due_workflows(test_session, now) == 1          # never run before
+    assert await run_due_workflows(test_session, now + timedelta(minutes=30)) == 0
+    assert await run_due_workflows(test_session, now + timedelta(minutes=61)) == 1
+    runs = (await client.get(f"{B}/agent/runs")).json()["items"]
+    assert {r["triggered_by"] for r in runs} == {"scheduler"}
+
+    cleared = (await client.patch(f"{B}/agent/workflows/{wf['id']}", json={"interval_minutes": None})).json()
+    assert cleared["interval_minutes"] is None
+
+
+@pytest.mark.asyncio
+async def test_ai_plan_is_validated_against_action_registry(client, monkeypatch):
+    from backend.app.integrations.ai.planning import parse_plan
+
+    actions = {"queue_weekly_digest": "x", "mark_overdue_assignments": "y"}
+    assert parse_plan('{"steps": ["rm_rf", "queue_weekly_digest", "queue_weekly_digest"]}', actions) == ["queue_weekly_digest"]
+
+    class Planner:
+        async def plan_workflow(self, goal, acts):
+            return ["queue_weekly_digest"]
+
+    monkeypatch.setattr("backend.app.integrations.ai.factory.get_ai_provider", lambda: Planner())
+    res = (await client.post(f"{B}/agent/plan", json={"goal": "send the weekly summary"})).json()
+    assert [s["action"] for s in res["steps"]] == ["queue_weekly_digest"]
+
+    class Down:
+        async def plan_workflow(self, goal, acts):
+            raise RuntimeError("x")
+
+    monkeypatch.setattr("backend.app.integrations.ai.factory.get_ai_provider", lambda: Down())
+    assert (await client.post(f"{B}/agent/plan", json={"goal": "send the weekly summary"})).status_code == 503

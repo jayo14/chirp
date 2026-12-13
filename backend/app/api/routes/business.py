@@ -377,6 +377,7 @@ class WorkflowIn(BaseModel):
     description: Optional[str] = Field(default=None, max_length=2000)
     steps: List[StepIn] = Field(min_length=1, max_length=20)
     enabled: bool = True
+    interval_minutes: Optional[int] = Field(default=None, ge=5, le=10080)
 
 
 class WorkflowPatch(BaseModel):
@@ -384,6 +385,11 @@ class WorkflowPatch(BaseModel):
     description: Optional[str] = Field(default=None, max_length=2000)
     steps: Optional[List[StepIn]] = Field(default=None, min_length=1, max_length=20)
     enabled: Optional[bool] = None
+    interval_minutes: Optional[int] = Field(default=None, ge=5, le=10080)
+
+
+class PlanIn(BaseModel):
+    goal: str = Field(min_length=5, max_length=500)
 
 
 class RunIn(BaseModel):
@@ -391,7 +397,7 @@ class RunIn(BaseModel):
 
 
 def workflow_out(w: AgentWorkflow) -> dict:
-    return {"id": w.id, "name": w.name, "description": w.description, "steps": w.steps or [], "enabled": w.enabled,
+    return {"id": w.id, "name": w.name, "description": w.description, "steps": w.steps or [], "enabled": w.enabled, "interval_minutes": w.interval_minutes,
             "last_run_at": _iso(w.last_run_at), "created_at": _iso(w.created_at)}
 
 
@@ -405,6 +411,19 @@ async def agent_actions():
     return [{"action": k, "description": v[0]} for k, v in ACTIONS.items()]
 
 
+@router.post("/agent/plan", dependencies=admin_only)
+async def plan_agent_workflow(body: PlanIn):
+    """Ask the AI to propose steps for a goal. Nothing is saved or run: an admin reviews and creates the workflow."""
+    from backend.app.integrations.ai.factory import get_ai_provider
+
+    catalogue = {k: v[0] for k, v in ACTIONS.items()}
+    try:
+        steps = await get_ai_provider().plan_workflow(body.goal, catalogue)
+    except Exception:
+        raise HTTPException(503, "The AI planner is unavailable right now; build the workflow manually")
+    return {"goal": body.goal, "steps": [{"action": a, "description": catalogue[a]} for a in steps]}
+
+
 @router.get("/agent/workflows")
 async def list_workflows(db: AsyncSession = Depends(get_db)):
     rows = (await db.execute(select(AgentWorkflow).order_by(AgentWorkflow.name))).scalars().all()
@@ -413,7 +432,8 @@ async def list_workflows(db: AsyncSession = Depends(get_db)):
 
 @router.post("/agent/workflows", status_code=201, dependencies=admin_only)
 async def create_workflow(body: WorkflowIn, request: Request, db: AsyncSession = Depends(get_db)):
-    wf = AgentWorkflow(name=body.name.strip(), description=_clean(body.description), steps=[{"action": s.action} for s in body.steps], enabled=body.enabled)
+    wf = AgentWorkflow(name=body.name.strip(), description=_clean(body.description), steps=[{"action": s.action} for s in body.steps], enabled=body.enabled,
+                       interval_minutes=body.interval_minutes)
     db.add(wf)
     async with unique_guard(db, "A workflow with this name already exists"):
         await db.flush()
@@ -433,6 +453,8 @@ async def update_workflow(wf_id: str, body: WorkflowPatch, request: Request, db:
     for field in ("name", "description", "enabled"):
         if field in data and data[field] is not None:
             setattr(wf, field, data[field].strip() if isinstance(data[field], str) else data[field])
+    if "interval_minutes" in data:  # null is meaningful: switch back to manual-only
+        wf.interval_minutes = data["interval_minutes"]
     async with unique_guard(db, "A workflow with this name already exists"):
         await record_admin_event(db, actor=actor_from_request(request), action="agent.workflow_updated", entity_type="agent_workflow", entity_id=wf.id)
         await db.commit()
