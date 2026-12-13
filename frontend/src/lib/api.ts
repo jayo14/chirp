@@ -22,14 +22,15 @@ async function request(
 
   let res: Response;
   if (typeof window === 'undefined') {
-    // Server components cannot fetch relative URLs. Call the backend directly;
-    // dashboard routes are already protected by the session proxy.
-    const adminKey = process.env.ADMIN_API_KEY;
-    if (!adminKey) throw new Error('Backend proxy is not configured');
+    // Server components cannot fetch relative URLs. Call the backend directly with the signed-in
+    // user's session token; dashboard routes are already protected by the session proxy.
+    const { cookies } = await import('next/headers');
+    const token = (await cookies()).get('chirp_admin_session')?.value;
+    if (!token) throw new Error('Not signed in');
     const base = process.env.BACKEND_URL || 'http://localhost:8000';
     res = await fetch(new URL(path, base), {
       ...options,
-      headers: { ...headers, 'X-Admin-API-Key': adminKey, 'X-Admin-Actor': 'dashboard-admin' },
+      headers: { ...headers, Authorization: `Bearer ${token}` },
       cache: 'no-store',
     });
   } else {

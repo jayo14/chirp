@@ -1,8 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import {
-  clientIp, createSessionToken, isSameOrigin, SESSION_COOKIE, SESSION_TTL_SECONDS, verifyDashboardCredentials,
-} from '@/lib/server-auth';
-import { clientKeys, lockoutSeconds, recordFailure, recordSuccess } from '@/lib/login-guard';
+import { clientIp, isSameOrigin, loginWithCredentials, SESSION_COOKIE, SESSION_TTL_SECONDS } from '@/lib/server-auth';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -29,35 +26,24 @@ export async function POST(request: NextRequest) {
     return reply({ error: 'Invalid request' }, 400);
   }
 
-  const keys = clientKeys(clientIp(request), body.email);
-  let wait: number;
+  let result;
   try {
-    wait = await lockoutSeconds(keys);
+    result = await loginWithCredentials(body.email, body.password, clientIp(request));
   } catch {
-    // Fail closed: without the guard we cannot rate-limit guesses.
+    // Fail closed: if the backend cannot check attempts, nobody signs in.
     return reply({ error: 'Sign-in is temporarily unavailable. Try again shortly.' }, 503);
   }
-  if (wait > 0) {
-    return reply({ error: `Too many attempts. Try again in ${wait} seconds.` }, 429, { 'Retry-After': String(wait) });
-  }
-
-  let user;
-  try {
-    user = await verifyDashboardCredentials(body.email, body.password);
-  } catch {
+  if (!result.ok) {
+    if (result.status === 429) {
+      const wait = result.waitSeconds ?? 30;
+      return reply({ error: `Too many attempts. Try again in ${wait} seconds.` }, 429, { 'Retry-After': String(wait) });
+    }
+    if (result.status === 401) return reply({ error: 'Invalid email or password' }, 401);
     return reply({ error: 'Sign-in is temporarily unavailable. Try again shortly.' }, 503);
   }
-  if (!user) {
-    await recordFailure(keys).catch(() => undefined);
-    return reply({ error: 'Invalid email or password' }, 401);
-  }
 
-  const token = createSessionToken(user.email);
-  if (!token) return reply({ error: 'Dashboard authentication is not configured securely' }, 503);
-
-  await recordSuccess(keys).catch(() => undefined);
   const response = reply({ success: true }, 200);
-  response.cookies.set(SESSION_COOKIE, token, {
+  response.cookies.set(SESSION_COOKIE, result.token, {
     httpOnly: true,
     secure: process.env.NODE_ENV === 'production',
     sameSite: 'strict',

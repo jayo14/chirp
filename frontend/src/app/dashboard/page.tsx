@@ -37,7 +37,7 @@ export default async function OverviewPage({ searchParams }: { searchParams: Pro
     return (
       <div className="space-y-5">
         <DashboardLayoutHeader title="Overview" description="A live view of assignments, notifications and service health." actions={<OverviewControls initialRange={range} />} />
-        <p role="alert" className="rounded-xl border border-status-away/40 bg-status-away/10 p-4 text-sm">The backend could not be reached, so no metrics are available. Check that the API is running and BACKEND_URL / ADMIN_API_KEY are correct, then refresh.</p>
+        <p role="alert" className="rounded-xl border border-status-away/40 bg-status-away/10 p-4 text-sm">The backend could not be reached, so no metrics are available. Check that the API is running and BACKEND_URL is correct, then refresh.</p>
       </div>
     );
   }

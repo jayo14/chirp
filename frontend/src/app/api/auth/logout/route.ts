@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { isSameOrigin, revokeSessionToken, SESSION_COOKIE } from '@/lib/server-auth';
+import { endSession, isSameOrigin, SESSION_COOKIE } from '@/lib/server-auth';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -7,7 +7,7 @@ export const dynamic = 'force-dynamic';
 export async function POST(request: NextRequest) {
   if (!isSameOrigin(request)) return NextResponse.json({ error: 'Invalid request origin' }, { status: 403 });
   try {
-    await revokeSessionToken(request.cookies.get(SESSION_COOKIE)?.value);
+    await endSession(request.cookies.get(SESSION_COOKIE)?.value);
   } catch {
     return NextResponse.json({ error: 'Could not end the session; try again.' }, { status: 503 });
   }

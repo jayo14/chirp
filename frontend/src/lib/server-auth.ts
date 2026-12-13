@@ -1,86 +1,67 @@
-import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import type { NextRequest } from 'next/server';
-
-export const SESSION_COOKIE = 'chirp_admin_session';
-const SESSION_TTL_SECONDS = 8 * 60 * 60;
-
-function sessionSecret(): string | null {
-  return process.env.CHIRP_SESSION_SECRET || null;
-}
-
-function sign(value: string, secret: string): string {
-  return createHmac('sha256', secret).update(value).digest('hex');
-}
-
 import { serverBackend } from '@/lib/backend-server';
 
-// Revocation lives in the backend database so sign-out survives restarts and applies to every
-// dashboard instance. Lookups are cached briefly; a lookup failure does not lock admins out of
-// pages (the API proxy still needs the backend and fails on its own when it is down).
-export interface RevocationStore {
-  revoke(id: string, expiresAt: number): Promise<void>;
-  isRevoked(id: string): Promise<boolean>;
+export const SESSION_COOKIE = 'chirp_admin_session';
+export const SESSION_TTL_SECONDS = 8 * 60 * 60;
+
+export interface DashboardUser { id: string; email: string; name: string | null; role: string }
+
+/** Sessions live in the backend database. The cookie holds only a random token that identifies one. */
+export interface SessionBackend {
+  login(email: string, password: string, clientIp: string): Promise<{ ok: true; token: string; user: DashboardUser } | { ok: false; status: number; waitSeconds?: number }>;
+  user(token: string): Promise<DashboardUser | null>;
+  logout(token: string): Promise<void>;
 }
 
-const CACHE_MS = 5000;
-const cache = new Map<string, { revoked: boolean; at: number }>();
-
-export const backendRevocationStore: RevocationStore = {
-  async revoke(id, expiresAt) {
-    const res = await serverBackend('/api/v1/admin/auth-guard/revoke', { method: 'POST', body: JSON.stringify({ session_id: id, expires_at: expiresAt }) });
-    if (!res.ok) throw new Error(`session revoke failed (${res.status})`);
-    cache.set(id, { revoked: true, at: Date.now() });
-  },
-  async isRevoked(id) {
-    const hit = cache.get(id);
-    if (hit && (hit.revoked || Date.now() - hit.at < CACHE_MS)) return hit.revoked;
-    try {
-      const res = await serverBackend(`/api/v1/admin/auth-guard/revoked/${id}`);
-      if (!res.ok) return false;
-      const revoked = Boolean((await res.json()).revoked);
-      if (cache.size > 2000) cache.clear();
-      cache.set(id, { revoked, at: Date.now() });
-      return revoked;
-    } catch {
-      return false;
+export const backendSessions: SessionBackend = {
+  async login(email, password, clientIp) {
+    const res = await serverBackend('/api/v1/auth/login', { method: 'POST', body: JSON.stringify({ email, password, client_ip: clientIp }) });
+    if (res.ok) {
+      const data = await res.json();
+      return { ok: true, token: data.token, user: data.user };
     }
+    return { ok: false, status: res.status, waitSeconds: Number(res.headers.get('retry-after')) || undefined };
+  },
+  async user(token) {
+    const res = await serverBackend('/api/v1/auth/session', {}, { token });
+    return res.ok ? (await res.json()).user : null;
+  },
+  async logout(token) {
+    const res = await serverBackend('/api/v1/auth/logout', { method: 'POST' }, { token });
+    if (!res.ok) throw new Error(`sign-out failed (${res.status})`);
   },
 };
 
-let revocations: RevocationStore = backendRevocationStore;
-export function setRevocationStore(next: RevocationStore) { revocations = next; }
+let sessions: SessionBackend = backendSessions;
+export function setSessionBackend(next: SessionBackend) { sessions = next; cache.clear(); }
 
-export function createSessionToken(email: string): string | null {
-  const secret = sessionSecret();
-  if (!secret || secret.length < 32) return null;
-  const expiresAt = Math.floor(Date.now() / 1000) + SESSION_TTL_SECONDS;
-  const payload = `${expiresAt}:${randomBytes(12).toString('hex')}:${Buffer.from(email.trim().toLowerCase()).toString('base64url')}`;
-  return `${payload}.${sign(payload, secret)}`;
+// Brief cache so one page view does not hit the database for every request. Sign-out clears it at once.
+const CACHE_MS = 5000;
+const cache = new Map<string, { user: DashboardUser | null; at: number }>();
+
+export async function sessionUser(token: string | undefined): Promise<DashboardUser | null> {
+  if (!token || !/^[A-Za-z0-9_-]{20,200}$/.test(token)) return null;
+  const hit = cache.get(token);
+  if (hit && Date.now() - hit.at < CACHE_MS) return hit.user;
+  let user: DashboardUser | null = null;
+  try {
+    user = await sessions.user(token);
+  } catch {
+    return null; // cannot confirm the session: fail closed
+  }
+  if (cache.size > 2000) cache.clear();
+  cache.set(token, { user, at: Date.now() });
+  return user;
 }
 
-/** Returns the session id (nonce) if the token is valid and not revoked. */
-function verifySessionToken(token: string | undefined): { id: string; expiresAt: number; email: string } | null {
-  const secret = sessionSecret();
-  if (!token || !secret || secret.length < 32) return null;
-  const [payload, signature, extra] = token.split('.');
-  if (!payload || !signature || extra !== undefined || !/^[0-9a-f]+$/.test(signature)) return null;
-  const [expires, id, emailPart, more] = payload.split(':');
-  const expiresAt = Number(expires);
-  if (!id || !emailPart || more !== undefined || !Number.isSafeInteger(expiresAt) || expiresAt <= Math.floor(Date.now() / 1000)) return null;
-  const actualBytes = Buffer.from(signature, 'hex');
-  const expectedBytes = Buffer.from(sign(payload, secret), 'hex');
-  if (actualBytes.length !== expectedBytes.length || !timingSafeEqual(actualBytes, expectedBytes)) return null;
-  return { id, expiresAt, email: Buffer.from(emailPart, 'base64url').toString('utf8') };
-}
+export const isAuthenticatedToken = async (token: string | undefined) => (await sessionUser(token)) !== null;
+export const isAuthenticatedRequest = (request: NextRequest) => isAuthenticatedToken(request.cookies.get(SESSION_COOKIE)?.value);
+export const loginWithCredentials = (email: string, password: string, ip: string) => sessions.login(email, password, ip);
 
-export async function revokeSessionToken(token: string | undefined): Promise<void> {
-  const session = verifySessionToken(token);
-  if (session) await revocations.revoke(session.id, session.expiresAt);
-}
-
-export async function isAuthenticatedToken(token: string | undefined): Promise<boolean> {
-  const session = verifySessionToken(token);
-  return session !== null && !(await revocations.isRevoked(session.id));
+export async function endSession(token: string | undefined): Promise<void> {
+  if (!token) return;
+  await sessions.logout(token);
+  cache.delete(token);
 }
 
 /** Same-origin check for state-changing requests (CSRF defence in depth on top of SameSite). */
@@ -104,31 +85,3 @@ export function safeRedirectPath(value: string | null | undefined): string {
   if (!value || !value.startsWith('/') || value.startsWith('//') || value.includes('\\') || /[\u0000-\u001f]/.test(value)) return '/dashboard';
   return value.startsWith('/dashboard') || value === '/' ? value : '/dashboard';
 }
-
-/** Email of the signed-in super-admin (for audit trails), or null when the session is missing or invalid. */
-export function sessionEmail(token: string | undefined): string | null {
-  return verifySessionToken(token)?.email ?? null;
-}
-
-export async function isAuthenticatedRequest(request: NextRequest): Promise<boolean> {
-  return isAuthenticatedToken(request.cookies.get(SESSION_COOKIE)?.value);
-}
-
-export interface DashboardUser { id: string; email: string; name: string | null; role: string }
-export interface CredentialVerifier { verify(email: string, password: string): Promise<DashboardUser | null> }
-
-/** Credentials live in the database; the backend checks the password hash. */
-export const backendCredentialVerifier: CredentialVerifier = {
-  async verify(email, password) {
-    const res = await serverBackend('/api/v1/admin/dashboard-users/verify', { method: 'POST', body: JSON.stringify({ email, password }) });
-    if (!res.ok) throw new Error(`credential check failed (${res.status})`);
-    const data = await res.json();
-    return data.ok ? (data.user as DashboardUser) : null;
-  },
-};
-
-let verifier: CredentialVerifier = backendCredentialVerifier;
-export function setCredentialVerifier(next: CredentialVerifier) { verifier = next; }
-export const verifyDashboardCredentials = (email: string, password: string) => verifier.verify(email, password);
-
-export { SESSION_TTL_SECONDS };

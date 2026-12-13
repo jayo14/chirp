@@ -1,5 +1,5 @@
 import { cookies } from 'next/headers';
-import { SESSION_COOKIE, sessionEmail } from '@/lib/server-auth';
+import { SESSION_COOKIE, sessionUser } from '@/lib/server-auth';
 import { DashboardShell } from '@/components/dashboard-shell';
 
 export const metadata = {
@@ -12,6 +12,6 @@ export default async function DashboardLayout({
 }: {
   children: React.ReactNode;
 }) {
-  const email = sessionEmail((await cookies()).get(SESSION_COOKIE)?.value);
-  return <DashboardShell userKey={email || 'dashboard-admin'}>{children}</DashboardShell>;
+  const user = await sessionUser((await cookies()).get(SESSION_COOKIE)?.value);
+  return <DashboardShell userKey={user?.email || 'dashboard-admin'}>{children}</DashboardShell>;
 }

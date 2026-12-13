@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createHash } from 'node:crypto';
-import { isAuthenticatedRequest, isSameOrigin, sessionEmail } from '@/lib/server-auth';
+import { isAuthenticatedRequest, isSameOrigin, SESSION_COOKIE } from '@/lib/server-auth';
 
 const MAX_BODY_BYTES = 12 * 1024 * 1024;
 const UPSTREAM_TIMEOUT_MS = 60_000;
@@ -17,11 +17,6 @@ async function proxy(request: NextRequest, context: { params: Promise<{ path: st
     return NextResponse.json({ detail: 'Invalid request origin' }, { status: 403 });
   }
 
-  const adminKey = process.env.ADMIN_API_KEY;
-  if (!adminKey) {
-    return NextResponse.json({ detail: 'Backend proxy is not configured' }, { status: 503 });
-  }
-
   const backendUrl = process.env.BACKEND_URL || 'http://localhost:8000';
   const { path } = await context.params;
   const joined = path.join('/');
@@ -35,8 +30,8 @@ async function proxy(request: NextRequest, context: { params: Promise<{ path: st
   const search = request.nextUrl.search || '';
   const target = new URL(`${backendPath}${search}`, backendUrl);
   const headers = new Headers({
-    'X-Admin-API-Key': adminKey,
-    'X-Admin-Actor': sessionEmail(request.cookies.get('chirp_admin_session')?.value) || 'dashboard-admin',
+    // The backend identifies the user from the session token; the audit actor cannot be set by the caller.
+    'Authorization': `Bearer ${request.cookies.get(SESSION_COOKIE)?.value ?? ''}`,
     'Accept': request.headers.get('accept') || 'application/json',
   });
   if (path.join('/') === 'api/v1/admin/presence') {
