@@ -1,6 +1,7 @@
 
 .pg{--f:#1B5E3B;--g:#7AC943;--c:#FAF8EE;--s:#E8F5E1;--cut:#FAF8EE;background:var(--c);color:var(--f);font-family:var(--font-figtree),Figtree,sans-serif;overflow:hidden;width:100%}
 .pg *{box-sizing:border-box}
+.pg{line-height:normal}.pg p{margin:1em 0}.pg ul{margin:1em 0;padding:0 0 0 40px}
 .pg h1,.pg h2,.pg h3,.nu{font-family:var(--font-nunito),Nunito,sans-serif;margin:0;letter-spacing:-.04em}
 .w{max-width:1240px;margin:0 auto;padding:0 24px}
 .btn{display:inline-flex;align-items:center;gap:10px;min-height:56px;padding:0 30px;border-radius:99px;font:900 17px var(--font-nunito),Nunito,sans-serif;text-decoration:none;background:var(--f);color:var(--c);transition:transform .3s,box-shadow .3s}
