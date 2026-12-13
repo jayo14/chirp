@@ -147,21 +147,39 @@ export function DataTable<T, F extends string = string>({
   const totalPages = Math.max(1, Math.ceil(total / pageSize));
   const mounted = React.useRef(true);
 
-  const load = React.useCallback(async () => {
-    if (mounted.current) setError(null);
-    try {
-      const result = await fetchData({ page, page_size: pageSize, search: search.trim() || undefined, sort, order, filters });
-      if (!mounted.current) return;
-      setData(result.items ?? []); setTotal(result.total ?? 0); setError(null);
-    } catch (err) {
-      if (!mounted.current) return;
-      setError(err instanceof Error ? err.message : 'Failed to load data.'); setData([]); setTotal(0);
-    }
-  }, [fetchData, page, pageSize, search, sort, order, filters]);
+  // Pages pass fetchData inline, so keep it in a ref: a new function each render must not trigger a new request.
+  const fetchRef = React.useRef(fetchData);
+  fetchRef.current = fetchData;
+  const [loaded, setLoaded] = React.useState(false);
+  const query = React.useMemo(() => ({ page, page_size: pageSize, search: search.trim() || undefined, sort, order, filters }), [page, pageSize, search, sort, order, filters]);
+  const queryKey = JSON.stringify(query);
+  const requestId = React.useRef(0);
 
-  React.useEffect(() => { const t = window.setTimeout(() => { setPage(1); void load(); }, 300); return () => window.clearTimeout(t); }, [search, load]);
-  React.useEffect(() => { void load(); }, [page, pageSize, sort, order, filters, load]);
+  const load = React.useCallback(async () => {
+    const id = ++requestId.current;
+    setError(null);
+    try {
+      const result = await fetchRef.current(JSON.parse(queryKey));
+      if (!mounted.current || id !== requestId.current) return;
+      setData(result.items ?? []); setTotal(result.total ?? 0);
+    } catch (err) {
+      if (!mounted.current || id !== requestId.current) return;
+      setError(err instanceof Error ? err.message : 'Failed to load data.'); setData([]); setTotal(0);
+    } finally {
+      if (mounted.current && id === requestId.current) setLoaded(true);
+    }
+  }, [queryKey]);
+
   React.useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
+  // Search is debounced; everything else (page, sort, filters) loads at once.
+  const firstRun = React.useRef(true);
+  React.useEffect(() => {
+    const delay = firstRun.current ? 0 : 250;
+    firstRun.current = false;
+    const t = window.setTimeout(() => void load(), delay);
+    return () => window.clearTimeout(t);
+  }, [load]);
+  React.useEffect(() => { setPage(1); }, [search]);
 
   const retry = () => { setPage(1); void load(); };
   const handleSort = (key: F | string) => { if (sort === key) setOrder(order === 'asc' ? 'desc' : 'asc'); else { setSort(key); setOrder('desc'); } setPage(1); };
@@ -223,7 +241,7 @@ export function DataTable<T, F extends string = string>({
     ))}</TableBody>
   );
 
-  const isLoading = externalLoading || (data.length === 0 && total === 0 && error === null && page === 1 && !search && Object.keys(filters).length === 0);
+  const isLoading = externalLoading || !loaded;
 
   return (
     <div className={cn('w-full', className)}>
@@ -285,11 +303,11 @@ export function DataTable<T, F extends string = string>({
           <TableBody>
             {isLoading && !error ? renderSkeletonRows() : data.length === 0 ? (
               error ? (
-                <TableRow><TableCell colSpan={columns.length + (enableSelection ? 1 : 0) + (rowActions ? 1 : 0)} className="h-32 flex items-center justify-center text-muted-foreground">{error} <Button variant="link" onClick={retry} size="sm">Retry</Button></TableCell></TableRow>
+                <TableRow><TableCell colSpan={columns.length + (enableSelection ? 1 : 0) + (rowActions ? 1 : 0)} className="h-32 text-center text-muted-foreground">{error} <Button variant="link" onClick={retry} size="sm">Retry</Button></TableCell></TableRow>
               ) : emptyState ? (
-                <TableRow><TableCell colSpan={columns.length + (enableSelection ? 1 : 0) + (rowActions ? 1 : 0)} className="h-32 flex items-center justify-center text-muted-foreground">{emptyState}</TableCell></TableRow>
+                <TableRow><TableCell colSpan={columns.length + (enableSelection ? 1 : 0) + (rowActions ? 1 : 0)} className="h-32 text-center text-muted-foreground">{emptyState}</TableCell></TableRow>
               ) : (
-                <TableRow><TableCell colSpan={columns.length + (enableSelection ? 1 : 0) + (rowActions ? 1 : 0)} className="h-32 flex items-center justify-center text-muted-foreground">No records found.</TableCell></TableRow>
+                <TableRow><TableCell colSpan={columns.length + (enableSelection ? 1 : 0) + (rowActions ? 1 : 0)} className="h-32 text-center text-muted-foreground">No records found.</TableCell></TableRow>
               )
             ) : (
               data.map((row) => {

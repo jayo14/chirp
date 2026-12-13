@@ -67,7 +67,10 @@ function FormDialog({ open, title, description, fields, submitLabel, danger, onC
 }) {
   const [values, setValues] = React.useState<Record<string, string>>({});
   const [busy, setBusy] = React.useState(false);
-  React.useEffect(() => { if (open) setValues(Object.fromEntries(fields.map((f) => [f.key, f.initial ?? '']))); }, [open, fields]);
+  const fieldsRef = React.useRef(fields);
+  fieldsRef.current = fields;
+  // Reset only when the dialog opens; a parent re-render must not wipe what the user typed.
+  React.useEffect(() => { if (open) setValues(Object.fromEntries(fieldsRef.current.map((f) => [f.key, f.initial ?? '']))); }, [open]);
   async function submit(e: React.FormEvent) {
     e.preventDefault(); setBusy(true);
     try { await onSubmit(values); } finally { setBusy(false); }
