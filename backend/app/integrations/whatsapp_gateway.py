@@ -94,3 +94,21 @@ class WhatsAppGatewayClient:
                 return "data:image/png;base64," + base64.b64encode(response.content).decode("ascii")
         except Exception:
             return None
+
+    async def _session_action(self, action: str) -> bool:
+        try:
+            async with httpx.AsyncClient(timeout=20.0) as client:
+                resp = await client.post(f"{self.base_url}/session/{action}", headers=self.headers)
+                resp.raise_for_status()
+                return True
+        except Exception as e:
+            logger.error(f"WhatsApp session {action} failed: {e}")
+            return False
+
+    async def restart_session(self) -> bool:
+        """Reconnect using the saved login."""
+        return await self._session_action("restart")
+
+    async def unlink_session(self) -> bool:
+        """Log the device out and start a new QR pairing session."""
+        return await self._session_action("unlink")

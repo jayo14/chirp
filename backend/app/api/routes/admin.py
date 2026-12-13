@@ -206,6 +206,25 @@ async def get_whatsapp_pairing():
     return {"qr_data_url": qr}
 
 
+@router.post("/whatsapp/reconnect", dependencies=[Depends(require_role("admin"))])
+async def reconnect_whatsapp(request: Request, db: AsyncSession = Depends(get_db)):
+    if not await WhatsAppGatewayClient().restart_session():
+        raise HTTPException(status_code=502, detail="The WhatsApp gateway could not be reached")
+    await record_admin_event(db, actor=actor_from_request(request), action="whatsapp.reconnect", entity_type="whatsapp_session", entity_id="gateway")
+    await db.commit()
+    return {"ok": True}
+
+
+@router.post("/whatsapp/unlink", dependencies=[Depends(require_role("super_admin"))])
+async def unlink_whatsapp(request: Request, db: AsyncSession = Depends(get_db)):
+    """Log the bot's number out of WhatsApp; a fresh pairing QR then appears for linking again."""
+    if not await WhatsAppGatewayClient().unlink_session():
+        raise HTTPException(status_code=502, detail="The WhatsApp gateway could not be reached")
+    await record_admin_event(db, actor=actor_from_request(request), action="whatsapp.unlink", entity_type="whatsapp_session", entity_id="gateway")
+    await db.commit()
+    return {"ok": True}
+
+
 @router.get("/whatsapp-metrics")
 async def get_whatsapp_metrics(metric_range: str = Query("30d", alias="range", pattern="^(24h|7d|30d)$"), db: AsyncSession = Depends(get_db)):
     since = datetime.now(timezone.utc) - timedelta(hours={"24h": 24, "7d": 168, "30d": 720}[metric_range])

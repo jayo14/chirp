@@ -26,6 +26,7 @@ export class WhatsAppConnection {
   private startTime: number = Date.now();
   private reconnectAttempts = 0;
   private maxReconnectDelay = 30000;
+  private reconnectTimer: NodeJS.Timeout | null = null;
 
   constructor(messageHandler: MessageHandler) {
     this.messageHandler = messageHandler;
@@ -42,7 +43,56 @@ export class WhatsAppConnection {
     };
   }
 
+  private clearReconnectTimer(): void {
+    if (this.reconnectTimer) {
+      clearTimeout(this.reconnectTimer);
+      this.reconnectTimer = null;
+    }
+  }
+
+  private removeAuthState(): void {
+    try {
+      if (fs.existsSync(CONFIG.authDir)) fs.rmSync(CONFIG.authDir, { recursive: true, force: true });
+    } catch (err: any) {
+      logger.warn({ error: err.message }, 'Failed to remove auth directory');
+    }
+  }
+
+  /** Drop the current socket and reconnect with the saved login (no new QR needed). */
+  public async restart(): Promise<void> {
+    logger.info('Manual reconnect requested');
+    this.reconnectAttempts = 0;
+    const socket = this.socket;
+    if (socket) {
+      socket.end(new Error('manual restart')); // the close handler reconnects
+      return;
+    }
+    await this.connect();
+  }
+
+  /** Log the linked device out of WhatsApp, forget the login and start a fresh QR session. */
+  public async unlink(): Promise<void> {
+    logger.warn('Manual unlink requested');
+    const socket = this.socket;
+    if (socket) {
+      try {
+        await socket.logout(); // the close handler clears credentials and starts a new QR session
+        return;
+      } catch (err: any) {
+        logger.warn({ error: err.message }, 'logout failed; clearing credentials locally');
+        socket.end(undefined);
+      }
+    }
+    this.clearReconnectTimer();
+    this.socket = null;
+    this.removeAuthState();
+    this.currentStatus = { ...this.currentStatus, status: 'disconnected', connectedPhone: null, qrCode: null };
+    this.reconnectAttempts = 0;
+    await this.connect();
+  }
+
   public async connect(): Promise<void> {
+    this.clearReconnectTimer();
     if (!fs.existsSync(CONFIG.authDir)) {
       fs.mkdirSync(CONFIG.authDir, { recursive: true });
     }
@@ -92,7 +142,7 @@ export class WhatsAppConnection {
           this.reconnectAttempts++;
           const delay = Math.min(1000 * Math.pow(2, this.reconnectAttempts), this.maxReconnectDelay);
           logger.info(`Reconnecting in ${delay / 1000} seconds... (attempt ${this.reconnectAttempts})`);
-          setTimeout(() => this.connect(), delay);
+          this.reconnectTimer = setTimeout(() => this.connect(), delay);
         } else {
           this.currentStatus.status = 'logged_out';
           this.currentStatus.qrCode = null;
@@ -105,7 +155,7 @@ export class WhatsAppConnection {
             logger.warn({ error: cleanErr.message }, 'Failed to remove stale auth directory');
           }
           this.reconnectAttempts = 0;
-          setTimeout(() => this.connect(), 2000);
+          this.reconnectTimer = setTimeout(() => this.connect(), 2000);
         }
       } else if (connection === 'open') {
         this.reconnectAttempts = 0;

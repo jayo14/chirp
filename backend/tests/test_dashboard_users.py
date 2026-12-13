@@ -109,3 +109,33 @@ async def test_disabled_user_loses_session_and_login_locks_out(client, test_sess
         assert (await _login(client, "wrong password!!", ip="1.1.1.1")).status_code == 401
     locked = await _login(client, PW, ip="1.1.1.1")
     assert locked.status_code == 429 and int(locked.headers["Retry-After"]) > 0
+
+
+@pytest.mark.asyncio
+async def test_whatsapp_reconnect_and_unlink_are_audited(client, test_session, monkeypatch):
+    from backend.app.integrations.whatsapp_gateway import WhatsAppGatewayClient
+    from backend.app.models.audit import AdminAuditEvent
+    from sqlalchemy import select
+
+    calls = []
+
+    async def restart(self):
+        calls.append("restart")
+        return True
+
+    async def unlink(self):
+        calls.append("unlink")
+        return calls.count("unlink") < 2  # second attempt: gateway unreachable
+
+    monkeypatch.setattr(WhatsAppGatewayClient, "restart_session", restart)
+    monkeypatch.setattr(WhatsAppGatewayClient, "unlink_session", unlink)
+    await users.create_user(test_session, "boss@example.edu", PW)
+    await test_session.commit()
+    auth = {"Authorization": f"Bearer {(await _login(client)).json()['token']}"}
+
+    assert (await client.post("/api/v1/admin/whatsapp/reconnect")).status_code == 403
+    assert (await client.post("/api/v1/admin/whatsapp/reconnect", headers=auth)).status_code == 200
+    assert (await client.post("/api/v1/admin/whatsapp/unlink", headers=auth)).status_code == 200
+    assert (await client.post("/api/v1/admin/whatsapp/unlink", headers=auth)).status_code == 502
+    actions = (await test_session.execute(select(AdminAuditEvent.action))).scalars().all()
+    assert "whatsapp.reconnect" in actions and actions.count("whatsapp.unlink") == 1

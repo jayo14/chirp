@@ -217,6 +217,17 @@ app.post('/send/media', authMiddleware, async (req: Request, res: Response) => {
   res.json(result);
 });
 
+// Session control (used by the backend for the dashboard's reconnect / unlink buttons)
+app.post('/session/restart', authMiddleware, async (_req: Request, res: Response) => {
+  await connection.restart();
+  res.json({ success: true });
+});
+
+app.post('/session/unlink', authMiddleware, async (_req: Request, res: Response) => {
+  await connection.unlink();
+  res.json({ success: true });
+});
+
 // Start Gateway
 async function main() {
   app.listen(CONFIG.port, () => {
