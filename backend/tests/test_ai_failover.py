@@ -72,7 +72,7 @@ async def test_fallback_provider_uses_mock_when_all_fail():
     assert cls_res.is_assignment_candidate is False  # mock says ordinary conversation
 
 
-async def test_production_has_no_mock_fallback(monkeypatch):
+async def test_mock_fallback_only_when_mock_is_configured(monkeypatch):
     import pytest
     from backend.app.core.config import settings
     from backend.app.integrations.ai.dynamic import DynamicAIProvider
@@ -82,8 +82,10 @@ async def test_production_has_no_mock_fallback(monkeypatch):
             raise RuntimeError("down")
 
     provider = DynamicAIProvider(env_provider=Broken(), session_factory=lambda: (_ for _ in ()).throw(RuntimeError("no db")))
-    monkeypatch.setattr(settings, "APP_ENV", "production")
-    with pytest.raises(RuntimeError):
-        await provider.classify_message("hi")
-    monkeypatch.setattr(settings, "APP_ENV", "development")
+    for env in ("production", "development"):  # a real provider failing is never papered over, in any environment
+        monkeypatch.setattr(settings, "APP_ENV", env)
+        monkeypatch.setattr(settings, "AI_PROVIDER", "openai_compatible")
+        with pytest.raises(RuntimeError):
+            await provider.classify_message("hi")
+    monkeypatch.setattr(settings, "AI_PROVIDER", "mock")
     assert (await provider.classify_message("hi")) is not None

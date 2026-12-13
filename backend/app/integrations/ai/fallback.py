@@ -42,9 +42,9 @@ class FallbackAIProvider(AIProvider):
                 logger.warning("AI provider %s (index %s) failed (%s)", name, idx, type(e).__name__)
                 if idx < len(providers) - 1 and self.delay_between > 0:
                     await asyncio.sleep(self.delay_between)
-        if settings.APP_ENV.lower() == "production":
+        if settings.AI_PROVIDER.lower() != "mock":
             raise AIExtractionException("All configured AI providers failed")
-        logger.warning("All AI providers failed; using mock emergency fallback (non-production only)")
+        logger.warning("All AI providers failed; using the configured mock provider")
         return await fn(self._emergency_fallback, *args, **kwargs)
 
     async def classify_message(

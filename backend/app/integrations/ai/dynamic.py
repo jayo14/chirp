@@ -19,8 +19,8 @@ ProviderBuilder = Callable[[object, str], AIProvider]
 class DynamicAIProvider(AIProvider):
     """Tries enabled models by priority (skipping ones cooling down after failures).
 
-    Order of attempts: dashboard models -> environment-configured provider (legacy) -> mock (development only).
-    In production the error propagates so the orchestrator queues the message for manual review
+    Order of attempts: dashboard models -> environment-configured provider (legacy) -> mock (only when AI_PROVIDER=mock is set explicitly).
+    Otherwise the error propagates so the orchestrator queues the message for manual review
     instead of publishing fabricated extractions. Image/PDF inputs only go to vision-capable models.
     """
 
@@ -74,10 +74,10 @@ class DynamicAIProvider(AIProvider):
         try:
             return await call(self.env_provider)
         except Exception as exc:
-            if settings.APP_ENV.lower() == "production":
-                logger.error("All AI providers failed (%s); no mock fallback in production", type(exc).__name__)
+            if settings.AI_PROVIDER.lower() != "mock":
+                logger.error("All AI providers failed (%s); no mock fallback unless AI_PROVIDER=mock", type(exc).__name__)
                 raise
-            logger.warning("Environment AI provider failed (%s); using mock emergency fallback", type(exc).__name__)
+            logger.warning("Environment AI provider failed (%s); using the configured mock provider", type(exc).__name__)
             return await call(self._emergency)
 
     async def classify_message(self, text: str, has_media: bool = False) -> AssignmentClassification:
