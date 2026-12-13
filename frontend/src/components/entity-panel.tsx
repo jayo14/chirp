@@ -5,6 +5,10 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Button } from '@/components/ui/button';
 import { Icon } from '@/components/ui/icon';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Input } from '@/components/ui/input';
+import { Textarea } from '@/components/ui/textarea';
+import { Label } from '@/components/ui/label';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useToast } from '@/lib/hooks';
 
 export type FieldType = 'text' | 'email' | 'textarea' | 'number' | 'naira' | 'select';
@@ -39,22 +43,21 @@ export function toPayload(fields: Field[], values: Record<string, string>): Reco
 }
 
 function FieldInput({ f, value, onChange }: { f: Field; value: string; onChange: (v: string) => void }) {
-  const cls = 'mt-1 block min-h-11 w-full rounded-lg border border-line bg-background px-3 py-2 text-sm';
   const id = `f-${f.key}`;
   return (
-    <label htmlFor={id} className="block text-sm font-medium">
-      {f.label}{f.required ? ' *' : ''}
-      {f.type === 'textarea' ? <textarea id={id} className={cls} rows={3} value={value} required={f.required} placeholder={f.placeholder} onChange={(e) => onChange(e.target.value)} />
+    <div className="space-y-1.5">
+      <Label htmlFor={id}>{f.label}{f.required ? ' *' : ''}</Label>
+      {f.type === 'textarea' ? <Textarea id={id} rows={3} value={value} required={f.required} placeholder={f.placeholder} onChange={(e) => onChange(e.target.value)} />
         : f.type === 'select' ? (
-          <select id={id} className={cls} value={value} required={f.required} onChange={(e) => onChange(e.target.value)}>
-            <option value="">Select…</option>
-            {f.options?.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
-          </select>
-        ) : <input id={id} className={cls} type={f.type === 'naira' || f.type === 'number' ? 'number' : f.type === 'email' ? 'email' : 'text'}
+          <Select value={value} onValueChange={onChange}>
+            <SelectTrigger id={id} className="w-full"><SelectValue placeholder="Select…" /></SelectTrigger>
+            <SelectContent>{f.options?.map((o) => <SelectItem key={o.value} value={o.value}>{o.label}</SelectItem>)}</SelectContent>
+          </Select>
+        ) : <Input id={id} type={f.type === 'naira' || f.type === 'number' ? 'number' : f.type === 'email' ? 'email' : 'text'}
             step={f.type === 'naira' ? '0.01' : f.type === 'number' ? '1' : undefined} min={f.type === 'naira' || f.type === 'number' ? 0 : undefined}
             value={value} required={f.required} placeholder={f.placeholder} onChange={(e) => onChange(e.target.value)} />}
-      {f.help && <span className="mt-1 block text-xs font-normal text-muted-foreground">{f.help}</span>}
-    </label>
+      {f.help && <span className="block text-xs font-normal text-muted-foreground">{f.help}</span>}
+    </div>
   );
 }
 
@@ -121,9 +124,10 @@ export function EntityPanel<T extends { id: string }>({ title, description, load
         <div><CardTitle>{title}</CardTitle>{description && <CardDescription>{description}</CardDescription>}</div>
         <div className="flex flex-wrap items-center gap-2">
           {filters && (
-            <select aria-label={`Filter ${title}`} className="min-h-11 rounded-lg border border-line bg-background px-3 text-sm" value={filter} onChange={(e) => { setFilter(e.target.value); setPage(1); }}>
-              <option value="">All</option>{filters.map((f) => <option key={f.value} value={f.value}>{f.label}</option>)}
-            </select>
+            <Select value={filter} onValueChange={(v) => { setFilter(v); setPage(1); }}>
+              <SelectTrigger aria-label={`Filter ${title}`} className="w-44"><SelectValue placeholder="All" /></SelectTrigger>
+              <SelectContent><SelectItem value="">All</SelectItem>{filters.map((f) => <SelectItem key={f.value} value={f.value}>{f.label}</SelectItem>)}</SelectContent>
+            </Select>
           )}
           {createFields && onCreate && <Button className="min-h-11" onClick={() => setCreating(true)}><Icon name="add" className="mr-2 h-4 w-4" />{createLabel ?? 'Add'}</Button>}
         </div>

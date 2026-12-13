@@ -19,7 +19,7 @@ export function OverviewControls({ initialRange }: { initialRange: Range }) {
   };
 
   return (
-    <div className="flex min-h-11 items-center gap-1 rounded-xl border border-line bg-background p-1" aria-label="Metrics range">
+    <div className="flex min-h-11 items-center gap-1 rounded-2xl border border-border shadow-card bg-background p-1" aria-label="Metrics range">
       {(['24h', '7d', '30d'] as const).map((value) => (
         <Button
           key={value}

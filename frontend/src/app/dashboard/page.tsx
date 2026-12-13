@@ -137,11 +137,11 @@ export default async function OverviewPage({ searchParams }: { searchParams: Pro
 }
 
 function HealthRow({ icon, label, detail, status, tone }: { icon: string; label: string; detail: string; status: string; tone: 'online' | 'away' | 'offline' }) {
-  return <div className="flex min-h-[58px] items-center justify-between gap-4 rounded-lg border border-line px-3 py-2">
+  return <div className="flex min-h-[58px] items-center justify-between gap-4 rounded-xl border border-border px-3 py-2">
     <div className="flex min-w-0 items-center gap-3"><span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-chirp-soft text-chirp-forest"><Icon name={icon} className="h-4 w-4"/></span><div className="min-w-0"><p className="truncate text-sm font-semibold">{label}</p><p className="truncate text-xs text-muted-foreground">{detail}</p></div></div><StatusDot status={tone} label={status}/>
   </div>;
 }
 
 function AttentionLink({ href, label, count, icon }: { href: string; label: string; count: number; icon: string }) {
-  return <Link href={href} className="flex min-h-12 items-center justify-between gap-3 rounded-lg border border-line px-4 py-3 hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"><span className="flex items-center gap-2 text-sm font-medium"><Icon name={icon} className="h-4 w-4 text-chirp-forest"/>{label}</span><span className="font-heading font-extrabold tabular-nums">{count.toLocaleString()}</span></Link>;
+  return <Link href={href} className="flex min-h-12 items-center justify-between gap-3 rounded-xl border border-border px-4 py-3 hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"><span className="flex items-center gap-2 text-sm font-medium"><Icon name={icon} className="h-4 w-4 text-chirp-forest"/>{label}</span><span className="font-heading font-extrabold tabular-nums">{count.toLocaleString()}</span></Link>;
 }

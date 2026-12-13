@@ -4,120 +4,87 @@
 
 @layer base {
   :root {
+    /* Chirp neutral surface system: off-white canvas, white cards, green only as the accent. */
     --background: 0 0% 100%;
-    --foreground: 144 41% 13%;
-
+    --foreground: 150 14% 9%;
     --card: 0 0% 100%;
-    --card-foreground: 144 41% 13%;
-
+    --card-foreground: 150 14% 9%;
     --popover: 0 0% 100%;
-    --popover-foreground: 144 41% 13%;
-
+    --popover-foreground: 150 14% 9%;
     --primary: 148 55% 24%;
-    --primary-foreground: 210 40% 98%;
-
-    --secondary: 77 25% 95%;
-    --secondary-foreground: 144 41% 13%;
-
-    --muted: 77 25% 95%;
-    --muted-foreground: 143 9% 39%;
-
-    --accent: 77 25% 95%;
-    --accent-foreground: 144 41% 13%;
-
-    --destructive: 0 84.2% 60.2%;
-    --destructive-foreground: 210 40% 98%;
-
-    --border: 85 19% 88%;
-    --input: 88 19% 86%;
-    --ring: 148 55% 24%;
-
+    --primary-foreground: 0 0% 100%;
+    --secondary: 60 8% 95%;
+    --secondary-foreground: 150 14% 9%;
+    --muted: 60 8% 95%;
+    --muted-foreground: 150 5% 40%;
+    --accent: 106 40% 93%;
+    --accent-foreground: 148 55% 20%;
+    --destructive: 0 72% 51%;
+    --destructive-foreground: 0 0% 100%;
+    --border: 60 6% 90%;
+    --input: 60 6% 85%;
+    --ring: 148 55% 30%;
     --radius: 0.75rem;
 
-    /* Chirp brand tokens */
-    --chirp-forest: #1B5E3B;
-    --chirp-fresh: #7AC943;
-    --chirp-cream: #FAF8EE;
-    --chirp-soft: #E8F5E1;
+    --surface: 0 0% 100%;
+    --surface-foreground: 150 14% 9%;
+    --canvas: 60 14% 97%;
+    --canvas-foreground: 150 14% 9%;
+    --ink: 150 14% 9%;
+    --cream: 60 14% 97%;
+    --line: 60 6% 90%;
+    --hair: 60 8% 94%;
+    --focus-ring: 148 55% 30%;
 
-    /* Status dots */
-    --status-online: #1B5E3B;
+    --brand: 148 55% 24%;
+    --brand-soft: 106 40% 93%;
+    --chirp-fresh: #7AC943;
+
+    --status-online: #1B8A4B;
     --status-away: #E5A100;
     --status-offline: #D64545;
-    --status-idle: #B8C2BA;
+    --status-idle: #A8B2AB;
 
-    /* Semantic console tokens */
-    --surface: 0 0% 100%;
-    --surface-foreground: 144 41% 13%;
-    --canvas: 54 43% 96%;
-    --canvas-foreground: 144 41% 13%;
-    --ink: 144 41% 13%;
-    --cream: 54 43% 96%;
-    --line: 85 19% 88%;
-    --hair: 84 22% 93%;
-    --primary: 148 55% 24%;
-    --primary-foreground: 210 40% 98%;
-    --focus-ring: 148 55% 24%;
-
-    /* Fonts (populated by next/font/google self-hosted fonts) */
     --font-sans: var(--font-figtree);
     --font-heading: var(--font-nunito);
   }
 
   .dark {
-    --background: 222.2 84% 4.9%;
-    --foreground: 210 40% 98%;
-
-    --card: 222.2 84% 4.9%;
-    --card-foreground: 210 40% 98%;
-
-    --popover: 222.2 84% 4.9%;
-    --popover-foreground: 210 40% 98%;
-
-    --primary: 148 55% 24%;
+    --background: 150 8% 8%;
+    --foreground: 60 10% 96%;
+    --card: 150 8% 9%;
+    --card-foreground: 60 10% 96%;
+    --popover: 150 8% 10%;
+    --popover-foreground: 60 10% 96%;
+    --primary: 142 45% 38%;
     --primary-foreground: 0 0% 100%;
+    --secondary: 150 6% 14%;
+    --secondary-foreground: 60 10% 96%;
+    --muted: 150 6% 14%;
+    --muted-foreground: 150 5% 62%;
+    --accent: 148 25% 16%;
+    --accent-foreground: 106 45% 80%;
+    --destructive: 0 62% 45%;
+    --destructive-foreground: 0 0% 100%;
+    --border: 150 6% 17%;
+    --input: 150 6% 21%;
+    --ring: 142 45% 45%;
 
-    --secondary: 217.2 32.6% 17.5%;
-    --secondary-foreground: 210 40% 98%;
+    --surface: 150 8% 9%;
+    --surface-foreground: 60 10% 96%;
+    --canvas: 150 10% 5%;
+    --canvas-foreground: 60 10% 96%;
+    --ink: 60 10% 96%;
+    --cream: 150 10% 5%;
+    --line: 150 6% 17%;
+    --hair: 150 6% 13%;
+    --focus-ring: 142 45% 45%;
 
-    --muted: 217.2 32.6% 17.5%;
-    --muted-foreground: 215 20.2% 65.1%;
+    --brand: 142 45% 38%;
+    --brand-soft: 148 25% 16%;
 
-    --accent: 217.2 32.6% 17.5%;
-    --accent-foreground: 210 40% 98%;
-
-    --destructive: 0 62.8% 30.6%;
-    --destructive-foreground: 210 40% 98%;
-
-    --border: 217.2 32.6% 17.5%;
-    --input: 217.2 32.6% 17.5%;
-    --ring: 148 55% 24%;
-
-    /* Semantic console tokens (dark) */
-    --surface: 222.2 84% 4.9%;
-    --surface-foreground: 210 40% 98%;
-    --canvas: 217.2 32.6% 17.5%;
-    --canvas-foreground: 210 40% 98%;
-    --ink: 210 40% 98%;
-    --cream: 217.2 32.6% 17.5%;
-    --line: 217.2 32.6% 17.5%;
-    --hair: 217.2 25% 13%;
-    --primary: 148 55% 24%;
-    --primary-foreground: 0 0% 100%;
-    --focus-ring: 148 55% 24%;
-
-    --chirp-forest: #1B5E3B;
-    --chirp-fresh: #7AC943;
-    --chirp-cream: #FAF8EE;
-    --chirp-soft: #E8F5E1;
-
-    --status-online: #1B5E3B;
-    --status-away: #E5A100;
-    --status-offline: #D64545;
-    --status-idle: #B8C2BA;
-
-    --font-sans: var(--font-figtree);
-    --font-heading: var(--font-nunito);
+    --status-online: #3FBF72;
+    --status-idle: #5E6A62;
   }
 }
 

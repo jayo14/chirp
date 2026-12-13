@@ -29,7 +29,7 @@ export function LiveFeed({ items, className }: LiveFeedProps) {
           key={item.id}
           href={item.href}
           className={cn(
-            'block rounded-lg border border-line p-3 hover:bg-muted transition-colors',
+            'block rounded-xl border border-border p-3 hover:bg-muted transition-colors',
             item.href ? 'underline-offset-4 hover:underline' : ''
           )}
         >

@@ -1,8 +1,7 @@
 'use client';
 
 import * as React from 'react';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Badge } from '@/components/ui/badge';
+import { Card } from '@/components/ui/card';
 import { Icon } from '@/components/ui/icon';
 import { cn } from '@/lib/utils';
 
@@ -23,86 +22,42 @@ export interface StatCardProps {
   className?: string;
 }
 
-export function StatCard({
-  title,
-  value,
-  subtitle,
-  icon,
-  trend,
-  status,
-  live = false,
-  className,
-}: StatCardProps) {
+const STATUS_DOT: Record<string, string> = {
+  online: 'bg-[var(--status-online)]',
+  away: 'bg-[var(--status-away)]',
+  offline: 'bg-[var(--status-offline)]',
+  idle: 'bg-[var(--status-idle)]',
+};
+
+/** Stripe-style metric card: quiet label, large tabular number, optional delta chip. */
+export function StatCard({ title, value, subtitle, icon, trend, status, live = false, className }: StatCardProps) {
   return (
-    <Card
-      className={cn('p-5 border-line', className)}
-      style={{ borderColor: 'var(--line)' }}
-    >
-      <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-        <div className="flex items-center gap-3">
-          {icon && (
-            <div
-              className="h-9 w-9 rounded-xl flex items-center justify-center bg-chirp-soft text-chirp-forest"
-            >
-              <Icon name={icon} className="h-5 w-5" />
-            </div>
-          )}
-          <div>
-            <CardTitle className="text-sm font-medium text-muted-foreground leading-none">
-              {title}
-            </CardTitle>
-            {subtitle && (
-              <p className="text-[10px] text-muted-foreground leading-none">{subtitle}</p>
-            )}
-          </div>
+    <Card className={cn('flex flex-col gap-3 p-5 transition-shadow hover:shadow-pop', className)}>
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <p className="truncate text-[13px] font-medium text-muted-foreground">{title}</p>
+          {subtitle && <p className="mt-0.5 truncate text-xs text-muted-foreground/70">{subtitle}</p>}
+        </div>
+        {icon && <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-chirp-soft text-chirp-forest"><Icon name={icon} className="size-[18px]" /></span>}
+      </div>
+      <div className="flex items-end justify-between gap-2">
+        <div className="flex items-baseline gap-2">
+          <span className="font-heading text-[30px] font-extrabold leading-none tracking-tight tabular-nums">{value}</span>
+          {live && <span aria-hidden="true" className="size-2 animate-pulse rounded-full bg-chirp-fresh motion-reduce:animate-none" />}
         </div>
         {status && (
-          <div className="flex items-center gap-1.5">
-            <span
-              aria-hidden="true"
-              className="h-2 w-2 rounded-full"
-              style={{
-                backgroundColor:
-                  status === 'online'
-                    ? 'var(--status-online)'
-                    : status === 'away'
-                    ? 'var(--status-away)'
-                    : status === 'offline'
-                    ? 'var(--status-offline)'
-                    : 'var(--status-idle)',
-              }}
-            />
-            <span className="text-[10px] font-semibold text-muted-foreground">
-              {status.replace(/\b\w/g, (l) => l.toUpperCase())}
-            </span>
-          </div>
-        )}
-      </CardHeader>
-      <CardContent className="pb-1">
-        <div className="flex items-baseline gap-2">
-          <span
-            className="text-3xl font-heading font-bold tabular-nums"
-            style={{ fontFamily: 'var(--font-heading)' }}
-          >
-            {value}
+          <span className="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
+            <span aria-hidden="true" className={cn('size-2 rounded-full', STATUS_DOT[status])} />
+            {status.replace(/\b\w/g, (l) => l.toUpperCase())}
           </span>
-          {live && (
-            <span
-              aria-hidden="true"
-              className="h-2 w-2 rounded-full bg-chirp-fresh animate-pulse motion-reduce:animate-none"
-            />
-          )}
-        </div>
-      </CardContent>
+        )}
+      </div>
       {trend && (
-        <div className="mt-2 flex items-center gap-1.5">
-          <Badge
-            variant={trend.positive !== false ? 'success' : 'destructive'}
-            className="text-xs px-2 py-1"
-          >
+        <div className="flex items-center gap-2 text-xs">
+          <span className={cn('inline-flex items-center gap-1 rounded-full px-2 py-0.5 font-semibold', trend.positive !== false ? 'bg-chirp-soft text-chirp-forest' : 'bg-destructive/10 text-destructive')}>
             {trend.positive !== false ? '↑' : '↓'} {trend.label}
-          </Badge>
-          <span className="text-[10px] text-muted-foreground">{trend.value}</span>
+          </span>
+          <span className="text-muted-foreground">{trend.value}</span>
         </div>
       )}
     </Card>
@@ -115,14 +70,5 @@ interface StatStripProps {
 }
 
 export function StatStrip({ children, cols }: StatStripProps) {
-  return (
-    <div
-      className={cn(
-        'grid gap-4',
-        cols ?? 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-4'
-      )}
-    >
-      {children}
-    </div>
-  );
+  return <div className={cn('grid gap-4', cols ?? 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-4')}>{children}</div>;
 }

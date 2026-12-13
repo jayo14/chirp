@@ -121,7 +121,7 @@ export default function AIPage() {
             <div className="space-y-3">
               {!config.fallback_configuration_valid && <p role="alert" className="rounded-lg border border-status-away/40 bg-status-away/10 p-3 text-sm">The fallback configuration could not be parsed. Check the backend environment value.</p>}
               {providers.map((provider, index) => (
-                <div key={`${provider.provider}-${index}`} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line p-4">
+                <div key={`${provider.provider}-${index}`} className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border shadow-card p-4">
                   <div className="flex min-w-0 items-center gap-3">
                     <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-chirp-soft text-chirp-forest"><Icon name={provider.mock ? 'science' : 'smart_toy'} className="h-5 w-5" /></span>
                     <div className="min-w-0">
@@ -138,7 +138,7 @@ export default function AIPage() {
         </CardContent>
       </Card>
 
-      <Card><CardHeader className="flex flex-wrap items-center justify-between gap-3"><div><CardTitle>AI usage</CardTitle><CardDescription>Actual provider request metadata. No prompts or model responses are stored in this log.</CardDescription></div><div className="flex gap-1 rounded-lg border border-line p-1">{(['24h', '7d', '30d'] as const).map((value) => <Button key={value} variant={usageRange === value ? 'secondary' : 'ghost'} className="min-h-10 px-3" aria-pressed={usageRange === value} onClick={() => setUsageRange(value)}>{value}</Button>)}</div></CardHeader><CardContent>
+      <Card><CardHeader className="flex flex-wrap items-center justify-between gap-3"><div><CardTitle>AI usage</CardTitle><CardDescription>Actual provider request metadata. No prompts or model responses are stored in this log.</CardDescription></div><div className="flex gap-1 rounded-xl border border-border p-1">{(['24h', '7d', '30d'] as const).map((value) => <Button key={value} variant={usageRange === value ? 'secondary' : 'ghost'} className="min-h-10 px-3" aria-pressed={usageRange === value} onClick={() => setUsageRange(value)}>{value}</Button>)}</div></CardHeader><CardContent>
         <StatStrip cols="grid-cols-1 sm:grid-cols-2 xl:grid-cols-4">
           <StatCard title="Requests" value={usageLoading ? '—' : usageSummary?.request_count?.toLocaleString() ?? '0'} icon="description" />
           <StatCard title="Input tokens" value={usageLoading ? '—' : usageSummary?.input_tokens?.toLocaleString() ?? '0'} icon="input" />

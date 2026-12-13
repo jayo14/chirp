@@ -67,30 +67,22 @@ const config: Config = {
           idle: 'var(--status-idle)',
         },
         chirp: {
-          forest: '#1B5E3B',
+          forest: 'hsl(var(--brand))',
           fresh: '#7AC943',
-          cream: '#FAF8EE',
-          soft: '#E8F5E1',
+          cream: 'hsl(var(--canvas))',
+          soft: 'hsl(var(--brand-soft))',
         },
       },
       borderRadius: {
-        lg: 'var(--radius)',
-        md: 'calc(var(--radius) - 2px)',
-        sm: 'calc(var(--radius) - 4px)',
+        sm: '0.5rem',
+        md: '0.625rem',
+        lg: '0.75rem',
+        xl: '1rem',
+        '2xl': '1.25rem',
       },
-      keyframes: {
-        'accordion-down': {
-          from: { height: '0' },
-          to: { height: 'var(--radix-accordion-content-height)' },
-        },
-        'accordion-up': {
-          from: { height: 'var(--radix-accordion-content-height)' },
-          to: { height: '0' },
-        },
-      },
-      animation: {
-        'accordion-down': 'accordion-down 0.2s ease-out',
-        'accordion-up': 'accordion-up 0.2s ease-out',
+      boxShadow: {
+        card: '0 1px 2px hsl(150 14% 9% / .04), 0 1px 1px hsl(150 14% 9% / .03)',
+        pop: '0 16px 40px -12px hsl(150 14% 9% / .22), 0 0 0 1px hsl(var(--border))',
       },
     },
   },

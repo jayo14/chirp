@@ -1,5 +1,6 @@
 'use client';
 
+import { Input } from '@/components/ui/input';
 import React from 'react';
 import { DashboardLayoutHeader } from '@/components/top-nav';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -115,36 +116,36 @@ export default function AuditLogsPage() {
         <div className="px-6 pt-5">
           <div className="grid gap-3 md:grid-cols-4">
             <div className="relative">
-              <Icon name="search" className="pointer-events-none absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
-              <input
+              <Icon name="search" className="pointer-events-none absolute left-3 top-3 size-4 text-muted-foreground" />
+              <Input
                 type="search"
                 aria-label="Search audit events"
                 placeholder="Search entity or details…"
                 value={search}
                 onChange={(e) => { setSearch(e.target.value); setPage(1); }}
-                className="pl-9 min-h-11 w-full"
+                className="pl-9"
               />
             </div>
-            <input
+            <Input
               aria-label="Filter by action"
               placeholder="Filter by action"
               value={action}
               onChange={(e) => { setAction(e.target.value); setPage(1); }}
-              className="min-h-11 w-full"
+              
             />
-            <input
+            <Input
               aria-label="Filter by actor"
               placeholder="Filter by actor"
               value={actor}
               onChange={(e) => { setActor(e.target.value); setPage(1); }}
-              className="min-h-11 w-full"
+              
             />
-            <input
+            <Input
               type="date"
               aria-label="From date"
               value={dateFrom}
               onChange={(e) => { setDateFrom(e.target.value); setPage(1); }}
-              className="min-h-11 w-full"
+              
             />
           </div>
         </div>

@@ -1,5 +1,6 @@
 'use client';
 
+import { Textarea } from '@/components/ui/textarea';
 import * as React from 'react';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -145,7 +146,7 @@ export function DialogField({
     switch (type) {
       case 'textarea':
         return (
-          <textarea
+          <Textarea
             {...commonInputProps}
             name={name}
             placeholder={placeholder}
@@ -177,7 +178,7 @@ export function DialogField({
             onCheckedChange={(checked) => handleChange(checked)}
             disabled={disabled}
             required={required}
-            className="data-[state=checked]:bg-chirp-forest"
+           
           />
         );
       case 'password':

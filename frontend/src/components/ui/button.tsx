@@ -1,65 +1,46 @@
 'use client';
 
 import * as React from 'react';
-import { Slot } from '@radix-ui/react-slot';
-import { cva } from 'class-variance-authority';
-import { clsx } from 'clsx';
-import { twMerge } from 'tailwind-merge';
+import { Button as BaseButton } from '@base-ui/react/button';
+import { cva, type VariantProps } from 'class-variance-authority';
+import { cn } from '@/lib/utils';
 
-function cn(...inputs: (string | undefined | null | boolean)[]) {
-  return twMerge(clsx(inputs.filter(Boolean)));
-}
-
-const buttonVariants = cva(
-  'inline-flex items-center justify-center whitespace-nowrap rounded-lg text-[13px] font-semibold ring-offset-background transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50',
+export const buttonVariants = cva(
+  'inline-flex shrink-0 select-none items-center justify-center gap-2 whitespace-nowrap rounded-xl text-sm font-medium outline-none transition-[background-color,box-shadow,transform,color] duration-150 focus-visible:ring-4 focus-visible:ring-ring/25 active:translate-y-px disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0',
   {
     variants: {
       variant: {
-        default: 'bg-primary text-primary-foreground hover:bg-primary/90',
-        destructive:
-          'bg-destructive text-destructive-foreground hover:bg-destructive/90',
-        outline:
-          'border border-input bg-background hover:bg-muted',
-        secondary:
-          'bg-secondary text-secondary-foreground hover:bg-secondary/80',
-        ghost: 'hover:bg-[#EEF1E9]',
+        default: 'bg-primary text-primary-foreground shadow-card hover:bg-primary/90',
+        green: 'bg-primary text-primary-foreground shadow-card hover:bg-primary/90',
+        fresh: 'bg-chirp-fresh text-[#10361f] hover:bg-chirp-fresh/90',
+        destructive: 'bg-destructive text-destructive-foreground hover:bg-destructive/90',
+        outline: 'border border-input bg-background shadow-card hover:bg-muted',
+        secondary: 'bg-secondary text-secondary-foreground hover:bg-secondary/70',
+        ghost: 'hover:bg-muted',
         link: 'text-primary underline-offset-4 hover:underline',
-        green: 'bg-chirp-forest text-white hover:bg-chirp-forest/90',
-        fresh: 'bg-chirp-fresh text-white hover:bg-chirp-fresh/90',
       },
       size: {
-        default: 'h-9 px-3.5',
-        sm: 'h-8 rounded-lg px-3',
-        lg: 'h-11 rounded-lg px-6',
-        icon: 'h-9 w-9',
+        default: 'h-9 px-4',
+        sm: 'h-8 gap-1.5 rounded-lg px-3 text-[13px]',
+        lg: 'h-11 px-6 text-[15px]',
+        icon: 'size-9',
       },
     },
-    defaultVariants: {
-      variant: 'default',
-      size: 'default',
-    },
+    defaultVariants: { variant: 'default', size: 'default' },
   }
 );
 
-export interface ButtonProps
-  extends React.ButtonHTMLAttributes<HTMLButtonElement> {
+export interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement>, VariantProps<typeof buttonVariants> {
   asChild?: boolean;
-  variant?: 'default' | 'destructive' | 'outline' | 'secondary' | 'ghost' | 'link' | 'green' | 'fresh';
-  size?: 'default' | 'sm' | 'lg' | 'icon';
 }
 
-const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
-  ({ className, variant, size, asChild = false, ...props }, ref) => {
-    const Comp = asChild ? Slot : 'button';
-    return (
-      <Comp
-        className={cn(buttonVariants({ variant, size, className }))}
-        ref={ref}
-        {...props}
-      />
-    );
+const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(({ className, variant, size, asChild, children, type, ...props }, ref) => {
+  const classes = cn(buttonVariants({ variant, size }), className);
+  if (asChild && React.isValidElement(children)) {
+    return <BaseButton ref={ref} nativeButton={false} render={children as React.ReactElement<Record<string, unknown>>} className={classes} {...(props as object)} />;
   }
-);
+  return <BaseButton ref={ref} type={type ?? 'button'} className={classes} {...(props as object)}>{children}</BaseButton>;
+});
 Button.displayName = 'Button';
 
-export { Button, buttonVariants };
+export { Button };

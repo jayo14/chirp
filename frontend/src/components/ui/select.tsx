@@ -1,130 +1,86 @@
 'use client';
 
 import * as React from 'react';
-import * as SelectPrimitive from '@radix-ui/react-select';
-import { Icon } from '@/components/ui/icon';
-import clsx from 'clsx';
-import { twMerge } from 'tailwind-merge';
+import { Select as BaseSelect } from '@base-ui/react/select';
+import { Check, ChevronDown } from 'lucide-react';
+import { cn } from '@/lib/utils';
+import { fieldClasses } from './input';
 
-function cn(...inputs: (string | undefined | null | boolean)[]) {
-  return twMerge(clsx(inputs.filter(Boolean)));
+type ItemDef = { value: string; label: React.ReactNode };
+
+function nodeText(node: React.ReactNode): React.ReactNode {
+  return node;
 }
 
-const Select = SelectPrimitive.Root;
-const SelectGroup = SelectPrimitive.Group;
-const SelectValue = SelectPrimitive.Value;
+// Base UI shows the label of the selected item only when it knows the items up front, so we
+// read them from the <SelectItem> children. This keeps the shadcn-style composition API.
+function collectItems(children: React.ReactNode, out: ItemDef[] = []): ItemDef[] {
+  React.Children.forEach(children, (child) => {
+    if (!React.isValidElement(child)) return;
+    const props = child.props as { value?: unknown; children?: React.ReactNode };
+    if (child.type === SelectItem && typeof props.value === 'string') out.push({ value: props.value, label: nodeText(props.children) });
+    else if (props.children) collectItems(props.children, out);
+  });
+  return out;
+}
 
-const SelectTrigger = React.forwardRef<
-  React.ElementRef<typeof SelectPrimitive.Trigger>,
-  React.ComponentPropsWithoutRef<typeof SelectPrimitive.Trigger>
->(({ className, children, ...props }, ref) => (
-  <SelectPrimitive.Trigger
-    ref={ref}
-    className={cn(
-      'flex h-10 w-full items-center justify-between whitespace-nowrap rounded-md border border-input bg-background px-3 py-2 text-sm shadow-sm ring-offset-background placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50',
-      className
-    )}
-    {...props}
-  >
-    {children}
-    <Icon name="expand_more" className="h-4 w-4 fill-muted flex-shrink-0 transition-transform ml-2" />
-  </SelectPrimitive.Trigger>
-));
-SelectTrigger.displayName = SelectPrimitive.Trigger.displayName;
+type SelectProps = Omit<React.ComponentPropsWithoutRef<typeof BaseSelect.Root>, 'onValueChange' | 'value' | 'defaultValue' | 'items'> & {
+  value?: string;
+  defaultValue?: string;
+  onValueChange?: (value: string) => void;
+};
 
-const SelectScrollUpButton = React.forwardRef<
-  React.ElementRef<typeof SelectPrimitive.ScrollUpButton>,
-  React.ComponentPropsWithoutRef<typeof SelectPrimitive.ScrollUpButton>
->(({ className, ...props }, ref) => (
-  <SelectPrimitive.ScrollUpButton
-    ref={ref}
-    className={cn(
-      'flex cursor-default items-center justify-center px-1 text-sm data-[disabled]:pointer-events-none data-[disabled]:opacity-50',
-      className
-    )}
-    {...props}
-  />
-));
-SelectScrollUpButton.displayName = SelectPrimitive.ScrollUpButton.displayName;
-
-const SelectScrollDownButton = React.forwardRef<
-  React.ElementRef<typeof SelectPrimitive.ScrollDownButton>,
-  React.ComponentPropsWithoutRef<typeof SelectPrimitive.ScrollDownButton>
->(({ className, ...props }, ref) => (
-  <SelectPrimitive.ScrollDownButton
-    ref={ref}
-    className={cn(
-      'flex cursor-default items-center justify-center px-1 text-sm data-[disabled]:pointer-events-none data-[disabled]:opacity-50',
-      className
-    )}
-    {...props}
-  />
-));
-SelectScrollDownButton.displayName = SelectPrimitive.ScrollDownButton.displayName;
-
-const SelectContent = React.forwardRef<
-  React.ElementRef<typeof SelectPrimitive.Content>,
-  React.ComponentPropsWithoutRef<typeof SelectPrimitive.Content>
->(({ className, children, ...props }, ref) => (
-  <SelectPrimitive.Portal>
-    <SelectPrimitive.Content
-      ref={ref}
-      className={cn(
-        'z-50 min-w-[8rem] overflow-hidden rounded-md border border-input bg-background px-2 py-1 text-sm shadow-md data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2',
-        className
-      )}
-      {...props}
+function Select({ children, value, defaultValue, onValueChange, ...props }: SelectProps) {
+  const items = React.useMemo(() => collectItems(children), [children]);
+  return (
+    <BaseSelect.Root
+      items={items}
+      value={value === undefined ? undefined : value}
+      defaultValue={defaultValue}
+      onValueChange={(next) => onValueChange?.(next == null ? '' : String(next))}
+      {...(props as object)}
     >
       {children}
-    </SelectPrimitive.Content>
-  </SelectPrimitive.Portal>
-));
-SelectContent.displayName = SelectPrimitive.Content.displayName;
+    </BaseSelect.Root>
+  );
+}
 
-const SelectItem = React.forwardRef<
-  React.ElementRef<typeof SelectPrimitive.Item>,
-  React.ComponentPropsWithoutRef<typeof SelectPrimitive.Item> & {
-    className?: string;
-  }
->(({ className, children, ...props }, ref) => (
-  <SelectPrimitive.Item
-    ref={ref}
-    className={cn(
-      'relative flex w-full cursor-default select-none items-center rounded-sm py-1.5 pl-2 pr-8 text-sm outline-none transition-colors focus:bg-accent focus:text-accent-foreground data-[disabled]:pointer-events-none data-[disabled]:opacity-50',
-      className
-    )}
-    {...props}
-  >
-    <span className="absolute left-2 flex h-3.5 w-3.5 items-center justify-center">
-      <SelectPrimitive.ItemIndicator>
-        <Icon name="check" className="h-2.5 w-2.5 fill-white" />
-      </SelectPrimitive.ItemIndicator>
-    </span>
-    <SelectPrimitive.ItemText>{children}</SelectPrimitive.ItemText>
-  </SelectPrimitive.Item>
-));
-SelectItem.displayName = SelectPrimitive.Item.displayName;
+const SelectGroup = BaseSelect.Group;
 
-const SelectSeparator = React.forwardRef<
-  React.ElementRef<typeof SelectPrimitive.Separator>,
-  React.ComponentPropsWithoutRef<typeof SelectPrimitive.Separator>
->(({ className, ...props }, ref) => (
-  <SelectPrimitive.Separator
-    ref={ref}
-    className={cn('-mx-1 h-[1px] bg-border', className)}
-    {...props}
-  />
-));
-SelectSeparator.displayName = SelectPrimitive.Separator.displayName;
+function SelectValue({ placeholder, className }: { placeholder?: string; className?: string }) {
+  return <BaseSelect.Value placeholder={placeholder} className={cn('truncate data-[placeholder]:text-muted-foreground', className)} />;
+}
 
-export {
-  Select,
-  SelectGroup,
-  SelectValue,
-  SelectTrigger,
-  SelectContent,
-  SelectItem,
-  SelectSeparator,
-  SelectScrollUpButton,
-  SelectScrollDownButton,
-};
+function SelectTrigger({ className, children, ...props }: React.ComponentPropsWithoutRef<typeof BaseSelect.Trigger>) {
+  return (
+    <BaseSelect.Trigger className={cn(fieldClasses, 'flex h-10 cursor-pointer items-center justify-between gap-2 text-left data-[popup-open]:border-primary', className)} {...props}>
+      {children}
+      <BaseSelect.Icon className="text-muted-foreground"><ChevronDown className="size-4" /></BaseSelect.Icon>
+    </BaseSelect.Trigger>
+  );
+}
+
+function SelectContent({ className, children, ...props }: React.ComponentPropsWithoutRef<typeof BaseSelect.Popup>) {
+  return (
+    <BaseSelect.Portal>
+      <BaseSelect.Positioner sideOffset={6} alignItemWithTrigger={false} className="z-50">
+        <BaseSelect.Popup className={cn('max-h-72 min-w-[var(--anchor-width)] origin-[var(--transform-origin)] overflow-y-auto rounded-xl border border-border bg-popover p-1 text-popover-foreground shadow-pop outline-none transition-all duration-150 data-[ending-style]:scale-95 data-[starting-style]:scale-95 data-[ending-style]:opacity-0 data-[starting-style]:opacity-0', className)} {...props}>
+          <BaseSelect.List>{children}</BaseSelect.List>
+        </BaseSelect.Popup>
+      </BaseSelect.Positioner>
+    </BaseSelect.Portal>
+  );
+}
+
+function SelectItem({ className, children, value, ...props }: Omit<React.ComponentPropsWithoutRef<typeof BaseSelect.Item>, 'value'> & { value: string }) {
+  return (
+    <BaseSelect.Item value={value} className={cn('relative flex cursor-default select-none items-center gap-2 rounded-lg py-2 pl-3 pr-8 text-sm outline-none data-[disabled]:opacity-50 data-[highlighted]:bg-muted', className)} {...props}>
+      <BaseSelect.ItemText>{children}</BaseSelect.ItemText>
+      <BaseSelect.ItemIndicator className="absolute right-2.5"><Check className="size-4 text-primary" /></BaseSelect.ItemIndicator>
+    </BaseSelect.Item>
+  );
+}
+
+const SelectSeparator = () => <div role="separator" className="-mx-1 my-1 h-px bg-border" />;
+
+export { Select, SelectGroup, SelectValue, SelectTrigger, SelectContent, SelectItem, SelectSeparator };

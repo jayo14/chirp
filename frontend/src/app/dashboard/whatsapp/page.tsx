@@ -128,14 +128,14 @@ export default function WhatsAppPage() {
         />
       </StatStrip>
 
-      <Card><CardHeader className="flex flex-wrap items-center justify-between gap-3"><div><CardTitle>Outbound message funnel</CardTitle><p className="mt-1 text-sm text-muted-foreground">Scheduled notification records in the selected period. Delivery rate excludes pending and cancelled jobs.</p></div><div className="flex gap-1 rounded-lg border border-line p-1">{(['24h', '7d', '30d'] as const).map((value) => <Button key={value} variant={metricRange === value ? 'secondary' : 'ghost'} className="min-h-10 px-3" onClick={() => setMetricRange(value)} aria-pressed={metricRange === value}>{value}</Button>)}</div></CardHeader><CardContent className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">{[['Scheduled', messageMetrics?.scheduled], ['Sent', messageMetrics?.sent], ['Pending', messageMetrics?.pending], ['Failed', messageMetrics?.failed], ['Cancelled', messageMetrics?.cancelled]].map(([label, value]) => <div key={String(label)} className="rounded-lg border border-line p-4"><p className="text-sm text-muted-foreground">{label}</p><p className="font-heading text-2xl font-bold tabular-nums">{value == null ? '—' : Number(value).toLocaleString()}</p></div>)}<p className="text-sm text-muted-foreground sm:col-span-2 xl:col-span-5">{messageMetrics?.delivery_rate_percent == null ? 'No completed deliveries in this period.' : `${messageMetrics.delivery_rate_percent}% delivery success across completed outbound notifications.`}</p></CardContent></Card>
+      <Card><CardHeader className="flex flex-wrap items-center justify-between gap-3"><div><CardTitle>Outbound message funnel</CardTitle><p className="mt-1 text-sm text-muted-foreground">Scheduled notification records in the selected period. Delivery rate excludes pending and cancelled jobs.</p></div><div className="flex gap-1 rounded-xl border border-border p-1">{(['24h', '7d', '30d'] as const).map((value) => <Button key={value} variant={metricRange === value ? 'secondary' : 'ghost'} className="min-h-10 px-3" onClick={() => setMetricRange(value)} aria-pressed={metricRange === value}>{value}</Button>)}</div></CardHeader><CardContent className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">{[['Scheduled', messageMetrics?.scheduled], ['Sent', messageMetrics?.sent], ['Pending', messageMetrics?.pending], ['Failed', messageMetrics?.failed], ['Cancelled', messageMetrics?.cancelled]].map(([label, value]) => <div key={String(label)} className="rounded-xl border border-border p-4"><p className="text-sm text-muted-foreground">{label}</p><p className="font-heading text-2xl font-bold tabular-nums">{value == null ? '—' : Number(value).toLocaleString()}</p></div>)}<p className="text-sm text-muted-foreground sm:col-span-2 xl:col-span-5">{messageMetrics?.delivery_rate_percent == null ? 'No completed deliveries in this period.' : `${messageMetrics.delivery_rate_percent}% delivery success across completed outbound notifications.`}</p></CardContent></Card>
 
       <Card>
         <CardHeader>
           <CardTitle>Gateway Configuration</CardTitle>
         </CardHeader>
         <CardContent className="space-y-3">
-          <div className="flex items-center justify-between p-3 rounded-lg border border-line">
+          <div className="flex items-center justify-between p-3 rounded-xl border border-border">
             <div className="flex items-center gap-3">
               <Icon name="smart_toy" className="h-5 w-5 text-chirp-forest" />
               <div>
@@ -148,7 +148,7 @@ export default function WhatsAppPage() {
               label={connected ? 'Online' : 'Offline'}
             />
           </div>
-          <div className="flex items-center justify-between p-3 rounded-lg border border-line">
+          <div className="flex items-center justify-between p-3 rounded-xl border border-border">
             <div className="flex items-center gap-3">
               <Icon name="link" className="h-5 w-5 text-chirp-forest" />
               <div>
@@ -158,7 +158,7 @@ export default function WhatsAppPage() {
             </div>
             <span className="text-xs font-mono text-muted-foreground">localhost:8000</span>
           </div>
-          <div className="flex items-center justify-between p-3 rounded-lg border border-line">
+          <div className="flex items-center justify-between p-3 rounded-xl border border-border">
             <div className="flex items-center gap-3">
               <Icon name="wifi" className="h-5 w-5 text-chirp-forest" />
               <div>

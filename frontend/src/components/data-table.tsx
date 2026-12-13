@@ -1,5 +1,6 @@
 'use client';
 
+import { Checkbox } from '@/components/ui/checkbox';
 import * as React from 'react';
 import {
   Table,
@@ -113,7 +114,7 @@ export function ToggleCell<T>({ checked, onToggle, row, disabled = false }: { ch
     try { await onToggle(row, !checked); } finally { setPending(false); }
   };
   return (
-    <Switch checked={checked} onCheckedChange={handleChange} disabled={disabled || pending} aria-label={checked ? 'Enabled' : 'Disabled'} className="data-[state=checked]:bg-chirp-forest" />
+    <Switch checked={checked} onCheckedChange={handleChange} disabled={disabled || pending} aria-label={checked ? 'Enabled' : 'Disabled'} />
   );
 }
 
@@ -256,14 +257,14 @@ export function DataTable<T, F extends string = string>({
         )}
       </div>
 
-      <div className="overflow-x-auto rounded-lg border border-line">
+      <div className="overflow-x-auto rounded-xl border border-border">
         <Table className="dashboard-data-table">
           {caption && <TableCaption>{caption}</TableCaption>}
           <TableHeader>
             <TableRow>
               {enableSelection && (
                 <TableHead className="w-10" style={{ padding: 0 }}>
-                  <input type="checkbox" checked={selectAllChecked} onChange={(e) => { if (e.target.checked) { const ids = data.map((r) => idAccessor ? idAccessor(r) : String((r as any).id)); setSelectedIds(new Set(ids)); if (onSelectionChange) onSelectionChange([...data]); } else { setSelectedIds(new Set()); if (onSelectionChange) onSelectionChange([]); } }} aria-label="Select all rows" />
+                  <Checkbox checked={selectAllChecked} onCheckedChange={(checked: boolean) => { if (checked) { const ids = data.map((r) => idAccessor ? idAccessor(r) : String((r as any).id)); setSelectedIds(new Set(ids)); if (onSelectionChange) onSelectionChange([...data]); } else { setSelectedIds(new Set()); if (onSelectionChange) onSelectionChange([]); } }} aria-label="Select all rows" />
                 </TableHead>
               )}
               {columns.map((column) => (
@@ -289,7 +290,7 @@ export function DataTable<T, F extends string = string>({
                 const isSelected = selectedIds.has(id);
                 return (
                   <TableRow key={id} className={cn(isSelected ? 'bg-muted' : '', onRowClick ? 'cursor-pointer hover:bg-muted/50' : '')} onClick={() => onRowClick?.(row)}>
-                    {enableSelection && (<TableCell className="w-10" style={{ padding: 0 }}><input type="checkbox" checked={isSelected} onChange={(e) => handleSelectRow(id, e.target.checked)} aria-label={`Select row ${id}`} /></TableCell>)}
+                    {enableSelection && (<TableCell className="w-10" style={{ padding: 0 }}><Checkbox checked={isSelected} onCheckedChange={(checked: boolean) => handleSelectRow(id, checked)} aria-label={`Select row ${id}`} /></TableCell>)}
                     {columns.map((column) => (<TableCell key={column.key} className={cn(column.align === 'center' ? 'text-center' : column.align === 'right' ? 'text-right' : '', column.className)} data-label={column.header}>{renderCell(column, row)}</TableCell>))}
                     {rowActions && (<TableCell className="w-16 text-right" data-label="Actions">{renderRowActions(row)}</TableCell>)}
                   </TableRow>

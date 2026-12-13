@@ -14,6 +14,7 @@ import { StatCard, StatStrip } from '@/components/stat-strip';
 import { DataTable, MonoIdCell, StatusDotCell } from '@/components/data-table';
 import { DialogField } from '@/components/dialog-fields';
 import { AdminResourceWorkbench } from '@/components/admin-resource-workbench';
+import { ClassSignupsPanel } from '@/components/class-signups-panel';
 
 interface AdminUser {
   id: string;
@@ -104,7 +105,7 @@ export default function UsersPage() {
     <div className="space-y-5">
       <DashboardLayoutHeader
         title="Users & Classes"
-        description="Manage WhatsApp command administrators. Class management is not available in the current backend."
+        description="WhatsApp administrators, registered class groups and new class sign-ups."
       />
 
       <StatStrip cols="lg:grid-cols-3">
@@ -240,7 +241,7 @@ export default function UsersPage() {
         </CardContent>
       </Card>
       <AdminResourceWorkbench kind="classes" title="Classes" description="Register WhatsApp class groups. Active group JIDs are monitored for assignment intake, and assignments detected there are delivered back to that group." fields={[{ key: 'course_code', label: 'Course code', required: true }, { key: 'group_jid', label: 'WhatsApp group JID' }, { key: 'description', label: 'Description' }]} />
-      <Card className="border-line shadow-none"><CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3"><CardTitle className="text-sm font-bold">Learner invitations</CardTitle><Badge variant="outline">Email delivery unavailable</Badge></CardHeader><CardContent><p className="text-sm text-muted-foreground">This application has no learner account store or email delivery provider. Administrator accounts are managed above; class invitations cannot yet be sent or accepted.</p></CardContent></Card>
+      <ClassSignupsPanel />
       <ConfirmDialog
         open={Boolean(suspendTarget)}
         onOpenChange={(open) => !open && setSuspendTarget(null)}

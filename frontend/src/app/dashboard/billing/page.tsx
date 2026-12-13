@@ -38,7 +38,7 @@ export default function BillingPage() {
       <DashboardLayoutHeader
         title="Billing & Payments"
         description="An append-only ledger of payments and refunds, plus subscriptions. Entries are recorded by admins; no payment provider is connected, so nothing here is reconciled against a bank or gateway."
-        actions={<div className="flex gap-1 rounded-lg border border-line p-1" aria-label="Date range">{(['24h', '7d', '30d'] as const).map((v) => <Button key={v} variant={range === v ? 'secondary' : 'ghost'} className="min-h-10 px-3" aria-pressed={range === v} onClick={() => setRange(v)}>{v}</Button>)}</div>}
+        actions={<div className="flex gap-1 rounded-xl border border-border p-1" aria-label="Date range">{(['24h', '7d', '30d'] as const).map((v) => <Button key={v} variant={range === v ? 'secondary' : 'ghost'} className="min-h-10 px-3" aria-pressed={range === v} onClick={() => setRange(v)}>{v}</Button>)}</div>}
       />
       <Card>
         <CardHeader><CardTitle>Ledger summary</CardTitle><CardDescription>Net = payments minus refunds recorded in the selected range.</CardDescription></CardHeader>

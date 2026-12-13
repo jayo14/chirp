@@ -1,5 +1,9 @@
 'use client';
 
+import { Input } from '@/components/ui/input';
+import { Textarea } from '@/components/ui/textarea';
+import { Label } from '@/components/ui/label';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import * as React from 'react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
@@ -87,19 +91,20 @@ export function AIProvidersPanel() {
         </CardHeader>
         <CardContent className="space-y-3">
           {adding && (
-            <form onSubmit={addProvider} className="grid gap-3 rounded-xl border border-line p-4 md:grid-cols-2">
+            <form onSubmit={addProvider} className="grid gap-3 rounded-2xl border border-border shadow-card p-4 md:grid-cols-2">
               <label className="text-sm font-medium">Provider
-                <select className="mt-1 block min-h-11 w-full rounded-lg border border-line bg-background px-3" value={form.kind} onChange={(e) => setForm({ ...form, kind: e.target.value, base_url: '' })}>
-                  {kinds.map((k) => <option key={k.kind} value={k.kind}>{k.label}</option>)}
-                </select>
+                <Select value={form.kind} onValueChange={(v) => setForm({ ...form, kind: v, base_url: '' })}>
+                  <SelectTrigger className="mt-1 w-full"><SelectValue /></SelectTrigger>
+                  <SelectContent>{kinds.map((k) => <SelectItem key={k.kind} value={k.kind}>{k.label}</SelectItem>)}</SelectContent>
+                </Select>
               </label>
               <label className="text-sm font-medium">Label (optional)
-                <input className="mt-1 block min-h-11 w-full rounded-lg border border-line bg-background px-3" value={form.name} maxLength={120} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder={kind?.label} />
+                <Input className="mt-1" value={form.name} maxLength={120} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder={kind?.label} />
               </label>
               <SecretField label="API key" value={form.api_key} onChange={(v) => setForm({ ...form, api_key: v })} placeholder="Paste key; it is encrypted and never shown again" />
               {(kind?.needs_base_url || form.kind !== 'gemini') && (
                 <label className="text-sm font-medium">Base URL {kind?.needs_base_url ? '' : '(optional)'}
-                  <input className="mt-1 block min-h-11 w-full rounded-lg border border-line bg-background px-3" value={form.base_url} onChange={(e) => setForm({ ...form, base_url: e.target.value })} placeholder={kind?.base_url ?? 'https://host/v1'} required={kind?.needs_base_url} />
+                  <Input className="mt-1" value={form.base_url} onChange={(e) => setForm({ ...form, base_url: e.target.value })} placeholder={kind?.base_url ?? 'https://host/v1'} required={kind?.needs_base_url} />
                 </label>
               )}
               <div className="flex items-center gap-3 md:col-span-2">
@@ -113,7 +118,7 @@ export function AIProvidersPanel() {
           ) : (
             <ol className="space-y-2">
               {chain.map((m, i) => (
-                <li key={m.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line p-3">
+                <li key={m.id} className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border shadow-card p-3">
                   <div className="flex min-w-0 items-center gap-3">
                     <span className="w-6 text-center text-sm font-semibold tabular-nums">{i + 1}</span>
                     <div className="min-w-0">

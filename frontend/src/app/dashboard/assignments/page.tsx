@@ -151,7 +151,7 @@ export default function AssignmentsPage() {
       <DashboardLayoutHeader
         title="Assignments"
         description="Review assignments captured from connected class groups."
-        actions={<><div className="flex min-h-11 items-center gap-1 rounded-xl border border-line bg-background p-1" aria-label="Metrics range">{(['24h', '7d', '30d'] as const).map((value) => <Button key={value} variant={range === value ? 'default' : 'ghost'} size="sm" aria-pressed={range === value} onClick={() => setRange(value)}>{value}</Button>)}</div><Button className="min-h-11" onClick={() => setCreateOpen(true)}><Icon name="add" className="mr-2 h-4 w-4" />New assignment</Button></>}
+        actions={<><div className="flex min-h-11 items-center gap-1 rounded-2xl border border-border shadow-card bg-background p-1" aria-label="Metrics range">{(['24h', '7d', '30d'] as const).map((value) => <Button key={value} variant={range === value ? 'default' : 'ghost'} size="sm" aria-pressed={range === value} onClick={() => setRange(value)}>{value}</Button>)}</div><Button className="min-h-11" onClick={() => setCreateOpen(true)}><Icon name="add" className="mr-2 h-4 w-4" />New assignment</Button></>}
       />
 
       <DialogForm open={createOpen} onOpenChange={setCreateOpen} title="New assignment" description="Create a draft assignment in pending review. Publication still follows the existing approval workflow." confirmLabel="Create assignment" onConfirm={createAssignment} loading={createBusy}>

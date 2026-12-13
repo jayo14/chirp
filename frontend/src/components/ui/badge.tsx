@@ -1,36 +1,30 @@
-'use client';
-
 import * as React from 'react';
-import { clsx } from 'clsx';
-import { twMerge } from 'tailwind-merge';
+import { cva } from 'class-variance-authority';
+import { cn } from '@/lib/utils';
 
-function cn(...inputs: (string | undefined | null | boolean)[]) {
-  return twMerge(clsx(inputs.filter(Boolean)));
-}
+const variants = cva('inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs font-medium transition-colors', {
+  variants: {
+    variant: {
+      default: 'border-transparent bg-primary text-primary-foreground',
+      secondary: 'border-transparent bg-secondary text-secondary-foreground',
+      destructive: 'border-transparent bg-destructive/10 text-destructive',
+      outline: 'border-input bg-background text-foreground',
+      success: 'border-transparent bg-chirp-soft text-chirp-forest',
+      warning: 'border-transparent bg-amber-500/15 text-amber-700 dark:text-amber-400',
+      pending: 'border-transparent bg-sky-500/15 text-sky-700 dark:text-sky-400',
+    },
+  },
+  defaultVariants: { variant: 'default' },
+});
 
-const badgeVariants = (
-  variant?: 'default' | 'secondary' | 'destructive' | 'outline' | 'success' | 'warning' | 'pending'
-) => {
-  const base = 'inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold transition-colors focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2';
-  const variants = {
-    default: 'bg-primary text-primary-foreground',
-    secondary: 'bg-secondary text-secondary-foreground',
-    destructive: 'bg-destructive text-destructive-foreground',
-    outline: 'border-input bg-background',
-    success: 'bg-chirp-soft text-chirp-forest border-chirp-forest/20',
-    warning: 'bg-amber-100 text-amber-800 border-amber-200',
-    pending: 'bg-blue-100 text-blue-800 border-blue-200',
-  };
-  return cn(base, variants[variant ?? 'default']);
-};
+type Variant = 'default' | 'secondary' | 'destructive' | 'outline' | 'success' | 'warning' | 'pending';
 
-interface BadgeProps
-  extends React.HTMLAttributes<HTMLSpanElement> {
-  variant?: 'default' | 'secondary' | 'destructive' | 'outline' | 'success' | 'warning' | 'pending';
+export interface BadgeProps extends React.HTMLAttributes<HTMLSpanElement> {
+  variant?: Variant;
 }
 
 const Badge = React.forwardRef<HTMLSpanElement, BadgeProps>(({ className, variant, ...props }, ref) => (
-  <span ref={ref} className={cn(badgeVariants(variant), className)} {...props} />
+  <span ref={ref} className={cn(variants({ variant }), className)} {...props} />
 ));
 Badge.displayName = 'Badge';
 

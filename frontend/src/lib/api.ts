@@ -283,6 +283,7 @@ export const backend = {
   updateAdminResource: (kind: string, id: string, body: { name: string; status: string; data: Record<string, unknown> }) => api.patch(`/api/v1/admin/resources/${encodeURIComponent(kind)}/${encodeURIComponent(id)}`, body),
   deleteAdminResource: (kind: string, id: string) => api.delete(`/api/v1/admin/resources/${encodeURIComponent(kind)}/${encodeURIComponent(id)}`),
   adminResourceVersions: (kind: string, id: string) => api.get(`/api/v1/admin/resources/${encodeURIComponent(kind)}/${encodeURIComponent(id)}/versions`),
+  classSignups: () => api.get('/api/v1/admin/class-signups'),
   globalSearch: (query: string) => api.get(`/api/v1/admin/search?q=${encodeURIComponent(query)}`),
   environment: () => api.get('/api/v1/admin/environment'),
   heartbeatPresence: () => api.post('/api/v1/admin/presence'),

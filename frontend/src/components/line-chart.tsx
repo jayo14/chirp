@@ -85,7 +85,7 @@ export function LineChart({
       </svg>
       {activePoint && <div
         role="status"
-        className="pointer-events-none absolute z-10 min-w-32 rounded-lg border border-line bg-background px-3 py-2 text-xs shadow-md"
+        className="pointer-events-none absolute z-10 min-w-32 rounded-xl border border-border bg-background px-3 py-2 text-xs shadow-md"
         style={{ left: `${Math.max(9, Math.min(91, activePoint.x / width * 100))}%`, top: `${activePoint.y / height * 100}%`, transform: activePoint.y < 70 ? 'translate(-50%, 14px)' : 'translate(-50%, calc(-100% - 12px))' }}
       ><span className="block text-muted-foreground">{activePoint.label}</span><strong className="mt-0.5 block font-heading text-sm tabular-nums">{activePoint.value.toLocaleString()}</strong></div>}
       <ul className="sr-only">{data.map((point) => <li key={`${point.label}-${point.value}`}>{point.label}: {point.value.toLocaleString()}</li>)}</ul>

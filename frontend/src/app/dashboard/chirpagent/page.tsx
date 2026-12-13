@@ -1,5 +1,7 @@
 'use client';
 
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
 import * as React from 'react';
 import { DashboardLayoutHeader } from '@/components/top-nav';
 import { Badge } from '@/components/ui/badge';
@@ -45,8 +47,8 @@ export default function ChirpAgentPage() {
             catch { toast({ title: 'AI planner unavailable', type: 'error' }); }
             finally { setPlanning(false); }
           }}>
-            <input className="flex-1 rounded-md border bg-background px-3 py-2 text-sm" aria-label="Goal" minLength={5} maxLength={500} required value={goal} onChange={(e) => setGoal(e.target.value)} placeholder="e.g. Keep the class informed about overdue work" />
-            <button className="rounded-md bg-primary px-4 py-2 text-sm text-primary-foreground disabled:opacity-50" disabled={planning}>{planning ? 'Planning…' : 'Suggest steps'}</button>
+            <Input className="flex-1" aria-label="Goal" minLength={5} maxLength={500} required value={goal} onChange={(e) => setGoal(e.target.value)} placeholder="e.g. Keep the class informed about overdue work" />
+            <Button type="submit" disabled={planning}>{planning ? 'Planning…' : 'Suggest steps'}</Button>
           </form>
           {plan && plan.length > 0 && <ol className="list-decimal pl-5 text-sm">{plan.map((s) => <li key={s.action}>{s.description}</li>)}</ol>}
         </CardContent>
@@ -84,7 +86,7 @@ export default function ChirpAgentPage() {
         <Card>
           <CardHeader><CardTitle>Result: {lastRun.workflow}{lastRun.dry_run ? ' (dry run)' : ''}</CardTitle><CardDescription>{lastRun.error ?? 'All steps completed.'}</CardDescription></CardHeader>
           <CardContent><ol className="space-y-2">{lastRun.step_results.map((s) => (
-            <li key={s.step} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-line p-3 text-sm">
+            <li key={s.step} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border p-3 text-sm">
               <span><strong>{s.step}.</strong> {describe(s.action)} — {s.detail}</span><StatusDot status={tone(s.status)} label={s.status} />
             </li>))}</ol></CardContent>
         </Card>
