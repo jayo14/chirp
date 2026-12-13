@@ -346,13 +346,11 @@ pytest -v
 
 ### Beta dashboard setup
 
-The dashboard requires server-side credentials in `frontend/.env` (see `frontend/.env.example`):
+The dashboard needs only two settings in `frontend/.env` (see `frontend/.env.example`): `BACKEND_URL` (the backend's public HTTPS address) and `NEXT_PUBLIC_SITE_URL`. There is no password, API key or session secret in the frontend.
 
-- `CHIRP_SESSION_SECRET` (32+ random characters) to sign the session cookie. Dashboard sign-in details are stored in the database (`dashboard_users`), not in `.env`; create the first super-admin with `python -m backend.app.users_cli create you@example.com --name "You"`.
-- `CHIRP_SESSION_SECRET` set to at least 32 random characters. Sessions expire after eight hours.
-- `BACKEND_URL` set to the backend's private URL and `ADMIN_API_KEY` set to the same value used by the backend.
+Super-admins and their sessions live in the database (`dashboard_users`, `dashboard_sessions`). Passwords are hashed with scrypt, sessions are random tokens stored only as hashes, last eight hours, end immediately on sign-out or when a user is disabled, and the backend takes the audit actor from the session itself. Create the first super-admin with `python -m backend.app.users_cli create you@example.com --name "You"`.
 
-Do not use `NEXT_PUBLIC_` for these values. Start the dashboard as a server-rendered Next.js app; static export is not supported by the authenticated API proxy. The WhatsApp gateway QR page uses HTTP Basic Auth with username `operator` and a separate `GATEWAY_QR_PASSWORD`. Keep the gateway on a private network and do not publish its port publicly.
+Start the dashboard as a server-rendered Next.js app; static export is not supported by the authenticated API proxy. The WhatsApp gateway QR page uses HTTP Basic Auth with username `operator` and a separate `GATEWAY_QR_PASSWORD`. Keep the gateway on a private network and do not publish its port publicly.
 
 ---
 
@@ -377,14 +375,12 @@ Chirp runs across three platforms (see the infrastructure diagram above): **Supa
 
 ### B. Dashboard on Vercel
 
-Set these in the Vercel project (all server-side; none are `NEXT_PUBLIC_` except the site URL):
+Set these in the Vercel project:
 
-| Variable | What it is | Where the value comes from |
-|---|---|---|
-| `BACKEND_URL` | Public HTTPS address of the backend | Your VPS public URL |
-| `ADMIN_API_KEY` | Shared key the dashboard uses to call the backend | Must equal the backend's `ADMIN_API_KEY` |
-| `CHIRP_SESSION_SECRET` | Signs the sign-in cookie | Generate 32+ random characters; it is not shared with anything else |
-| `NEXT_PUBLIC_SITE_URL` | Public dashboard URL for SEO | Your domain |
+| Variable | What it is |
+|---|---|
+| `BACKEND_URL` | Public HTTPS address of the backend (your VPS URL) |
+| `NEXT_PUBLIC_SITE_URL` | Public dashboard URL, used for SEO |
 
 Then set the backend's `CORS_ORIGINS` to the dashboard's origin.
 
