@@ -26,7 +26,7 @@ export class WebhookClient {
             'Content-Type': 'application/json',
             'X-Gateway-Secret': this.secret,
           },
-          timeout: 15000,
+          timeout: CONFIG.webhookTimeoutMs,
         });
 
         if (response.status >= 200 && response.status < 300) {
