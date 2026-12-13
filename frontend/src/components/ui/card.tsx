@@ -15,7 +15,7 @@ const Card = React.forwardRef<
   <div
     ref={ref}
     className={cn(
-      'rounded-xl border border-border bg-background text-foreground shadow-sm',
+      'rounded-xl border border-line bg-background text-foreground',
       className
     )}
     {...props}
@@ -29,7 +29,7 @@ const CardHeader = React.forwardRef<
 >(({ className, ...props }, ref) => (
   <div
     ref={ref}
-    className={cn('flex flex-col space-y-1.5 p-6', className)}
+    className={cn('flex flex-col space-y-1.5 px-[18px] py-3.5', className)}
     {...props}
   />
 ));
@@ -42,7 +42,7 @@ const CardTitle = React.forwardRef<
   <h3
     ref={ref}
     className={cn(
-      'text-2xl font-semibold leading-none tracking-tight',
+      'font-heading text-base font-extrabold leading-none tracking-tight',
       className
     )}
     {...props}
@@ -66,7 +66,7 @@ const CardContent = React.forwardRef<
   HTMLDivElement,
   React.HTMLAttributes<HTMLDivElement>
 >(({ className, ...props }, ref) => (
-  <div ref={ref} className={cn('p-6 pt-0', className)} {...props} />
+  <div ref={ref} className={cn('px-[18px] pb-[18px] pt-0', className)} {...props} />
 ));
 CardContent.displayName = 'CardContent';
 

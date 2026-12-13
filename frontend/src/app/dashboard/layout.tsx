@@ -13,5 +13,9 @@ export default async function DashboardLayout({
   children: React.ReactNode;
 }) {
   const user = await sessionUser((await cookies()).get(SESSION_COOKIE)?.value);
-  return <DashboardShell userKey={user?.email || 'dashboard-admin'}>{children}</DashboardShell>;
+  return (
+    <DashboardShell userKey={user?.email || 'dashboard-admin'} userName={user?.name || user?.email || 'Admin'} userRole={user?.role || 'admin'}>
+      {children}
+    </DashboardShell>
+  );
 }
