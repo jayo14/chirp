@@ -42,8 +42,9 @@ class FallbackAIProvider(AIProvider):
                 logger.warning("AI provider %s (index %s) failed (%s)", name, idx, type(e).__name__)
                 if idx < len(providers) - 1 and self.delay_between > 0:
                     await asyncio.sleep(self.delay_between)
-        # Emergency fallback: mock provider so the bot never goes dark
-        logger.warning("All AI providers failed; using mock emergency fallback")
+        if settings.APP_ENV.lower() == "production":
+            raise AIExtractionException("All configured AI providers failed")
+        logger.warning("All AI providers failed; using mock emergency fallback (non-production only)")
         return await fn(self._emergency_fallback, *args, **kwargs)
 
     async def classify_message(
@@ -71,3 +72,6 @@ class FallbackAIProvider(AIProvider):
             mime_type,
             extracted_doc_text,
         )
+
+    async def plan_workflow(self, goal: str, actions: dict[str, str]) -> list[str]:
+        return await self._try_providers(lambda p, g, a: p.plan_workflow(g, a), goal, actions)

@@ -41,7 +41,9 @@ def build_ai_provider(
             provider_name=name,
             **extra,
         )
-    return MockAIProvider()
+    if name == "mock":
+        return MockAIProvider()
+    raise ValueError(f"Unknown AI provider '{provider_name}'")
 
 
 def build_env_ai_provider() -> AIProvider:

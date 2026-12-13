@@ -128,6 +128,8 @@ class Settings(BaseSettings):
             if not val or val in bad_vals:
                 errors.append(f"{name} is missing or still set to an insecure/placeholder value")
 
+        if self.AI_PROVIDER.lower() == "mock":
+            errors.append("AI_PROVIDER=mock is not allowed in production")
         if self.AI_PROVIDER.lower() in ("gemini", "openai", "deepseek", "openai_compatible"):
             if not self.AI_API_KEY or "your-ai-api-key" in self.AI_API_KEY.lower():
                 errors.append("AI_API_KEY is missing or still set to a placeholder")

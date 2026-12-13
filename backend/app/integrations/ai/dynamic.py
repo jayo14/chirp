@@ -4,6 +4,7 @@ from typing import Awaitable, Callable, Optional
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from backend.app.core.config import settings
 from backend.app.integrations.ai.base import AIProvider
 from backend.app.integrations.ai.mock import MockAIProvider
 from backend.app.schemas.assignment import AssignmentClassification, ExtractedAssignmentInfo
@@ -18,8 +19,9 @@ ProviderBuilder = Callable[[object, str], AIProvider]
 class DynamicAIProvider(AIProvider):
     """Tries enabled models by priority (skipping ones cooling down after failures).
 
-    Order of attempts: dashboard models -> environment-configured provider (legacy) -> mock,
-    so the bot never goes dark. Image/PDF inputs only go to vision-capable models.
+    Order of attempts: dashboard models -> environment-configured provider (legacy) -> mock (development only).
+    In production the error propagates so the orchestrator queues the message for manual review
+    instead of publishing fabricated extractions. Image/PDF inputs only go to vision-capable models.
     """
 
     def __init__(
@@ -72,6 +74,9 @@ class DynamicAIProvider(AIProvider):
         try:
             return await call(self.env_provider)
         except Exception as exc:
+            if settings.APP_ENV.lower() == "production":
+                logger.error("All AI providers failed (%s); no mock fallback in production", type(exc).__name__)
+                raise
             logger.warning("Environment AI provider failed (%s); using mock emergency fallback", type(exc).__name__)
             return await call(self._emergency)
 
@@ -92,3 +97,6 @@ class DynamicAIProvider(AIProvider):
             ),
             need_vision=need_vision,
         )
+
+    async def plan_workflow(self, goal: str, actions: dict[str, str]) -> list[str]:
+        return await self._run(lambda p: p.plan_workflow(goal, actions), need_vision=False)
