@@ -298,6 +298,7 @@ export const backend = {
   transitionSubscription: (id: string, status: string) => api.post(`/api/v1/admin/subscriptions/${id}/transition`, { status }),
   renewSubscription: (id: string, reference?: string) => api.post(`/api/v1/admin/subscriptions/${id}/renew`, { reference }),
   agentActions: () => api.get('/api/v1/admin/agent/actions'),
+  planWorkflow: (goal: string) => api.post('/api/v1/admin/agent/plan', { goal }),
   listWorkflows: () => api.get('/api/v1/admin/agent/workflows'),
   createWorkflow: (body: object) => api.post('/api/v1/admin/agent/workflows', body),
   updateWorkflow: (id: string, body: object) => api.patch(`/api/v1/admin/agent/workflows/${id}`, body),
