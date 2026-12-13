@@ -199,6 +199,8 @@ export const backend = {
   health: () => api.get('/health'),
   whatsappStatus: () => api.get('/api/v1/admin/whatsapp-status'),
   whatsappPairing: () => api.get('/api/v1/admin/whatsapp-pairing'),
+  whatsappReconnect: () => api.post('/api/v1/admin/whatsapp/reconnect', {}),
+  whatsappUnlink: () => api.post('/api/v1/admin/whatsapp/unlink', {}),
   whatsappMetrics: (range: '24h' | '7d' | '30d' = '30d') => api.get(`/api/v1/admin/whatsapp-metrics?range=${range}`),
 
   // Assignments

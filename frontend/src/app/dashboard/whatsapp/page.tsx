@@ -66,14 +66,36 @@ export default function WhatsAppPage() {
     } catch (error) { toast({ title: 'Could not load pairing QR', description: error instanceof Error ? error.message : 'Check gateway availability and retry.', type: 'error' }); }
     finally { setQrLoading(false); }
   }, [toast]);
-  useVisiblePolling(() => { if (qrOpen && !connected) void loadQr(); }, 30000);
+  // WhatsApp pairing codes expire in about 20 seconds: refresh the code and the status quickly while the dialog is open.
+  useVisiblePolling(() => { if (qrOpen && !connected) { void loadQr(); setRefreshKey((key) => key + 1); } }, 5000);
+  React.useEffect(() => {
+    if (qrOpen && connected) { setQrOpen(false); setQr(null); toast({ title: 'WhatsApp linked', description: health?.connected_phone ?? undefined }); }
+  }, [qrOpen, connected, health?.connected_phone, toast]);
+
+  const [busy, setBusy] = React.useState(false);
+  const sessionAction = async (run: () => Promise<unknown>, done: string, openQr = false) => {
+    setBusy(true);
+    try {
+      await run();
+      toast({ title: done });
+      if (openQr) { setQrOpen(true); setTimeout(() => void loadQr(), 2500); }
+      setTimeout(() => setRefreshKey((key) => key + 1), 2500);
+    } catch (error) {
+      toast({ title: 'Could not complete that action', description: error instanceof Error ? error.message : 'Check the gateway and try again.', type: 'error' });
+    } finally { setBusy(false); }
+  };
 
   return (
     <div className="space-y-8">
       <DashboardLayoutHeader
         title="WhatsApp Operations"
         description="Monitor gateway connection, message delivery, and integration health."
-        actions={!connected ? <Button className="min-h-11" onClick={() => { setQrOpen(true); void loadQr(); }}><Icon name="qr_code_2" className="mr-2 h-4 w-4" />Pair a number</Button> : undefined}
+        actions={
+          <div className="flex flex-wrap gap-2">
+            {!connected && <Button className="min-h-11" onClick={() => { setQrOpen(true); void loadQr(); }}><Icon name="qr_code_2" className="mr-2 h-4 w-4" />Pair a number</Button>}
+            <Button variant="outline" className="min-h-11" disabled={busy} onClick={() => void sessionAction(() => backend.whatsappReconnect(), 'Reconnecting to WhatsApp…')}>Reconnect</Button>
+            <Button variant="outline" className="min-h-11" disabled={busy} onClick={() => { if (window.confirm('Unlink the current WhatsApp number? Chirp stops receiving messages until you scan a new code.')) void sessionAction(() => backend.whatsappUnlink(), 'Number unlinked. Scan the new code to link again.', true); }}>Unlink and re-link</Button>
+          </div>}
       />
 
       <StatStrip cols="lg:grid-cols-4">
