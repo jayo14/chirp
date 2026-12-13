@@ -23,8 +23,9 @@ async def lifespan(app: FastAPI):
     settings.validate_production_settings()
 
     # Initialize database tables
-    await init_db()
-    logger.info("Database initialized successfully.")
+    if settings.APP_ENV.lower() != "production":
+        await init_db()  # production schema is managed by `alembic upgrade head`
+    logger.info("Database ready.")
 
     # Start persistent scheduler
     await scheduler.start()
