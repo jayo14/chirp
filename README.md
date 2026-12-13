@@ -242,3 +242,14 @@ Do not use `NEXT_PUBLIC_` for these values. Start the dashboard as a server-rend
 
 ## 📄 License
 ISC / MIT
+
+---
+
+## 🚢 Deploying on a VPS (docker compose)
+
+1. Copy `.env.example` to `.env`; set strong `BACKEND_SECRET_KEY`, `ADMIN_API_KEY`, `WHATSAPP_GATEWAY_SECRET`, `GATEWAY_QR_PASSWORD`, `CLASS_GROUP_JID`, `INITIAL_ADMIN_JIDS`, `CORS_ORIGINS` (dashboard origin), `AI_API_KEY`, and the Postgres/Supabase + S3 values. The backend refuses to start in production with placeholders, `mock` AI, SQLite or local storage.
+2. `docker compose up -d --build`. The backend container runs `alembic upgrade head` before starting; production never uses `create_all`.
+3. Open the gateway QR page over an SSH tunnel (`operator` / `GATEWAY_QR_PASSWORD`) and scan with the bot's WhatsApp. The `whatsapp_auth` volume keeps the session.
+4. Run the dashboard (`frontend/`, `npm run build && npm start`) behind HTTPS with `BACKEND_URL`, `ADMIN_API_KEY`, `CHIRP_*` and `NEXT_PUBLIC_SITE_URL` set.
+5. Smoke test in a test group first: text, photo, PDF, multi-image set -> review queue -> approve -> reminder. Then set `CLASS_GROUP_JID` to the real group.
+6. In production, if every AI model fails the message is queued for manual review instead of being filled with mock data.

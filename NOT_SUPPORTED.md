@@ -7,7 +7,7 @@ these lists shows invented data.
 
 - **AI Operations**: provider keys, model discovery, ranking and failover (see README).
 - **ChirpAgent**: workflows built from four built-in actions, with dry runs and per-step run history.
-  Workflows are run manually from the dashboard; there is no cron-style scheduler for them yet.
+  Workflows can run on demand or automatically every N minutes (checked by the scheduler tick). "Ask AI for a plan" proposes steps from the same action list; an admin must still create the workflow.
 - **ChirpPartner**: partner directory and orders with enforced status transitions.
 - **Billing & Payments**: append-only ledger of payments and refunds (refunds are capped at the payment),
   subscriptions with renewals that post to the ledger. Entries are recorded by admins.
@@ -24,7 +24,8 @@ these lists shows invented data.
 - **Classes**: roster management and student enrolment (class groups themselves are managed in Settings).
 - **Per-recipient delivery records / read receipts**: notification jobs are tracked, individual deliveries are not.
 - **WhatsApp templates, outbound webhooks and multiple WhatsApp accounts**.
-- **Scheduled agent workflows**: workflows run on demand only.
+- **Audio / voice notes and video**: the gateway only forwards text, images and documents.
+- **Free-form agent actions**: the AI can only choose from the four built-in actions, never arbitrary tools.
 - **Real-time updates**: the dashboard fetches on load and on explicit refresh; no push.
 - **Per-admin dashboard accounts**: the dashboard has one shared login (treated as `super_admin`).
   Roles apply to named administrators acting through `X-Admin-Actor`.
