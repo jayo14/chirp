@@ -1,5 +1,5 @@
 import pytest
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from backend.app.schemas.webhook import IncomingWhatsAppWebhook
 from backend.app.services.orchestrator import WhatsAppOrchestrator
 from backend.app.services.assignment_review.review_service import ReviewService
@@ -255,3 +255,40 @@ async def test_student_private_assignment_forwarding(test_session, mock_gateway_
     student_call = next((c for c in calls if c["to"] == student_jid), None)
     assert student_call is not None
     assert "Got it" in student_call["text"]
+
+
+@pytest.mark.asyncio
+async def test_a_photo_that_joins_an_assignment_is_read_for_questions_and_deadline(test_session, mock_gateway_client):
+    import base64
+    from unittest.mock import AsyncMock
+    from backend.app.schemas.assignment import ExtractedAssignmentInfo
+    from backend.app.schemas.webhook import IncomingMediaInfo
+    from backend.app.core.config import settings
+
+    orchestrator = WhatsAppOrchestrator(gateway_client=mock_gateway_client)
+    sender = "2348011112222@s.whatsapp.net"
+
+    def photo(message_id, name, text=""):
+        data = base64.b64encode(name.encode()).decode("ascii")
+        return IncomingWhatsAppWebhook(
+            messageId=message_id, chatJid=settings.CLASS_GROUP_JID, senderJid=sender, isGroup=True,
+            timestamp=int(datetime.now(timezone.utc).timestamp()), text=text,
+            media=IncomingMediaInfo(mimeType="image/jpeg", fileName=name, fileSize=len(data), dataBase64=data))
+
+    first = await orchestrator.handle_incoming_message(photo("photo_read_1", "page1.jpg", "SEN 301 assignment questions."), test_session)
+    assert first["status"] == "queued_for_review"
+
+    deadline = datetime.now(timezone.utc) + timedelta(days=2)
+    orchestrator.extraction_service = AsyncMock()
+    orchestrator.extraction_service.extract.return_value = (
+        ExtractedAssignmentInfo(course_code="SEN 301", assignment_title="Stack questions", description="",
+                                questions=["1. Define a stack", "2. Explain overflow"]),
+        deadline, False)
+    second = await orchestrator.handle_incoming_message(photo("photo_read_2", "page2.jpg"), test_session)
+    assert second["status"] == "media_grouped"
+
+    test_session.expire_all()
+    assign = await AssignmentRepository(test_session).get_by_id(first["assignment_id"])
+    assert "1. Define a stack" in assign.questions and "2. Explain overflow" in assign.questions
+    assert assign.deadline_at is not None and assign.deadline_clarification_needed is False
+    orchestrator.extraction_service.extract.assert_awaited_once()

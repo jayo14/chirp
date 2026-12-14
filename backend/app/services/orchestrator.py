@@ -333,6 +333,10 @@ class WhatsAppOrchestrator:
                     )
                     if has_text:
                         recent_pending.description += f"\n\n[Additional Note]:\n{text_content}"
+                    # The photo or file usually holds the actual questions and deadline: read it into the card.
+                    await self._read_attachment_into(
+                        recent_pending, payload, text_content, media_result, extracted_doc_text,
+                        notification_repo, session, admin_repo)
 
                     await assignment_repo.log_audit(
                         assignment_id=recent_pending.id,
@@ -592,6 +596,53 @@ class WhatsAppOrchestrator:
         }
 
     # ------------------------------------------------------------------------------------------------------
+
+    async def _read_attachment_into(self, assignment, payload, text_content, media_result, extracted_doc_text,
+                                    notification_repo, session, admin_repo) -> None:
+        """Run the extraction on a photo or file that joined a pending assignment, and fold in what it finds.
+
+        Before this, grouped attachments were stored but never read, so the card showed a title and no questions.
+        Anything the AI cannot read is left alone: the file is still attached for the admin to open.
+        """
+        media_b64 = payload.media.dataBase64 if payload.media else None
+        mime = payload.media.mimeType if payload.media else None
+        if media_result and media_result.is_scanned and media_result.rendered_images:
+            media_b64, mime = media_result.rendered_images[0], "image/jpeg"
+        if media_result and not media_result.vision_needed and extracted_doc_text:
+            media_b64, mime = None, None
+        usage = None
+        try:
+            with ai_usage_scope(session, message_id=payload.messageId) as usage:
+                info, deadline_utc, _ = await self._within_budget(
+                    self.extraction_service.extract(
+                        text=text_content, media_base64=media_b64, mime_type=mime, extracted_doc_text=extracted_doc_text),
+                    "assignment_extraction", session)
+        except Exception as e:
+            logger.warning(f"Could not read attachment of {payload.messageId} into {assignment.short_code}: {type(e).__name__}: {e}")
+            await self._alert_ai_problems(usage, admin_repo)
+            return
+
+        known = {q.strip().lower() for q in (assignment.questions or [])}
+        fresh = [q.strip() for q in (info.questions or []) if q and q.strip().lower() not in known]
+        if fresh:
+            assignment.questions = [*(assignment.questions or []), *fresh]
+        if info.course_code and info.course_code != UNKNOWN_COURSE and assignment.course_code in (None, "", UNKNOWN_COURSE):
+            assignment.course_code = info.course_code
+        if info.course_title and not assignment.course_title:
+            assignment.course_title = info.course_title
+        if info.assignment_title and info.assignment_title != "Assignment" and assignment.title in (None, "", "Assignment"):
+            assignment.title = info.assignment_title
+        if info.submission_instructions and not assignment.submission_instructions:
+            assignment.submission_instructions = info.submission_instructions
+        if info.description and info.description.strip() and not fresh:
+            assignment.description = f"{assignment.description}\n\n[From attachment]:\n{info.description.strip()}"
+        if assignment.deadline_at is None and deadline_utc is not None:
+            assignment.deadline_at = deadline_utc
+            assignment.deadline_clarification_needed = False
+            reminder_time = self.deadline_service.calculate_reminder_time(deadline_utc)
+            if reminder_time and assignment.target_group_jid:
+                await notification_repo.replace_reminder(assignment.id, assignment.target_group_jid, reminder_time)
+        await session.flush()
 
     async def _say_not_an_assignment(self, payload: IncomingWhatsAppWebhook, can_command: bool) -> None:
         """Tell an admin in private that a message was not an assignment, at most once every few minutes.
