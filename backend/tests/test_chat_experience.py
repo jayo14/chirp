@@ -224,3 +224,32 @@ def test_deadline_phrases(text, expected):
 @pytest.mark.parametrize("text", ["soon", "by 5pm", "", "whenever", "next week"])
 def test_vague_deadlines_are_flagged_for_a_question(text):
     assert DeadlineService().parse_deadline(text) == (None, True)
+
+
+# ---- changes in chat to an assignment the class hasn't been told about ----------------------------------------
+
+@pytest.mark.asyncio
+async def test_deadline_change_for_an_unapproved_assignment_is_not_announced_to_the_class(chirp, test_session, mock_gateway_client):
+    await chirp.handle_incoming_message(msg("Assignment CSC 301 due tomorrow", sender=STUDENT, group=True), test_session)
+    mock_gateway_client.send_text.reset_mock()
+    await chirp.handle_incoming_message(
+        msg("CSC 301 deadline moved to friday", sender="2348077777777@s.whatsapp.net", group=True), test_session)
+    assert not sent_to(mock_gateway_client, GROUP)
+    (assignment,) = await assignments(test_session)
+    assert assignment.status == AssignmentStatus.PENDING_REVIEW
+    live = (await test_session.execute(select(ScheduledNotification).where(
+        ScheduledNotification.assignment_id == assignment.id,
+        ScheduledNotification.notification_type == NotificationType.REMINDER_24H,
+        ScheduledNotification.status == NotificationStatus.PENDING))).scalars().all()
+    assert len(live) == 1
+
+
+@pytest.mark.asyncio
+async def test_cancelling_an_unapproved_assignment_stays_quiet(chirp, test_session, mock_gateway_client):
+    await chirp.handle_incoming_message(msg("Assignment CSC 301 due tomorrow", sender=STUDENT, group=True), test_session)
+    mock_gateway_client.send_text.reset_mock()
+    await chirp.handle_incoming_message(
+        msg("CSC 301 assignment is cancelled", sender="2348077777777@s.whatsapp.net", group=True), test_session)
+    assert not sent_to(mock_gateway_client, GROUP)
+    (assignment,) = await assignments(test_session)
+    assert assignment.status == AssignmentStatus.CANCELLED
