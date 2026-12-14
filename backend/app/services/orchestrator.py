@@ -150,7 +150,7 @@ class WhatsAppOrchestrator:
                         "or `/pending` to review assignments waiting for approval."
                     )
                 await self.gateway_client.send_text(
-                    to=payload.senderJid,
+                    to=payload.chatJid,
                     text=reply_text,
                     quoted_message_id=payload.messageId,
                 )
@@ -175,7 +175,7 @@ class WhatsAppOrchestrator:
                     assignment_repo=assignment_repo,
                 )
                 await self.gateway_client.send_text(
-                    to=payload.senderJid,
+                    to=payload.chatJid,
                     text=student_reply,
                     quoted_message_id=payload.messageId,
                 )
@@ -470,7 +470,7 @@ class WhatsAppOrchestrator:
                 )
                 try:
                     await self.gateway_client.send_text(
-                        to=payload.senderJid,
+                        to=payload.chatJid,
                         text=ack_msg,
                         quoted_message_id=payload.messageId,
                     )
