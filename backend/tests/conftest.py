@@ -8,6 +8,7 @@ os.environ["AI_API_KEY"] = ""
 os.environ["AI_BASE_URL"] = ""
 os.environ["AI_FALLBACK_PROVIDERS"] = ""
 os.environ["DATABASE_URL"] = "sqlite+aiosqlite:///" + os.path.join(tempfile.gettempdir(), "chirp_pytest.db")
+os.environ["INITIAL_ADMIN_JIDS"] = "2348000000000@s.whatsapp.net"
 
 import pytest
 import pytest_asyncio
