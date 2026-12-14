@@ -24,7 +24,7 @@ const Scene: React.FC<{ k: keyof typeof S; children: React.ReactNode }> = ({ k, 
 
 export const ChirpLaunch: React.FC = () => (
   <AbsoluteFill style={{ background: C.ink }}>
-    <Audio src={staticFile("audio/music.wav")} volume={0.62} />
+    <Audio src={staticFile("audio/music.wav")} volume={0.46} />
     <Scene k="hook"><Hook /></Scene>
     <Scene k="cost"><Cost /></Scene>
     <Scene k="reveal"><Reveal /></Scene>

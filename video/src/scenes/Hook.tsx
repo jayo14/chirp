@@ -8,10 +8,10 @@ const POOL: [string, string, string][] = [
   ["Chioma", "#F4A261", "good morning everyone 🙏"],
   ["Tobi", "#6EC6FF", "morning"],
   ["Funmi", "#E58BD0", "who has the note for Friday?"],
-  ["Ade · Course rep", "#7AC943", "📌 Assignment 3 is due Friday, 5PM. Submit on time!"],
+  ["Ife", "#6EC6FF", "lecture hold today?"],
   ["Emeka", "#FFD166", "🤣🤣🤣🤣"],
   ["Sodiq", "#B8A1FF", "abeg send the pdf"],
-  ["Ife", "#6EC6FF", "lecture hold today?"],
+  ["Ade · Course rep", "#7AC943", "📌 Assignment 3 is due Friday, 5PM. Submit on time!"],
   ["Tobi", "#6EC6FF", "wait what's due??"],
   ["Chioma", "#F4A261", "is it Monday or Tuesday?"],
   ["Emeka", "#FFD166", "😭😭😭"],
@@ -27,10 +27,10 @@ const POOL: [string, string, string][] = [
 
 const buildItems = (): Item[] => {
   const items: Item[] = [];
-  let t = 6;
+  let t = -70;
   for (let i = 0; i < 46; i++) {
     const [sender, col, text] = POOL[i < POOL.length ? i : (i * 7 + 3) % POOL.length];
-    const isTarget = i === 3;
+    const isTarget = i === 6;
     items.push({
       id: `m${i}`,
       at: Math.round(t),
@@ -50,7 +50,7 @@ const ITEMS = buildItems();
 
 export const Hook: React.FC = () => {
   const frame = useCurrentFrame();
-  const count = Math.floor(interpolate(frame, [4, 218], [3, 287], { extrapolateRight: "clamp", easing: easeIn }));
+  const count = Math.floor(interpolate(frame, [0, 218], [41, 287], { extrapolateRight: "clamp", easing: easeIn }));
   const push = interpolate(frame, [0, 240], [1, 1.07]);
   const shake = frame > 205 ? Math.sin(frame * 3.1) * (frame - 205) * 0.12 : 0;
   const black = prog(frame, 231, 9, easeIn);
@@ -77,7 +77,7 @@ export const Hook: React.FC = () => {
           </div>
         </div>
         <div style={{ position: "absolute", left: 120, top: 640, width: 800 }}>
-          {frame < 150 && <Words text="Your assignment is in there somewhere." from={58} size={70} align="left" exit={140} accent={{ words: ["assignment"], color: C.fresh }} />}
+          {frame < 150 && <Words text="Your assignment is in there somewhere." from={38} size={70} align="left" exit={140} accent={{ words: ["assignment"], color: C.fresh }} />}
           {frame >= 146 && <Words text="It's due tomorrow." from={150} size={82} align="left" color={C.coral} />}
         </div>
       </AbsoluteFill>
