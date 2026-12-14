@@ -48,6 +48,25 @@ def looks_like_question(text: str) -> bool:
     return clean.endswith("?") or bool(_QUESTION_START.match(clean))
 
 
+_CUES = re.compile(
+    r"assign|homework|home.?work|submi|deadline|\bdue\b|project|quiz|\btest\b|exam|exercise|question|problem|report|essay|"
+    r"practical|\blab\b|present|seminar|take.?home|term paper|worksheet|tutorial sheet|handout|attach|solve|write|answer|"
+    r"read|chapter|moved|postpone|extend|cancel|resched|pushed|brought forward|no longer|"
+    r"today|tonight|tomorrow|monday|tuesday|wednesday|thursday|friday|saturday|sunday|\d{1,2}(?::\d{2})?\s*(?:am|pm)|"
+    r"\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\b",
+    re.I,
+)
+
+
+def worth_classifying(text: str) -> bool:
+    """False for chatter with no assignment cue at all, so no AI call (and no tokens) is spent on it.
+
+    Deliberately generous: a missed announcement costs far more than an extra classification.
+    """
+    clean = (text or "").strip()
+    return bool(clean) and (bool(find_course_codes(clean)) or bool(_CUES.search(clean)))
+
+
 def normalise_course(code: Optional[str]) -> str:
     return re.sub(r"[\s-]+", "", (code or "")).upper()
 

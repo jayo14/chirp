@@ -32,7 +32,7 @@ from backend.app.services.command_links import bot_number, link
 from backend.app.services.class_routing import class_group_for_course
 from backend.app.services import chat_format
 from backend.app.services.assignment_extraction.heuristics import (
-    find_course_codes, heuristic_extract, looks_like_question, normalise_course, UNKNOWN_COURSE,
+    find_course_codes, heuristic_extract, looks_like_question, normalise_course, worth_classifying, UNKNOWN_COURSE,
 )
 
 logger = logging.getLogger(__name__)
@@ -351,12 +351,18 @@ class WhatsAppOrchestrator:
         # 5. Detect Assignment Intent
         usage = None
         try:
-            with ai_usage_scope(session, message_id=payload.messageId) as usage:
-                classification = await self._within_budget(
-                    self.detection_service.detect_assignment_intent(
-                        text=(text_content or (extracted_doc_text or "")[:2000]),
-                        has_media=bool(payload.media),
-                    ), "assignment_classification")
+            if not payload.media and not payload.isForwarded and not worth_classifying(text_content):
+                # Chatter with no assignment cue: don't spend an AI call (tokens and seconds) to learn that.
+                classification = AssignmentClassification(
+                    is_assignment_candidate=False, classification_type="ordinary_conversation", confidence=0.9,
+                    reasoning="No assignment cues; AI classification skipped")
+            else:
+                with ai_usage_scope(session, message_id=payload.messageId) as usage:
+                    classification = await self._within_budget(
+                        self.detection_service.detect_assignment_intent(
+                            text=(text_content or (extracted_doc_text or "")[:2000]),
+                            has_media=bool(payload.media),
+                        ), "assignment_classification")
         except Exception as e:
             logger.error(f"Classification failed for message {payload.messageId}: {type(e).__name__}: {e}")
             await self._alert_ai_problems(usage, admin_repo)
