@@ -1,24 +1,30 @@
-'use client';
+"use client"
 
-import * as React from 'react';
-import { Checkbox as BaseCheckbox } from '@base-ui/react/checkbox';
-import { Check } from 'lucide-react';
-import { cn } from '@/lib/utils';
+import * as React from "react"
+import * as CheckboxPrimitive from "@radix-ui/react-checkbox"
+import { Check } from "lucide-react"
 
-type CheckboxProps = Omit<React.ComponentPropsWithoutRef<typeof BaseCheckbox.Root>, 'onCheckedChange'> & {
-  onCheckedChange?: (checked: boolean) => void;
-};
+import { cn } from "@/lib/utils"
 
-const Checkbox = React.forwardRef<HTMLElement, CheckboxProps>(({ className, onCheckedChange, ...props }, ref) => (
-  <BaseCheckbox.Root
-    ref={ref as React.Ref<HTMLButtonElement>}
-    onCheckedChange={(checked) => onCheckedChange?.(checked)}
-    className={cn('flex size-5 shrink-0 items-center justify-center rounded-md border border-input bg-background shadow-card outline-none transition-colors focus-visible:ring-4 focus-visible:ring-ring/25 data-[checked]:border-primary data-[checked]:bg-primary data-[checked]:text-primary-foreground disabled:opacity-50', className)}
+const Checkbox = React.forwardRef<
+  React.ElementRef<typeof CheckboxPrimitive.Root>,
+  React.ComponentPropsWithoutRef<typeof CheckboxPrimitive.Root>
+>(({ className, ...props }, ref) => (
+  <CheckboxPrimitive.Root
+    ref={ref}
+    className={cn(
+      "grid place-content-center peer h-4 w-4 shrink-0 rounded-sm border border-primary shadow focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50 data-[state=checked]:bg-primary data-[state=checked]:text-primary-foreground",
+      className
+    )}
     {...props}
   >
-    <BaseCheckbox.Indicator className="flex"><Check className="size-3.5" strokeWidth={3} /></BaseCheckbox.Indicator>
-  </BaseCheckbox.Root>
-));
-Checkbox.displayName = 'Checkbox';
+    <CheckboxPrimitive.Indicator
+      className={cn("grid place-content-center text-current")}
+    >
+      <Check className="h-4 w-4" />
+    </CheckboxPrimitive.Indicator>
+  </CheckboxPrimitive.Root>
+))
+Checkbox.displayName = CheckboxPrimitive.Root.displayName
 
-export { Checkbox };
+export { Checkbox }
