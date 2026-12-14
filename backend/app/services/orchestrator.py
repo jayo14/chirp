@@ -386,34 +386,32 @@ class WhatsAppOrchestrator:
                 )
 
             if matched_assignment:
+                announced = matched_assignment.status != AssignmentStatus.PENDING_REVIEW
                 if classification.classification_type == "deadline_update":
                     new_dt, clarif = self.deadline_service.parse_deadline(text_content)
                     if new_dt:
                         matched_assignment.deadline_at = new_dt
                         matched_assignment.deadline_clarification_needed = clarif
-                        matched_assignment.status = AssignmentStatus.UPDATED
+                        if announced:
+                            matched_assignment.status = AssignmentStatus.UPDATED
                         await session.flush()
 
-                        # Reschedule reminders
-                        await notification_repo.cancel_for_assignment(matched_assignment.id)
+                        # Keep exactly one reminder, at the new time (held while the assignment awaits approval).
                         reminder_time = self.deadline_service.calculate_reminder_time(new_dt)
-                        if reminder_time:
-                            await notification_repo.create_notification(
-                                notification_type="reminder_24h",
-                                target_jid=matched_assignment.target_group_jid or settings.CLASS_GROUP_JID,
-                                scheduled_for=reminder_time,
-                                assignment_id=matched_assignment.id,
-                            )
+                        if reminder_time and not clarif:
+                            await notification_repo.replace_reminder(
+                                matched_assignment.id, matched_assignment.target_group_jid or settings.CLASS_GROUP_JID, reminder_time)
 
-                        # Announce update to group
-                        update_msg = self.publishing_service.format_update_announcement(
-                            matched_assignment,
-                            f"Deadline extended/modified to: {self.deadline_service.format_deadline_for_display(new_dt)}"
-                        )
-                        await self.gateway_client.send_text(
-                            to=matched_assignment.target_group_jid or settings.CLASS_GROUP_JID,
-                            text=update_msg,
-                        )
+                        # The class only hears about changes to assignments it has already been told about.
+                        if announced:
+                            update_msg = self.publishing_service.format_update_announcement(
+                                matched_assignment,
+                                f"Deadline extended/modified to: {self.deadline_service.format_deadline_for_display(new_dt)}"
+                            )
+                            await self.gateway_client.send_text(
+                                to=matched_assignment.target_group_jid or settings.CLASS_GROUP_JID,
+                                text=update_msg,
+                            )
 
                         await assignment_repo.log_audit(
                             assignment_id=matched_assignment.id,
@@ -425,15 +423,16 @@ class WhatsAppOrchestrator:
                 elif classification.classification_type == "cancellation":
                     matched_assignment.status = AssignmentStatus.CANCELLED
                     await notification_repo.cancel_for_assignment(matched_assignment.id)
-                    cancel_msg = (
-                        f"⚠️ *ASSIGNMENT CANCELLED*\n\n"
-                        f"The assignment for *{matched_assignment.course_code} - {matched_assignment.title}* "
-                        f"has been cancelled.\nNo submission is required."
-                    )
-                    await self.gateway_client.send_text(
-                        to=matched_assignment.target_group_jid or settings.CLASS_GROUP_JID,
-                        text=cancel_msg,
-                    )
+                    if announced:
+                        cancel_msg = (
+                            f"⚠️ *ASSIGNMENT CANCELLED*\n\n"
+                            f"The assignment for *{matched_assignment.course_code} - {matched_assignment.title}* "
+                            f"has been cancelled.\nNo submission is required."
+                        )
+                        await self.gateway_client.send_text(
+                            to=matched_assignment.target_group_jid or settings.CLASS_GROUP_JID,
+                            text=cancel_msg,
+                        )
                     await assignment_repo.log_audit(
                         assignment_id=matched_assignment.id,
                         action="cancelled",
