@@ -4,6 +4,8 @@ import * as React from 'react';
 import { DashboardLayoutHeader } from '@/components/top-nav';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { BrandLogo } from '@/components/brand-logo';
+import { modelBrand, providerBrand, shortModelName } from '@/lib/ai-brands';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Icon } from '@/components/ui/icon';
@@ -129,18 +131,20 @@ export default function AIPage() {
           {loading ? <div className="h-24 animate-pulse rounded-lg bg-muted motion-reduce:animate-none" aria-label="Loading AI provider configuration" /> : !config ? <p role="alert" className="text-sm text-muted-foreground">Provider configuration is unavailable. Refresh to try again.</p> : (
             <div className="space-y-3">
               {!config.fallback_configuration_valid && <p role="alert" className="rounded-lg border border-status-away/40 bg-status-away/10 p-3 text-sm">The fallback configuration could not be parsed. Check the backend environment value.</p>}
-              {providers.map((provider, index) => (
-                <div key={`${provider.provider}-${index}`} className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border shadow-card p-4">
-                  <div className="flex min-w-0 items-center gap-3">
-                    <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-chirp-soft text-chirp-forest"><Icon name={provider.mock ? 'science' : 'smart_toy'} className="h-5 w-5" /></span>
-                    <div className="min-w-0">
-                      <p className="font-semibold">{index === 0 ? 'Primary' : `Fallback ${index}`} · {provider.provider}</p>
-                      <p className="break-all text-sm text-muted-foreground">{provider.model || 'Model not specified'}{provider.endpoint ? ` · ${provider.endpoint}` : ''}</p>
+              {providers.map((provider, index) => {
+                const maker = modelBrand(provider.model);
+                const host = providerBrand(provider.provider);
+                return (
+                  <div key={`${provider.provider}-${index}`} className="flex items-center gap-3 rounded-xl border border-border bg-background p-3">
+                    <BrandLogo brand={maker ?? host} fallback={provider.provider} size="md" />
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-sm font-semibold" title={provider.model ?? undefined}>{provider.model ? shortModelName(provider.model) : 'Model not specified'}</p>
+                      <p className="truncate text-xs text-muted-foreground">{index === 0 ? 'Primary' : `Fallback ${index}`} · {provider.provider}{provider.endpoint ? ` · ${provider.endpoint.replace(/^https?:\/\//, '')}` : ''}</p>
                     </div>
+                    <StatusDot status={provider.mock ? 'away' : provider.configured ? 'online' : 'offline'} label={provider.mock ? 'Mock' : provider.configured ? 'Key set' : 'Key missing'} />
                   </div>
-                  <div className="flex items-center gap-2"><StatusDot status={provider.mock ? 'away' : provider.configured ? 'online' : 'offline'} label={provider.mock ? 'Mock provider' : provider.configured ? 'Credential configured' : 'Credential missing'} /><Badge variant="outline">{index === 0 ? 'Primary' : `Fallback ${index}`}</Badge>{index > 1 && <Button variant="outline" size="icon" className="h-11 w-11" aria-label={`Move ${provider.provider} earlier`} onClick={() => moveFallback(index - 2, -1)}><Icon name="arrow_upward" className="h-4 w-4" /></Button>}{index > 0 && index < providers.length - 1 && <Button variant="outline" size="icon" className="h-11 w-11" aria-label={`Move ${provider.provider} later`} onClick={() => moveFallback(index - 1, 1)}><Icon name="arrow_downward" className="h-4 w-4" /></Button>}</div>
-                </div>
-              ))}
+                );
+              })}
               {testResult && <p role="status" className="text-sm text-chirp-forest">Latest successful connection check: {testResult.latency_ms} ms.</p>}
             </div>
           )}
