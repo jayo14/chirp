@@ -5,6 +5,7 @@ import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-quer
 import { FRESH } from '@/lib/query-client';
 import { DashboardLayoutHeader } from '@/components/top-nav';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { BreakdownChart } from '@/components/dashboard/breakdown-chart';
 import { Button } from '@/components/ui/button';
 import { Icon } from '@/components/ui/icon';
 import { Input } from '@/components/ui/input';
@@ -200,6 +201,18 @@ export default function AssignmentsPage() {
         <StatCard title="Pending review" value={metrics ? metrics.assignments.pending_review.toLocaleString() : '—'} icon="schedule" status="away" />
         <StatCard title="Rejected" value={metrics ? metrics.assignments.rejected.toLocaleString() : '—'} icon="cancel" status="offline" />
       </StatStrip>
+
+      <Card>
+        <CardHeader className="border-b border-line px-5 py-4"><CardTitle className="text-sm font-bold">Assignment outcomes</CardTitle></CardHeader>
+        <CardContent className="px-3 py-4 sm:px-5">
+          <BreakdownChart className="aspect-auto h-[200px] w-full" items={[
+            { key: 'detected', label: 'Detected', value: metrics?.assignments.total_detected ?? 0, color: 'hsl(var(--primary))' },
+            { key: 'published', label: 'Published', value: metrics?.assignments.published ?? 0, color: 'var(--status-online)' },
+            { key: 'pending', label: 'Pending review', value: metrics?.assignments.pending_review ?? 0, color: 'var(--status-away)' },
+            { key: 'rejected', label: 'Rejected', value: metrics?.assignments.rejected ?? 0, color: 'var(--status-offline)' },
+          ]} />
+        </CardContent>
+      </Card>
 
       <DataTable
         queryKey="assignments"
