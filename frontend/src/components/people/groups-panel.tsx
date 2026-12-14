@@ -61,7 +61,7 @@ export function GroupsPanel({ onServe }: { onServe: (group: WaGroup) => void }) 
     <div className="space-y-4">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="relative w-full sm:w-72">
-          <Search className="pointer-events-none absolute left-3 top-3 size-4 text-muted-foreground" />
+          <Search className="pointer-events-none absolute left-3 top-2.5 size-4 text-muted-foreground" />
           <Input type="search" aria-label="Search groups" placeholder="Search groups…" className="pl-9" value={search} onChange={(e) => setSearch(e.target.value)} />
         </div>
         <Button variant="outline" onClick={() => void refresh()} disabled={refreshing}><RefreshCw className={cn('size-4', refreshing && 'animate-spin')} />Refresh from WhatsApp</Button>

@@ -128,7 +128,7 @@ export function EntityPanel<T extends { id: string }>({ title, description, load
 
   return (
     <Card>
-      <CardHeader className="flex flex-wrap items-center justify-between gap-3">
+      <CardHeader className="flex flex-row space-y-0 flex-wrap items-center justify-between gap-3">
         <div><CardTitle>{title}</CardTitle>{description && <CardDescription>{description}</CardDescription>}</div>
         <div className="flex flex-wrap items-center gap-2">
           {filters && (

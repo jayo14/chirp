@@ -82,7 +82,7 @@ export default function AuditLogsPage() {
         <div className="px-6 pt-5">
           <div className="grid gap-3 md:grid-cols-4">
             <div className="relative">
-              <Icon name="search" className="pointer-events-none absolute left-3 top-3 size-4 text-muted-foreground" />
+              <Icon name="search" className="pointer-events-none absolute left-3 top-2.5 size-4 text-muted-foreground" />
               <Input
                 type="search"
                 aria-label="Search audit events"
@@ -115,7 +115,7 @@ export default function AuditLogsPage() {
             />
           </div>
         </div>
-        <CardHeader className="flex items-center justify-between">
+        <CardHeader className="flex flex-row space-y-0 items-center justify-between">
           <CardTitle>Audit Trail</CardTitle>
           <div className="flex gap-2">
             <Button variant="outline" onClick={() => void exportLogs()}>

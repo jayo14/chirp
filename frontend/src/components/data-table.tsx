@@ -235,12 +235,12 @@ export function DataTable<T, F extends string = string>({
   };
 
   const renderSkeletonRows = () => (
-    <TableBody>{[...Array(6)].map((_, i) => (
+    <>{[...Array(6)].map((_, i) => (
       <TableRow key={i} className="hover:bg-transparent">
         {columns.map((_, ci) => (<TableCell key={ci} className="h-12 px-4"><Skeleton className="h-4 w-3/4" /></TableCell>))}
         {rowActions && <TableCell key="actions" className="h-12 px-4 text-right"><Skeleton className="h-4 w-16" /></TableCell>}
       </TableRow>
-    ))}</TableBody>
+    ))}</>
   );
 
   const isLoading = externalLoading || query.isPending;
@@ -250,7 +250,7 @@ export function DataTable<T, F extends string = string>({
       <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-end">
         {columns.filter((c) => c.filterable || c.filterOptions).length > 0 && (
           <div className="relative w-full sm:w-64">
-            <Icon name="search" className="pointer-events-none absolute left-3 top-3 size-4 text-muted-foreground" />
+            <Icon name="search" className="pointer-events-none absolute left-3 top-2.5 size-4 text-muted-foreground" />
             <Input type="search" placeholder="Search…" value={search} onChange={(e) => setSearch(e.target.value)} className="pl-9" aria-label="Search table" />
           </div>
         )}

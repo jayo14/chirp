@@ -127,7 +127,7 @@ export default function QueuesPage() {
         </TabsList>
         <TabsContent value="jobs" className="space-y-5">
       <Card>
-        <CardHeader className="flex items-center justify-between">
+        <CardHeader className="flex flex-row space-y-0 items-center justify-between">
           <CardTitle>Job Queue</CardTitle>
           <Button variant="outline" size="sm" onClick={() => void loadJobs()}>
             <Icon name="autorenew" className="h-4 w-4" /> Refresh

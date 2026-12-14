@@ -133,7 +133,7 @@ export default function UsersPage() {
         </TabsList>
         <TabsContent value="admins">
       <Card>
-        <CardHeader className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-5 py-4">
+        <CardHeader className="flex flex-row space-y-0 flex-wrap items-center justify-between gap-3 border-b border-line px-5 py-4">
           <CardTitle className="text-sm font-bold">WhatsApp administrators</CardTitle>
           <DialogForm
             trigger={

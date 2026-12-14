@@ -113,7 +113,7 @@ export default function AIPage() {
       <AIProvidersPanel />
 
       <Card>
-        <CardHeader className="flex flex-wrap items-center justify-between gap-3">
+        <CardHeader className="flex flex-row space-y-0 flex-wrap items-center justify-between gap-3">
           <div><CardTitle>Environment provider (backstop)</CardTitle><CardDescription>Primary remains first; fallback order is persisted and applied by the backend. Credentials are never returned to this page.</CardDescription></div>
           {orderChanged && <Button onClick={() => void saveFallbackOrder()} disabled={savingOrder}>{savingOrder ? 'Saving…' : 'Save order'}</Button>}
         </CardHeader>
@@ -143,8 +143,8 @@ export default function AIPage() {
 
         </TabsContent>
         <TabsContent value="usage" className="space-y-5">
-      <Card><CardHeader className="flex flex-wrap items-center justify-between gap-3"><div><CardTitle>AI usage</CardTitle><CardDescription>Actual provider request metadata. No prompts or model responses are stored in this log.</CardDescription></div><div className="flex gap-1 rounded-xl border border-border p-1">{(['24h', '7d', '30d'] as const).map((value) => <Button key={value} variant={usageRange === value ? 'secondary' : 'ghost'} className=" px-3" aria-pressed={usageRange === value} onClick={() => setUsageRange(value)}>{value}</Button>)}</div></CardHeader><CardContent>
-        <StatStrip cols="grid-cols-1 sm:grid-cols-2 xl:grid-cols-4">
+      <Card><CardHeader className="flex flex-row space-y-0 flex-wrap items-center justify-between gap-3"><div><CardTitle>AI usage</CardTitle><CardDescription>Actual provider request metadata. No prompts or model responses are stored in this log.</CardDescription></div><div className="flex gap-1 rounded-xl border border-border p-1">{(['24h', '7d', '30d'] as const).map((value) => <Button key={value} variant={usageRange === value ? 'secondary' : 'ghost'} className=" px-3" aria-pressed={usageRange === value} onClick={() => setUsageRange(value)}>{value}</Button>)}</div></CardHeader><CardContent>
+        <StatStrip cols="grid-cols-2 xl:grid-cols-4">
           <StatCard title="Requests" value={usageLoading ? '—' : usageSummary?.request_count?.toLocaleString() ?? '0'} icon="description" />
           <StatCard title="Input tokens" value={usageLoading ? '—' : usageSummary?.input_tokens?.toLocaleString() ?? '0'} icon="input" />
           <StatCard title="Output tokens" value={usageLoading ? '—' : usageSummary?.output_tokens?.toLocaleString() ?? '0'} icon="output" />
