@@ -71,3 +71,6 @@ Thumbs.db
 
 # Design handoff files (reference only, never committed)
 chirp-designs*
+
+# Local session transcript
+Transcript.md
