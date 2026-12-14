@@ -1,5 +1,6 @@
 import logging
 import asyncio
+import time
 from typing import List, Optional
 from backend.app.core.config import settings
 from backend.app.core.exceptions import AIExtractionException
@@ -9,6 +10,18 @@ from backend.app.schemas.assignment import AssignmentClassification, ExtractedAs
 from backend.app.services.ai_usage_context import runtime_fallback_order
 
 logger = logging.getLogger(__name__)
+
+
+# When every provider has just failed, skip the AI for a while instead of making each message wait through the
+# retries and timeouts again (that is what made replies take a minute). Shared by all instances.
+_BREAKER_SECONDS = 120.0
+_TOTAL_BUDGET_SECONDS = 25.0
+_down_until = 0.0
+
+
+def reset_breaker() -> None:
+    global _down_until
+    _down_until = 0.0
 
 
 class FallbackAIProvider(AIProvider):
@@ -22,6 +35,20 @@ class FallbackAIProvider(AIProvider):
         self._emergency_fallback = MockAIProvider()
 
     async def _try_providers(self, fn, *args, **kwargs):
+        global _down_until
+        if settings.AI_PROVIDER.lower() != "mock" and time.monotonic() < _down_until:
+            raise AIExtractionException("AI providers are temporarily unavailable")
+        try:
+            return await asyncio.wait_for(self._run_chain(fn, *args, **kwargs), timeout=_TOTAL_BUDGET_SECONDS)
+        except asyncio.TimeoutError:
+            logger.warning("AI providers did not answer within %ss; skipping them for %ss", _TOTAL_BUDGET_SECONDS, _BREAKER_SECONDS)
+            _down_until = time.monotonic() + _BREAKER_SECONDS
+            raise AIExtractionException("AI providers timed out")
+        except AIExtractionException:
+            _down_until = time.monotonic() + _BREAKER_SECONDS
+            raise
+
+    async def _run_chain(self, fn, *args, **kwargs):
         providers = list(self.providers)
         saved_order = await runtime_fallback_order()
         if saved_order and len(providers) > 1:
