@@ -334,6 +334,31 @@ You don't have to type commands. Chirp answers to ordinary messages too:
 
 ---
 
+## 🔎 Monitoring AI usage and failures
+
+Every AI call is recorded in `ai_usage_logs` and in the backend log (`grep "AI call" `): provider, model, what it was for
+(`assignment_classification`, `assignment_extraction`, `workflow_planning`), tokens in and out, latency, the WhatsApp
+message that caused it and, when it failed, **why**:
+
+| Cause | Meaning | Who acts |
+|---|---|---|
+| `quota_exhausted` | Balance or quota used up | You: top up or add a provider (WhatsApp alert) |
+| `auth_failed` | API key rejected | You: replace the key (WhatsApp alert) |
+| `model_unavailable` | Model retired, renamed or not found | You: pick another model (WhatsApp alert) |
+| `not_configured` | No API key set | You (WhatsApp alert) |
+| `rate_limited` | Too many requests right now | Waits; Chirp retries and fails over |
+| `timeout`, `network`, `server_error` | Provider slow, unreachable or down | Waits |
+| `bad_response` | Reply wasn't usable JSON (its tokens are still counted) | Check the prompt/model |
+| `circuit_open`, `budget_timeout` | Chirp skipped or gave up on the AI to stay fast | See the failures before it |
+
+Read it at `GET /api/v1/admin/ai-usage/summary?range=24h` (failures by cause, usage per model, recent errors) and
+`GET /api/v1/admin/ai-usage?success=false&error_category=quota_exhausted&message_id=...`. Admins get one WhatsApp alert per
+problem every `AI_ALERT_COOLDOWN_HOURS` (default 3; adjustable in Dashboard → Settings → Bot behaviour). While the AI is down Chirp reads text messages itself; it stops
+waiting on providers for 2 minutes after they all fail, and never waits longer than `AI_CALL_BUDGET_SECONDS` (default 45).
+Messages with no assignment cue (chatter) are not sent to the AI at all.
+
+---
+
 ## 🧪 Running Tests
 
 Chirp includes a thorough unit and integration test suite covering intent classification, multimodal extraction, deadline and timezone calculations, admin workflows, announcement formatting, weekly digests, and webhook idempotency.

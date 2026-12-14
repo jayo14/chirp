@@ -262,6 +262,8 @@ export const backend = {
   },
 
   // Settings and audit logs
+  listTunables: () => api.get('/api/v1/admin/tunables'),
+  setTunable: (key: string, value: number | null) => api.put(`/api/v1/admin/tunables/${encodeURIComponent(key)}`, { value }),
   listSettings: () => api.get('/api/v1/admin/settings'),
   setSetting: (key: string, value: string, description?: string) =>
     api.post('/api/v1/admin/settings', { key, value, description }),

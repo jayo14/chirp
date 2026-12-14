@@ -16,6 +16,7 @@ import { ConfirmDialog, DialogForm } from '@/components/dialog-form';
 import { DataTable, MonoIdCell, StatusDotCell } from '@/components/data-table';
 import { DialogField } from '@/components/dialog-fields';
 import { SecretField } from '@/components/secret-field';
+import { TunableSettings } from '@/components/tunable-settings';
 import { AdminResourceWorkbench } from '@/components/admin-resource-workbench';
 
 type SettingDraft = { key: string; value: string; description: string; isSecret: boolean };
@@ -199,12 +200,16 @@ export default function SettingsPage() {
           onOpenChange={(open) => { setDialogOpen(open); if (!open) { setDraft(emptyDraft()); setEditing(false); } }}
         />
       } />
-      <Tabs defaultValue="config" className="space-y-5">
+      <Tabs defaultValue="behaviour" className="space-y-5">
         <TabsList>
+          <TabsTrigger value="behaviour">Bot behaviour</TabsTrigger>
           <TabsTrigger value="config">Configuration</TabsTrigger>
           <TabsTrigger value="flags">Feature flags</TabsTrigger>
           <TabsTrigger value="limits">Rate limits</TabsTrigger>
         </TabsList>
+        <TabsContent value="behaviour" className="space-y-5">
+          <TunableSettings />
+        </TabsContent>
         <TabsContent value="config" className="space-y-5">
       <Card>
         <CardHeader><CardTitle>Configuration</CardTitle></CardHeader>

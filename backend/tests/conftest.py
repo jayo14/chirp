@@ -28,6 +28,14 @@ def reset_ai_breaker():
 
 
 @pytest.fixture(autouse=True)
+def reset_ai_alerts():
+    from backend.app.services import ai_alerts
+    ai_alerts.reset()
+    yield
+    ai_alerts.reset()
+
+
+@pytest.fixture(autouse=True)
 def no_reply_debounce(monkeypatch):
     monkeypatch.setattr(settings, "REPLY_DEBOUNCE_SECONDS", 0)
 

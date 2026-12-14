@@ -28,8 +28,12 @@ class GeminiAIProvider(AIProvider):
     ) -> AssignmentClassification:
         if not self.api_key:
             if self.strict:
+                await record_ai_provider_call(provider="gemini", model=self.model, feature="assignment_classification", success=False,
+                    latency_ms=0, error=RuntimeError("API key is missing"))
                 raise AIExtractionException("Gemini API key is missing")
             if settings.APP_ENV in ["production", "staging"]:
+                await record_ai_provider_call(provider="gemini", model=self.model, feature="assignment_classification", success=False,
+                    latency_ms=0, error=RuntimeError("API key is missing"))
                 raise AIExtractionException("AI_API_KEY is required in production environment.")
             return await self.fallback.classify_message(text, has_media)
 
@@ -75,13 +79,14 @@ Return ONLY a valid JSON object matching this schema:
                 raw_text = data["candidates"][0]["content"]["parts"][0]["text"]
                 parsed = parse_clean_json(raw_text)
                 result = AssignmentClassification(**parsed)
-                await record_ai_provider_call(provider="gemini", model=self.model, feature="assignment_classification", success=True,
+                await record_ai_provider_call(provider="gemini", model=self.model, feature="assignment_classification", success=True, prompt_chars=len(prompt or ""),
                     latency_ms=round((time.perf_counter() - started) * 1000),
                     input_tokens=usage.get("promptTokenCount"), output_tokens=usage.get("candidatesTokenCount"))
                 return result
         except Exception as e:
             await record_ai_provider_call(provider="gemini", model=self.model, feature="assignment_classification",
                 success=False, latency_ms=round((time.perf_counter() - started) * 1000),
+                error=e, attempts=getattr(e, "chirp_attempts", 1), prompt_chars=len(prompt or ""),
                 input_tokens=usage.get("promptTokenCount"), output_tokens=usage.get("candidatesTokenCount"))
             logger.error("Gemini API classification failed (%s)", type(e).__name__)
             if self.strict or settings.APP_ENV in ["production", "staging"] or settings.AI_PROVIDER != "mock":
@@ -97,8 +102,12 @@ Return ONLY a valid JSON object matching this schema:
     ) -> ExtractedAssignmentInfo:
         if not self.api_key:
             if self.strict:
+                await record_ai_provider_call(provider="gemini", model=self.model, feature="assignment_extraction", success=False,
+                    latency_ms=0, error=RuntimeError("API key is missing"))
                 raise AIExtractionException("Gemini API key is missing")
             if settings.APP_ENV in ["production", "staging"]:
+                await record_ai_provider_call(provider="gemini", model=self.model, feature="assignment_extraction", success=False,
+                    latency_ms=0, error=RuntimeError("API key is missing"))
                 raise AIExtractionException("AI_API_KEY is required in production environment.")
             return await self.fallback.extract_assignment(
                 text, media_base64, mime_type, extracted_doc_text
@@ -160,13 +169,14 @@ Return ONLY a valid JSON object matching this schema:
                 raw_text = data["candidates"][0]["content"]["parts"][0]["text"]
                 parsed = parse_clean_json(raw_text)
                 result = ExtractedAssignmentInfo(**parsed)
-                await record_ai_provider_call(provider="gemini", model=self.model, feature="assignment_extraction", success=True,
+                await record_ai_provider_call(provider="gemini", model=self.model, feature="assignment_extraction", success=True, prompt_chars=len(prompt or ""),
                     latency_ms=round((time.perf_counter() - started) * 1000),
                     input_tokens=usage.get("promptTokenCount"), output_tokens=usage.get("candidatesTokenCount"))
                 return result
         except Exception as e:
             await record_ai_provider_call(provider="gemini", model=self.model, feature="assignment_extraction",
                 success=False, latency_ms=round((time.perf_counter() - started) * 1000),
+                error=e, attempts=getattr(e, "chirp_attempts", 1), prompt_chars=len(prompt or ""),
                 input_tokens=usage.get("promptTokenCount"), output_tokens=usage.get("candidatesTokenCount"))
             logger.error("Gemini API extraction failed (%s)", type(e).__name__)
             if self.strict or settings.APP_ENV in ["production", "staging"] or settings.AI_PROVIDER != "mock":
@@ -177,6 +187,8 @@ Return ONLY a valid JSON object matching this schema:
 
     async def plan_workflow(self, goal: str, actions: dict[str, str]) -> list[str]:
         if not self.api_key:
+            await record_ai_provider_call(provider="gemini", model=self.model, feature="workflow_planning", success=False,
+                latency_ms=0, error=RuntimeError("API key is missing"))
             raise AIExtractionException("Gemini API key is missing")
         url = f"https://generativelanguage.googleapis.com/v1beta/models/{self.model}:generateContent"
         payload = {

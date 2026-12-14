@@ -605,6 +605,41 @@ class SettingOut(BaseModel):
     updated_at: Optional[datetime] = None
 
 
+class TunableUpdate(BaseModel):
+    value: Optional[float] = None  # null restores the default
+
+
+@router.get("/tunables")
+async def list_tunables(db: AsyncSession = Depends(get_db)):
+    from backend.app.services import runtime_settings
+
+    return await runtime_settings.describe(db)
+
+
+@router.put("/tunables/{key}", dependencies=[Depends(require_role("super_admin"))])
+async def update_tunable(key: str, req: TunableUpdate, request: Request, db: AsyncSession = Depends(get_db)):
+    from backend.app.services import runtime_settings
+
+    tunable = runtime_settings.TUNABLES.get(key)
+    if tunable is None:
+        raise HTTPException(status_code=404, detail="Unknown setting")
+    repo = SettingsRepository(db)
+    if req.value is None:
+        await repo.delete(tunable.setting_key)
+    else:
+        try:
+            value = tunable.parse(req.value)
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc))
+        await repo.set(tunable.setting_key, f"{value:g}", tunable.label)
+    await record_admin_event(
+        db, actor=actor_from_request(request), action="setting.updated", entity_type="setting",
+        entity_id=tunable.setting_key, details={"value": req.value},
+    )
+    await db.commit()
+    return next(r for r in await runtime_settings.describe(db) if r["key"] == key)
+
+
 @router.get("/settings", response_model=List[SettingOut])
 async def list_settings(db: AsyncSession = Depends(get_db)):
     from backend.app.models.settings import BotSetting
