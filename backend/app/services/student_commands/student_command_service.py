@@ -66,7 +66,10 @@ class StudentCommandService:
                 "you shared by mistake."
             )
 
-        if cmd in ["upcoming", "assignments"] or any(k in lower for k in ["what do we have", "due date", "deadline"]):
+        if cmd in ["upcoming", "assignments"] or any(k in lower for k in [
+            "what do we have", "due date", "deadline", "do we have", "any assignment", "any upcoming", "what assignment",
+            "what homework", "are there any", "is there any", "list assignment", "show assignment", "what is due",
+        ]):
             now_utc = datetime.now(timezone.utc)
             upcoming = await assignment_repo.list_active_upcoming(now_utc)
             if not upcoming:

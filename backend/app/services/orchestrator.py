@@ -30,7 +30,7 @@ from backend.app.services.command_links import bot_number, link
 from backend.app.services.class_routing import class_group_for_course
 from backend.app.services import chat_format
 from backend.app.services.assignment_extraction.heuristics import (
-    find_course_codes, heuristic_extract, normalise_course, UNKNOWN_COURSE,
+    find_course_codes, heuristic_extract, looks_like_question, normalise_course, UNKNOWN_COURSE,
 )
 
 logger = logging.getLogger(__name__)
@@ -241,7 +241,7 @@ class WhatsAppOrchestrator:
                 if quick is not None:
                     return quick
 
-            elif not is_admin and not payload.media and self.student_command_service.is_student_query(text_content, is_forwarded=payload.isForwarded):
+            if not payload.media and self.student_command_service.is_student_query(text_content, is_forwarded=payload.isForwarded):
                 student_reply = await self.student_command_service.handle_query(
                     sender_jid=payload.senderJid,
                     text=text_content,
@@ -337,6 +337,14 @@ class WhatsAppOrchestrator:
                         "assignment_id": recent_pending.id,
                         "short_code": recent_pending.short_code,
                     }
+
+        # 4c. A question about assignments is answered (above) or ignored, never saved as an assignment.
+        if text_content and not payload.media and not payload.isForwarded and looks_like_question(text_content):
+            if can_command:
+                await self.gateway_client.send_text(
+                    to=payload.chatJid, text=chat_format.not_an_assignment(), quoted_message_id=payload.messageId)
+            await session.commit()
+            return {"status": "ignored", "reason": "ordinary_conversation"}
 
         # 5. Detect Assignment Intent
         try:
@@ -619,7 +627,7 @@ class WhatsAppOrchestrator:
         pending = await assignment_repo.find_recent_pending_from_sender(
             sender_jid=payload.senderJid, chat_jid=payload.chatJid, window_seconds=settings.FOLLOWUP_MERGE_SECONDS)
         text = (payload.full_text or "").strip()
-        if pending is None or not text or len(text) > 600 or payload.isForwarded:
+        if pending is None or not text or len(text) > 600 or payload.isForwarded or looks_like_question(text):
             return None
         codes = find_course_codes(text)
         known = normalise_course(pending.course_code)

@@ -33,6 +33,21 @@ def find_course_codes(text: str) -> List[str]:
     return found
 
 
+_QUESTION_START = re.compile(
+    r"^\s*(?:(?:thank(?:s| you)|ok(?:ay)?|please|pls|hello|hi|hey|good \w+)[\s,.!-]*)*"
+    r"(do|does|did|is|are|was|were|will|can|could|should|have|has|any|anyone|anybody|who|what|when|where|which|how|why)\b",
+    re.I,
+)
+
+
+def looks_like_question(text: str) -> bool:
+    """Someone asking about assignments ("Do we have assignment to submit?") is not announcing one."""
+    clean = (text or "").strip()
+    if not clean or len(clean) > 200:
+        return False
+    return clean.endswith("?") or bool(_QUESTION_START.match(clean))
+
+
 def normalise_course(code: Optional[str]) -> str:
     return re.sub(r"[\s-]+", "", (code or "")).upper()
 
