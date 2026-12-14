@@ -14,11 +14,13 @@ export default async function DashboardLayout({
 }: {
   children: React.ReactNode;
 }) {
-  const user = await sessionUser((await cookies()).get(SESSION_COOKIE)?.value);
+  const cookieStore = await cookies();
+  const user = await sessionUser(cookieStore.get(SESSION_COOKIE)?.value);
+  const defaultOpen = cookieStore.get('sidebar_state')?.value !== 'false';
   return (
     <Providers>
       <QueryProvider>
-      <DashboardShell userKey={user?.email || 'dashboard-admin'} userName={user?.name || user?.email || 'Admin'} userRole={user?.role || 'admin'}>
+      <DashboardShell userKey={user?.email || 'dashboard-admin'} userName={user?.name || user?.email || 'Admin'} userRole={user?.role || 'admin'} defaultOpen={defaultOpen}>
       {children}
       </DashboardShell>
       </QueryProvider>

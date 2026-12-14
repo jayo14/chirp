@@ -47,6 +47,14 @@
 
     --font-sans: var(--font-figtree);
     --font-heading: var(--font-nunito);
+    --sidebar-background: 60 14% 97%;
+    --sidebar-foreground: 150 14% 9%;
+    --sidebar-primary: 148 55% 24%;
+    --sidebar-primary-foreground: 0 0% 100%;
+    --sidebar-accent: 106 40% 93%;
+    --sidebar-accent-foreground: 148 55% 20%;
+    --sidebar-border: 60 6% 90%;
+    --sidebar-ring: 148 55% 30%;
   }
 
   .dark {
@@ -85,6 +93,14 @@
 
     --status-online: #3FBF72;
     --status-idle: #5E6A62;
+    --sidebar-background: 150 10% 5%;
+    --sidebar-foreground: 60 10% 96%;
+    --sidebar-primary: 142 45% 38%;
+    --sidebar-primary-foreground: 0 0% 100%;
+    --sidebar-accent: 148 25% 16%;
+    --sidebar-accent-foreground: 106 45% 80%;
+    --sidebar-border: 150 6% 17%;
+    --sidebar-ring: 142 45% 45%;
   }
 }
 
