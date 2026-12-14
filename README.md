@@ -320,6 +320,16 @@ Class representatives and administrators can manage assignments directly inside 
 | `/assignments` | List recently tracked assignments | `/assignments` |
 | `/help` | Display command cheat sheet | `/help` |
 
+### Plain-language replies
+
+You don't have to type commands. Chirp answers to ordinary messages too:
+
+- **Send or forward an assignment** (text, photo or file). A burst of messages about the same course becomes one assignment and gets one reply.
+- **Deadline missing?** Chirp asks once. Reply with `today 5pm`, `tomorrow`, `friday` or `20 Dec`.
+- **`yes` / `no`** approves or rejects the assignment waiting for review. Reply directly to a card to pick a specific one when several are waiting.
+- **Anyone's post in a class group** is saved with a reminder prepared, but nothing reaches the class and no reminder is sent until an admin approves it.
+- If the AI providers are down, Chirp still reads the course, title and deadline from the text.
+
 > *Note: Only WhatsApp numbers registered in `INITIAL_ADMIN_JIDS` or added via the admin table are authorized to execute administrative commands.*
 
 ---
