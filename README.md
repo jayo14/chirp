@@ -353,7 +353,7 @@ message that caused it and, when it failed, **why**:
 
 Read it at `GET /api/v1/admin/ai-usage/summary?range=24h` (failures by cause, usage per model, recent errors) and
 `GET /api/v1/admin/ai-usage?success=false&error_category=quota_exhausted&message_id=...`. Admins get one WhatsApp alert per
-problem every `AI_ALERT_COOLDOWN_HOURS` (default 3). While the AI is down Chirp reads text messages itself; it stops
+problem every `AI_ALERT_COOLDOWN_HOURS` (default 3; adjustable in Dashboard → Settings → Bot behaviour). While the AI is down Chirp reads text messages itself; it stops
 waiting on providers for 2 minutes after they all fail, and never waits longer than `AI_CALL_BUDGET_SECONDS` (default 45).
 Messages with no assignment cue (chatter) are not sent to the AI at all.
 

@@ -249,3 +249,32 @@ def test_cloudflare_requires_account_url():
         catalog.effective_base_url("cloudflare", None)
     url = "https://api.cloudflare.com/client/v4/accounts/abc/ai/v1"
     assert catalog.effective_base_url("cloudflare", url) == url
+
+
+async def test_tunables_api_roundtrip(test_session):
+    from httpx import ASGITransport, AsyncClient
+
+    from backend.app.core.database import get_db
+    from backend.app.main import app
+
+    async def override_db():
+        yield test_session
+
+    app.dependency_overrides[get_db] = override_db
+    try:
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+            rows = (await client.get("/api/v1/admin/tunables", headers=H)).json()
+            assert {r["key"] for r in rows} == {"AI_CALL_BUDGET_SECONDS", "AI_ALERT_COOLDOWN_HOURS", "FOLLOWUP_MERGE_SECONDS"}
+            assert not any(r["customised"] for r in rows)
+
+            res = await client.put("/api/v1/admin/tunables/AI_CALL_BUDGET_SECONDS", json={"value": 20}, headers=H)
+            assert res.status_code == 200 and res.json()["value"] == 20 and res.json()["customised"]
+
+            res = await client.put("/api/v1/admin/tunables/AI_CALL_BUDGET_SECONDS", json={"value": 1}, headers=H)
+            assert res.status_code == 422
+            assert (await client.put("/api/v1/admin/tunables/NOPE", json={"value": 1}, headers=H)).status_code == 404
+
+            res = await client.put("/api/v1/admin/tunables/AI_CALL_BUDGET_SECONDS", json={"value": None}, headers=H)
+            assert res.json()["customised"] is False
+    finally:
+        app.dependency_overrides.clear()
