@@ -132,9 +132,9 @@ export function EntityPanel<T extends { id: string }>({ title, description, load
         <div><CardTitle>{title}</CardTitle>{description && <CardDescription>{description}</CardDescription>}</div>
         <div className="flex flex-wrap items-center gap-2">
           {filters && (
-            <Select value={filter} onValueChange={(v) => { setFilter(v); setPage(1); }}>
+            <Select value={filter || '__all'} onValueChange={(v) => { setFilter(v === '__all' ? '' : v); setPage(1); }}>
               <SelectTrigger aria-label={`Filter ${title}`} className="w-44"><SelectValue placeholder="All" /></SelectTrigger>
-              <SelectContent><SelectItem value="">All</SelectItem>{filters.map((f) => <SelectItem key={f.value} value={f.value}>{f.label}</SelectItem>)}</SelectContent>
+              <SelectContent><SelectItem value="__all">All</SelectItem>{filters.map((f) => <SelectItem key={f.value} value={f.value}>{f.label}</SelectItem>)}</SelectContent>
             </Select>
           )}
           {createFields && onCreate && <Button onClick={() => setCreating(true)}><Icon name="add" className="mr-2 h-4 w-4" />{createLabel ?? 'Add'}</Button>}

@@ -257,10 +257,10 @@ export function DataTable<T, F extends string = string>({
         {columns.filter((c) => c.filterable || c.filterOptions).map((column) => (
           <div key={column.key} className="w-full sm:w-44">
             {column.filterOptions ? (
-              <Select value={filters[String(column.key)] ?? ''} onValueChange={(value) => handleFilter(String(column.key), value ?? '')}>
+              <Select value={filters[String(column.key)] || '__all'} onValueChange={(value) => handleFilter(String(column.key), value === '__all' ? '' : value ?? '')}>
                 <SelectTrigger className="w-full" aria-label={`Filter by ${column.header}`}><SelectValue placeholder={column.header} /></SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="">All {column.header.toLowerCase()}</SelectItem>
+                  <SelectItem value="__all">All {column.header.toLowerCase()}</SelectItem>
                   {column.filterOptions.map((opt) => (<SelectItem key={opt.value} value={opt.value}>{opt.label}</SelectItem>))}
                 </SelectContent>
               </Select>

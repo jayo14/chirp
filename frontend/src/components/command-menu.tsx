@@ -3,11 +3,10 @@
 import * as React from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useRouter } from 'next/navigation';
-import { Dialog as BaseDialog } from '@base-ui/react/dialog';
+import { CommandDialog, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from '@/components/ui/command';
 import { Icon } from '@/components/ui/icon';
 import { ALL_NAV_ITEMS } from '@/components/nav-config';
 import { backend } from '@/lib/api';
-import { cn } from '@/lib/utils';
 
 interface Result { key: string; label: string; detail?: string; icon: string; href: string }
 
@@ -15,7 +14,6 @@ export function CommandMenu({ open, onOpenChange }: { open: boolean; onOpenChang
   const router = useRouter();
   const [query, setQuery] = React.useState('');
   const [term, setTerm] = React.useState(''); // debounced copy of the query
-  const [index, setIndex] = React.useState(0);
 
   React.useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -25,7 +23,7 @@ export function CommandMenu({ open, onOpenChange }: { open: boolean; onOpenChang
     return () => window.removeEventListener('keydown', onKey);
   }, [open, onOpenChange]);
 
-  React.useEffect(() => { if (!open) { setQuery(''); setTerm(''); setIndex(0); } }, [open]);
+  React.useEffect(() => { if (!open) { setQuery(''); setTerm(''); } }, [open]);
 
   React.useEffect(() => {
     const timer = window.setTimeout(() => setTerm(query.trim()), 250);
@@ -50,43 +48,27 @@ export function CommandMenu({ open, onOpenChange }: { open: boolean; onOpenChang
 
   const go = (result: Result | undefined) => { if (!result) return; onOpenChange(false); router.push(result.href); };
 
-  const onKeyDown = (event: React.KeyboardEvent) => {
-    if (event.key === 'ArrowDown') { event.preventDefault(); setIndex((i) => Math.min(i + 1, all.length - 1)); }
-    else if (event.key === 'ArrowUp') { event.preventDefault(); setIndex((i) => Math.max(i - 1, 0)); }
-    else if (event.key === 'Enter') { event.preventDefault(); go(all[index]); }
-  };
-
-  const row = (result: Result, i: number) => (
-    <button key={result.key} type="button" onClick={() => go(result)} onMouseMove={() => setIndex(i)} role="option" aria-selected={i === index}
-      className={cn('flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm outline-none', i === index && 'bg-muted')}>
+  const item = (result: Result) => (
+    <CommandItem key={result.key} value={result.key} onSelect={() => go(result)} className="gap-3">
       <Icon name={result.icon} className="size-4 text-muted-foreground" />
-      <span className="min-w-0 flex-1"><span className="block truncate font-medium">{result.label}</span>{result.detail && <span className="block truncate text-xs capitalize text-muted-foreground">{result.detail}</span>}</span>
-    </button>
+      <span className="min-w-0 flex-1">
+        <span className="block truncate font-medium">{result.label}</span>
+        {result.detail && <span className="block truncate text-xs capitalize text-muted-foreground">{result.detail}</span>}
+      </span>
+    </CommandItem>
   );
 
   return (
-    <BaseDialog.Root open={open} onOpenChange={onOpenChange}>
-      <BaseDialog.Portal>
-        <BaseDialog.Backdrop className="fixed inset-0 z-[60] bg-black/40 backdrop-blur-[2px] transition-opacity data-[ending-style]:opacity-0 data-[starting-style]:opacity-0" />
-        <BaseDialog.Popup aria-label="Command menu" onKeyDown={onKeyDown}
-          className="fixed left-1/2 top-[14vh] z-[60] w-[calc(100%-2rem)] max-w-xl -translate-x-1/2 overflow-hidden rounded-2xl border border-border bg-popover shadow-pop outline-none transition-all duration-150 data-[ending-style]:scale-95 data-[starting-style]:scale-95 data-[ending-style]:opacity-0 data-[starting-style]:opacity-0">
-          <BaseDialog.Title className="sr-only">Search the dashboard</BaseDialog.Title>
-          <div className="flex items-center gap-3 border-b border-border px-4">
-            <Icon name="search" className="size-4 text-muted-foreground" />
-            <input autoFocus value={query} onChange={(e) => { setQuery(e.target.value); setIndex(0); }} placeholder="Jump to a page or search records…" aria-label="Search"
-              className="h-14 flex-1 bg-transparent text-[15px] outline-none placeholder:text-muted-foreground/70" />
-            <kbd className="rounded-md border border-border px-1.5 py-0.5 text-[11px] text-muted-foreground">Esc</kbd>
-          </div>
-          <div role="listbox" className="max-h-[50vh] overflow-y-auto p-2">
-            {pages.length > 0 && <p className="px-3 pb-1 pt-2 text-xs font-medium text-muted-foreground">Pages</p>}
-            {pages.map((r, i) => row(r, i))}
-            {query.trim().length >= 2 && <p className="px-3 pb-1 pt-3 text-xs font-medium text-muted-foreground">Records</p>}
-            {records.map((r, i) => row(r, pages.length + i))}
-            {query.trim().length >= 2 && !loading && records.length === 0 && <p className="px-3 py-3 text-sm text-muted-foreground">No matching records found.</p>}
-            {loading && <p className="px-3 py-3 text-sm text-muted-foreground">Searching…</p>}
-          </div>
-        </BaseDialog.Popup>
-      </BaseDialog.Portal>
-    </BaseDialog.Root>
+    <CommandDialog open={open} onOpenChange={onOpenChange} shouldFilter={false}>
+      {/* Pages are filtered here and records come from the server, so cmdk's own filtering is switched off. */}
+      <CommandInput value={query} onValueChange={setQuery} placeholder="Jump to a page or search records…" aria-label="Search" />
+      <CommandList>
+        {pages.length > 0 && <CommandGroup heading="Pages">{pages.map(item)}</CommandGroup>}
+        {records.length > 0 && <CommandGroup heading="Records">{records.map(item)}</CommandGroup>}
+        {query.trim().length >= 2 && !loading && records.length === 0 && <p className="px-4 py-3 text-sm text-muted-foreground">No matching records found.</p>}
+        {loading && <p className="px-4 py-3 text-sm text-muted-foreground">Searching…</p>}
+        {pages.length === 0 && query.trim().length < 2 && <CommandEmpty>No pages match.</CommandEmpty>}
+      </CommandList>
+    </CommandDialog>
   );
 }
