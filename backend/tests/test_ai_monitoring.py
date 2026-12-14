@@ -227,3 +227,39 @@ async def test_usage_summary_shows_causes_models_and_recent_failures(api, test_s
     assert len(only_failures["items"]) == 1 and only_failures["items"][0]["error_category"] == "rate_limited"
     by_message = (await api.get("/api/v1/admin/ai-usage?message_id=ok-1", headers=H)).json()
     assert len(by_message["items"]) == 1 and by_message["items"][0]["success"] is True
+
+
+# ---- dashboard-tunable settings -------------------------------------------------------------
+
+async def test_tunables_default_then_override(test_session):
+    from backend.app.core.config import settings
+    from backend.app.services import runtime_settings as rs
+    from backend.app.repositories.settings_repo import SettingsRepository
+
+    assert await rs.get(test_session, "FOLLOWUP_MERGE_SECONDS") == settings.FOLLOWUP_MERGE_SECONDS
+    await SettingsRepository(test_session).set("tune.FOLLOWUP_MERGE_SECONDS", "90")
+    assert await rs.get(test_session, "FOLLOWUP_MERGE_SECONDS") == 90
+    await SettingsRepository(test_session).set("tune.FOLLOWUP_MERGE_SECONDS", "garbage")
+    assert await rs.get(test_session, "FOLLOWUP_MERGE_SECONDS") == settings.FOLLOWUP_MERGE_SECONDS
+    await SettingsRepository(test_session).set("tune.AI_CALL_BUDGET_SECONDS", "99999")  # out of range
+    assert await rs.get(test_session, "AI_CALL_BUDGET_SECONDS") == settings.AI_CALL_BUDGET_SECONDS
+
+
+def test_tunable_validation():
+    import pytest
+    from backend.app.services.runtime_settings import TUNABLES
+
+    t = TUNABLES["AI_CALL_BUDGET_SECONDS"]
+    assert t.parse("30") == 30
+    for bad in ("1", "abc", "nan", "inf", None):
+        with pytest.raises(ValueError):
+            t.parse(bad)
+
+
+async def test_alert_cooldown_is_configurable():
+    from backend.app.services import ai_alerts
+
+    ai_alerts.reset()
+    assert ai_alerts._due("k", 3) is True
+    assert ai_alerts._due("k", 3) is False
+    assert ai_alerts._due("k", 0) is True  # cooldown 0 = always alert

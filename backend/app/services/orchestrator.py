@@ -24,7 +24,7 @@ from backend.app.services.admin_commands.command_service import AdminCommandServ
 from backend.app.services.student_commands.student_command_service import StudentCommandService
 from backend.app.integrations.whatsapp_gateway import WhatsAppGatewayClient
 from backend.app.core.exceptions import AIExtractionException
-from backend.app.services import ai_alerts, ai_errors
+from backend.app.services import ai_alerts, ai_errors, runtime_settings
 from backend.app.services.ai_usage_context import ai_usage_scope, feature_is_enabled, record_ai_provider_call
 from backend.app.services import class_signup_service
 from backend.app.services.group_directory import group_directory
@@ -362,7 +362,7 @@ class WhatsAppOrchestrator:
                         self.detection_service.detect_assignment_intent(
                             text=(text_content or (extracted_doc_text or "")[:2000]),
                             has_media=bool(payload.media),
-                        ), "assignment_classification")
+                        ), "assignment_classification", session)
         except Exception as e:
             logger.error(f"Classification failed for message {payload.messageId}: {type(e).__name__}: {e}")
             await self._alert_ai_problems(usage, admin_repo)
@@ -497,7 +497,7 @@ class WhatsAppOrchestrator:
                         media_base64=media_b64,
                         mime_type=mime,
                         extracted_doc_text=extracted_doc_text,
-                    ), "assignment_extraction")
+                    ), "assignment_extraction", session)
         except Exception as e:
             logger.error(f"AI extraction failed for message {payload.messageId}: {type(e).__name__}: {e}. Falling back to reading the text directly.")
             await self._alert_ai_problems(usage, admin_repo)
@@ -571,9 +571,9 @@ class WhatsAppOrchestrator:
 
     # ------------------------------------------------------------------------------------------------------
 
-    async def _within_budget(self, call, feature: str):
-        """Wait for an AI call at most AI_CALL_BUDGET_SECONDS, however many providers it tries."""
-        budget = settings.AI_CALL_BUDGET_SECONDS
+    async def _within_budget(self, call, feature: str, session=None):
+        """Wait for an AI call at most the dashboard's AI time budget, however many providers it tries."""
+        budget = await runtime_settings.get(session, "AI_CALL_BUDGET_SECONDS")
         try:
             return await asyncio.wait_for(call, timeout=budget)
         except asyncio.TimeoutError:
@@ -586,7 +586,9 @@ class WhatsAppOrchestrator:
         """Tell admins about AI failures that need a person (quota, key, retired model). Never raises."""
         try:
             if usage is not None and usage.problems:
-                await ai_alerts.alert_admins(self.gateway_client, admin_repo, usage.problems)
+                await ai_alerts.alert_admins(
+                    self.gateway_client, admin_repo, usage.problems,
+                    cooldown_hours=await runtime_settings.get(admin_repo.session, "AI_ALERT_COOLDOWN_HOURS"))
         except Exception as exc:
             logger.warning("AI alert failed (%s)", type(exc).__name__)
 
@@ -658,7 +660,7 @@ class WhatsAppOrchestrator:
     ) -> Optional[dict]:
         """Fold a follow-up message from the same sender into the assignment they just sent. None = not a follow-up."""
         pending = await assignment_repo.find_recent_pending_from_sender(
-            sender_jid=payload.senderJid, chat_jid=payload.chatJid, window_seconds=settings.FOLLOWUP_MERGE_SECONDS)
+            sender_jid=payload.senderJid, chat_jid=payload.chatJid, window_seconds=await runtime_settings.get(session, "FOLLOWUP_MERGE_SECONDS"))
         text = (payload.full_text or "").strip()
         if pending is None or not text or len(text) > 600 or payload.isForwarded or looks_like_question(text):
             return None

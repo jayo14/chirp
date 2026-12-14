@@ -6,7 +6,7 @@ AI_ALERT_COOLDOWN_HOURS.
 """
 import logging
 import time
-from typing import Dict, Iterable, Tuple
+from typing import Dict, Iterable, Optional, Tuple
 
 from backend.app.core.config import settings
 from backend.app.services import ai_errors
@@ -37,10 +37,10 @@ def reset() -> None:
     _last_sent.clear()
 
 
-def _due(key: str) -> bool:
+def _due(key: str, cooldown_hours: float) -> bool:
     now = time.monotonic()
     last = _last_sent.get(key)
-    if last is not None and now - last < settings.AI_ALERT_COOLDOWN_HOURS * 3600:
+    if last is not None and now - last < cooldown_hours * 3600:
         return False
     _last_sent[key] = now
     return True
@@ -64,9 +64,10 @@ def build_alert(problems: Iterable[Tuple[str, str, ai_errors.ErrorInfo]]) -> str
     )
 
 
-async def alert_admins(gateway, admin_repo, problems) -> int:
+async def alert_admins(gateway, admin_repo, problems, cooldown_hours: Optional[float] = None) -> int:
     """Send the alert for problems that are due; returns how many admins were told."""
-    fresh = [p for p in problems if _due(f"{p[0]}|{p[1]}|{p[2].category}")]
+    hours = settings.AI_ALERT_COOLDOWN_HOURS if cooldown_hours is None else cooldown_hours
+    fresh = [p for p in problems if _due(f"{p[0]}|{p[1]}|{p[2].category}", hours)]
     if not fresh:
         return 0
     text = build_alert(fresh)
