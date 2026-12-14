@@ -182,3 +182,48 @@ def test_alert_text_is_readable_and_names_the_fix():
     from backend.app.services.ai_errors import ErrorInfo
     text = ai_alerts.build_alert([("gemini", "gemini-2.0", ErrorInfo("model_unavailable", 404, "gone"))])
     assert "model retired or not found" in text and "Choose a current model" in text and "gemini-2.0" in text
+
+
+# ---- what the dashboard reads --------------------------------------------------------------------------------------
+
+from httpx import ASGITransport, AsyncClient
+
+from backend.app.core.database import get_db
+from backend.app.main import app
+
+H = {"X-Admin-API-Key": settings.ADMIN_API_KEY}
+
+
+@pytest.fixture
+async def api(test_session):
+    async def override_db():
+        yield test_session
+    app.dependency_overrides[get_db] = override_db
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as c:
+        yield c
+    app.dependency_overrides.clear()
+
+
+@pytest.mark.asyncio
+async def test_usage_summary_shows_causes_models_and_recent_failures(api, test_session, fake_http):
+    fake_http(lambda request: httpx.Response(200, json=GOOD))
+    with ai_usage_scope(test_session, message_id="ok-1"):
+        await provider().classify_message("CSC 301 assignment")
+    fake_http(lambda request: httpx.Response(429, json={"error": {"message": "Rate limit reached"}}))
+    with ai_usage_scope(test_session, message_id="bad-1"):
+        with pytest.raises(AIExtractionException):
+            await provider().classify_message("hello")
+    await test_session.commit()
+
+    summary = (await api.get("/api/v1/admin/ai-usage/summary?range=24h", headers=H)).json()
+    assert summary["request_count"] == 2 and summary["failed_requests"] == 1
+    assert summary["failures_by_cause"][0]["category"] == "rate_limited" and summary["failures_by_cause"][0]["count"] == 1
+    (model,) = summary["by_model"]
+    assert model["provider"] == "deepseek" and model["requests"] == 2 and model["failures"] == 1 and model["input_tokens"] == 120
+    (failure,) = summary["recent_failures"]
+    assert failure["http_status"] == 429 and failure["attempts"] == 3 and failure["message_id"] == "bad-1"
+
+    only_failures = (await api.get("/api/v1/admin/ai-usage?error_category=rate_limited", headers=H)).json()
+    assert len(only_failures["items"]) == 1 and only_failures["items"][0]["error_category"] == "rate_limited"
+    by_message = (await api.get("/api/v1/admin/ai-usage?message_id=ok-1", headers=H)).json()
+    assert len(by_message["items"]) == 1 and by_message["items"][0]["success"] is True
