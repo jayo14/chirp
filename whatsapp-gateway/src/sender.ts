@@ -2,6 +2,7 @@ import { WASocket } from '@whiskeysockets/baileys';
 import pino from 'pino';
 import axios from 'axios';
 import { CONFIG } from './config.js';
+import { recall, remember, resolveRecipient } from './chat-memory.js';
 import { SendMediaMessageRequest, SendMessageResponse, SendTextMessageRequest } from './types.js';
 
 const logger = pino({ level: CONFIG.logLevel });
@@ -13,6 +14,19 @@ export class MessageSender {
     this.getSocket = socketGetter;
   }
 
+  /** The message to quote: the real one when remembered, otherwise a stand-in built from the text we were given. */
+  private quotedMessage(socket: WASocket, chat: string, id?: string, text?: string): any | undefined {
+    if (!id) return undefined;
+    const known = recall(id);
+    if (known) return known;
+    if (!text) return undefined;
+    const me = (socket.user?.id || '').replace(/:\d+@/, '@');
+    return {
+      key: { remoteJid: chat, id, fromMe: true, participant: chat.endsWith('@g.us') ? me : undefined },
+      message: { conversation: text },
+    };
+  }
+
   public async sendText(req: SendTextMessageRequest): Promise<SendMessageResponse> {
     const socket = this.getSocket();
     if (!socket) {
@@ -20,15 +34,18 @@ export class MessageSender {
     }
 
     try {
+      const to = resolveRecipient(req.to);
       const options: any = {};
-      if (req.quotedMessageId) {
-        // Can be used if quoted message is referenced
-      }
+      const quoted = this.quotedMessage(socket, to, req.quotedMessageId, req.quotedText);
+      if (quoted) options.quoted = quoted;
 
-      const sent = await socket.sendMessage(req.to, { text: req.text }, options);
+      const content: any = { text: req.text };
+      if (req.mentions?.length) content.mentions = req.mentions;
+      const sent = await socket.sendMessage(to, content, options);
+      remember(sent);
       const messageId = sent?.key?.id;
 
-      logger.info({ to: req.to, messageId }, 'Sent text message');
+      logger.info({ to, messageId }, 'Sent text message');
       return { success: true, messageId: messageId || undefined };
     } catch (err: any) {
       logger.error({ to: req.to, error: err.message }, 'Failed to send text message');
@@ -55,6 +72,7 @@ export class MessageSender {
       }
 
       let sent: any;
+      req.to = resolveRecipient(req.to);
 
       if (req.mediaType === 'image') {
         sent = await socket.sendMessage(req.to, {
@@ -70,6 +88,7 @@ export class MessageSender {
         });
       }
 
+      remember(sent);
       const messageId = sent?.key?.id;
       logger.info({ to: req.to, messageId, mediaType: req.mediaType }, 'Sent media message');
       return { success: true, messageId: messageId || undefined };

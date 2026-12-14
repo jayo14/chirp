@@ -37,6 +37,10 @@ export interface SendTextMessageRequest {
   to: string;
   text: string;
   quotedMessageId?: string;
+  /** Used when the quoted message is no longer in memory (for example after a restart). */
+  quotedText?: string;
+  /** JIDs to @-mention; the text should contain `@<number>` for each. */
+  mentions?: string[];
 }
 
 export interface SendMediaMessageRequest {

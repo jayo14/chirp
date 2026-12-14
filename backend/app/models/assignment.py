@@ -61,6 +61,9 @@ class Assignment(Base, UUIDMixin, TimestampMixin):
 
     published_message_id = Column(String(100), nullable=True)
     published_at = Column(DateTime(timezone=True), nullable=True)
+    # The latest announcement or reminder Chirp posted for this assignment, so later questions can point back to it.
+    last_announced_message_id = Column(String(100), nullable=True)
+    last_announced_at = Column(DateTime(timezone=True), nullable=True)
 
     # Relationships
     sources = relationship("AssignmentSource", back_populates="assignment", cascade="all, delete-orphan")

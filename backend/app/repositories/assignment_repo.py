@@ -252,6 +252,21 @@ class AssignmentRepository:
         result = await self.session.execute(stmt)
         return list(result.scalars().all())
 
+    async def recently_announced(self, group_jid: str, since: datetime, course_code: Optional[str] = None) -> Optional[Assignment]:
+        """The assignment most recently announced or reminded in a group, optionally for one course."""
+        rows = (await self.session.execute(
+            select(Assignment).where(
+                Assignment.target_group_jid == group_jid,
+                Assignment.last_announced_at.is_not(None), Assignment.last_announced_at >= since,
+                Assignment.last_announced_message_id.is_not(None),
+                Assignment.status.in_([AssignmentStatus.PUBLISHED, AssignmentStatus.UPDATED]),
+            ).order_by(Assignment.last_announced_at.desc())
+        )).scalars().all()
+        if course_code:
+            wanted = course_code.replace(" ", "").upper()
+            rows = [a for a in rows if a.course_code.replace(" ", "").upper() == wanted]
+        return rows[0] if rows else None
+
     async def find_matching_active_assignment(
         self, course_code: str
     ) -> Optional[Assignment]:

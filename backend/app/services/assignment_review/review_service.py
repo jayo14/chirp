@@ -13,6 +13,7 @@ from backend.app.repositories.notification_repo import NotificationRepository
 from backend.app.services.assignment_publishing.publishing_service import PublishingService
 from backend.app.services.notifications.notification_service import NotificationService
 from backend.app.services.deadline_management.deadline_service import DeadlineService
+from backend.app.services.command_links import bot_number, link
 
 logger = logging.getLogger(__name__)
 
@@ -37,7 +38,7 @@ class ReviewService:
             publishing_service=self.publishing_service,
         )
 
-    def format_admin_review_notification(self, assignment: Assignment) -> str:
+    def format_admin_review_notification(self, assignment: Assignment, number: Optional[str] = None) -> str:
         deadline_str = self.deadline_service.format_deadline_for_display(assignment.deadline_at)
         warning_str = "⚠️ *Warning: Deadline needs clarification!*" if assignment.deadline_clarification_needed else ""
 
@@ -57,9 +58,9 @@ class ReviewService:
             f"{q_lines}\n\n"
             f"━━━━━━━━━━━━━━━━━━━\n"
             f"⚙️ *Admin Actions:*\n"
-            f"• Approve: `/approve {assignment.short_code}`\n"
-            f"• Reject: `/reject {assignment.short_code}`\n"
-            f"• Edit: `/edit {assignment.short_code} title=... deadline=YYYY-MM-DD`\n"
+            f"👉 Tap to approve: {link(number, f'/approve {assignment.short_code}')}\n"
+            f"👉 Tap to reject: {link(number, f'/reject {assignment.short_code}')}\n"
+            f"✏️ Edit: `/edit {assignment.short_code} title=... deadline=YYYY-MM-DD`\n"
         )
         return msg.strip()
 
@@ -69,7 +70,7 @@ class ReviewService:
         admin_repo: AdminRepository,
     ) -> None:
         admin_jids = await admin_repo.get_all_active_admin_jids(settings.admin_jid_list)
-        review_text = self.format_admin_review_notification(assignment)
+        review_text = self.format_admin_review_notification(assignment, await bot_number())
 
         for admin_jid in admin_jids:
             try:

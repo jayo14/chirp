@@ -25,12 +25,16 @@ class WhatsAppGatewayClient:
         to: str,
         text: str,
         quoted_message_id: Optional[str] = None,
+        quoted_text: Optional[str] = None,
+        mentions: Optional[list] = None,
     ) -> Dict[str, Any]:
         url = f"{self.base_url}/send/text"
         payload = {
             "to": to,
             "text": text,
             "quotedMessageId": quoted_message_id,
+            "quotedText": quoted_text,
+            "mentions": mentions or None,
         }
 
         try:

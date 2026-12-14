@@ -4,6 +4,7 @@ import { CONFIG } from './config.js';
 import { extractMediaFromMessage } from './media-handler.js';
 import { unwrapActualMessage, resolveSenderJid } from './message-utils.js';
 import { IncomingWhatsAppMessage } from './types.js';
+import { learnAlias, remember } from './chat-memory.js';
 import { WebhookClient } from './webhook-client.js';
 
 const logger = pino({ level: CONFIG.logLevel });
@@ -26,6 +27,8 @@ export class MessageHandler {
 
     const isGroup = !!isJidGroup(remoteJid);
     const senderJid = resolveSenderJid(msg.key as any, isGroup);
+    remember(msg);
+    if (!isGroup) learnAlias(senderJid, remoteJid);
 
     // Recursively unwrap ephemeral, view-once, and document-with-caption wrappers
     const messageContent = unwrapActualMessage(msg.message);

@@ -106,17 +106,15 @@ class NotificationService:
                     await notification_repo.cancel_for_assignment(notification.assignment_id)
                     return False
 
-                text = self.format_24h_reminder(assignment)
-                res = await self.gateway_client.send_text(
-                    to=notification.target_jid,
-                    text=text,
-                )
-                if res.get("success"):
-                    await notification_repo.mark_sent(notification.id, datetime.now(timezone.utc))
-                    return True
-                else:
-                    await notification_repo.mark_failed(notification.id, res.get("error", "Gateway send failed"))
+                try:
+                    first_id = await self.publishing_service.send_reminder(assignment, notification.target_jid)
+                except Exception as exc:
+                    await notification_repo.mark_failed(notification.id, str(exc))
                     return False
+                assignment.last_announced_message_id = first_id or assignment.last_announced_message_id
+                assignment.last_announced_at = datetime.now(timezone.utc)
+                await notification_repo.mark_sent(notification.id, datetime.now(timezone.utc))
+                return True
 
             elif notification.notification_type == NotificationType.WEEKLY_DIGEST:
                 now_utc = datetime.now(timezone.utc)

@@ -96,6 +96,52 @@ class PublishingService:
         )
         return message.strip()
 
+    def format_reminder_header(self, assignment: Assignment) -> str:
+        course_line = f"{assignment.course_code}"
+        if assignment.course_title:
+            course_line += f" – {assignment.course_title}"
+        deadline_str = self.deadline_service.format_deadline_for_display(assignment.deadline_at)
+        return (
+            f"⏰ *ASSIGNMENT REMINDER*\n\n"
+            f"*Course:* {course_line}\n"
+            f"*Deadline:* {deadline_str}\n\n"
+            f"The assignment is below, and the deadline is close. Please submit on time."
+        )
+
+    def format_reminder_questions(self, assignment: Assignment) -> str:
+        parts = [f"*{assignment.title}*"]
+        if assignment.questions:
+            parts.append("\n".join(
+                q.strip() if q.strip()[:2].rstrip(".)").isdigit() else f"{i}. {q.strip()}"
+                for i, q in enumerate(assignment.questions, 1)
+            ))
+        elif assignment.description:
+            parts.append(assignment.description.strip())
+        if assignment.submission_instructions:
+            parts.append(f"_Submit: {assignment.submission_instructions.strip()}_")
+        return "\n\n".join(parts)
+
+    async def send_reminder(self, assignment: Assignment, group_jid: str) -> Optional[str]:
+        """One reminder in the group: course and deadline first, then the questions (text), then any images or files.
+
+        Returns the id of the first message so later questions can point back to it.
+        """
+        header = await self.gateway_client.send_text(to=group_jid, text=self.format_reminder_header(assignment))
+        if not header.get("success"):
+            raise RuntimeError(header.get("error") or "Gateway failed to send the reminder")
+        first_id = header.get("messageId")
+        body = await self.gateway_client.send_text(to=group_jid, text=self.format_reminder_questions(assignment))
+        if not body.get("success"):
+            logger.warning(f"Reminder questions for {assignment.short_code} were not delivered: {body.get('error')}")
+        for att in assignment.attachments or []:
+            try:
+                url, b64 = await self._resolve_media_payload(att)
+                kind = "document" if "pdf" in (att.mime_type or "").lower() or not (att.mime_type or "").startswith("image/") else "image"
+                await self.gateway_client.send_media(to=group_jid, media_type=kind, file_url=url, media_base64=b64, file_name=att.file_name)
+            except Exception as exc:
+                logger.warning(f"Reminder attachment {att.file_name} for {assignment.short_code} was not sent: {exc}")
+        return first_id
+
     def format_update_announcement(self, assignment: Assignment, update_reason: str) -> str:
         course_line = f"{assignment.course_code}"
         if assignment.course_title:
@@ -174,6 +220,8 @@ class PublishingService:
         assignment.status = AssignmentStatus.PUBLISHED
         assignment.published_message_id = published_msg_id
         assignment.published_at = datetime.now(timezone.utc)
+        assignment.last_announced_message_id = published_msg_id
+        assignment.last_announced_at = assignment.published_at
         await assignment_repo.session.flush()
 
         await assignment_repo.log_audit(

@@ -1,6 +1,6 @@
 import re
 import logging
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Optional
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -25,6 +25,7 @@ from backend.app.integrations.whatsapp_gateway import WhatsAppGatewayClient
 from backend.app.services.ai_usage_context import ai_usage_scope, feature_is_enabled
 from backend.app.services import class_signup_service
 from backend.app.services.group_directory import group_directory
+from backend.app.services.command_links import bot_number, link
 from backend.app.services.class_routing import class_group_for_course
 
 logger = logging.getLogger(__name__)
@@ -66,6 +67,16 @@ class WhatsAppOrchestrator:
         self.student_command_service = student_command_service or StudentCommandService(
             deadline_service=self.deadline_service
         )
+
+    _ASK_WORDS = re.compile(r"\b(assignment|homework|deadline|due|submit|submission|question|where|what|when|which|send|resend|repost)\b", re.I)
+
+    @classmethod
+    def _asks_about_assignment(cls, text: str) -> bool:
+        clean = (text or "").strip()
+        if not clean or len(clean) > 200 or clean[:1] in "/!":
+            return False
+        asking = "?" in clean or bool(re.search(r"\b(anyone|who has|please (send|resend|repost)|drop|share)\b", clean, re.I))
+        return asking and bool(cls._ASK_WORDS.search(clean)) and bool(re.search(r"assignment|homework|deadline|due|submit|submission|question|project|test|quiz", clean, re.I))
 
     async def handle_incoming_message(
         self,
@@ -118,8 +129,30 @@ class WhatsAppOrchestrator:
         # 2. Convert timestamp
         source_ts = datetime.fromtimestamp(payload.timestamp, tz=timezone.utc)
 
-        # 3. Handle Admin commands and Student queries in private chat
         text_content = payload.full_text
+
+        # 2b. A classmate asks about an assignment Chirp announced recently: point them to that message, don't repeat it.
+        if payload.isGroup and not payload.media and not payload.isForwarded and self._asks_about_assignment(text_content):
+            code = re.search(r"\b([A-Za-z]{2,4})\s?(\d{3,4})\b", text_content)
+            announced = await assignment_repo.recently_announced(
+                payload.chatJid, datetime.now(timezone.utc) - timedelta(hours=36),
+                course_code=f"{code.group(1)}{code.group(2)}" if code else None)
+            if announced:
+                who = payload.senderJid.partition("@")[0]
+                await self.gateway_client.send_text(
+                    to=payload.chatJid,
+                    text=f"@{who} it's in the message above ⬆️ ({announced.course_code}: due {self.deadline_service.format_deadline_for_display(announced.deadline_at)}).",
+                    quoted_message_id=announced.last_announced_message_id,
+                    quoted_text=f"{announced.course_code} {announced.title}",
+                    mentions=[payload.senderJid],
+                )
+                await assignment_repo.create_source(
+                    message_id=payload.messageId, chat_jid=payload.chatJid, sender_jid=payload.senderJid, sender_name=payload.senderName,
+                    is_group=True, is_forwarded=False, raw_text=payload.text, raw_caption=payload.caption, source_timestamp=source_ts)
+                await session.commit()
+                return {"status": "pointed_to_announcement", "assignment_id": announced.id}
+
+        # 3. Handle Admin commands and Student queries in private chat
         if not payload.isGroup:
             is_admin = await admin_repo.is_admin(payload.senderJid, settings.admin_jid_list)
             # Admins of a class group Chirp is in are recognised too, but only for that class.
@@ -143,11 +176,14 @@ class WhatsAppOrchestrator:
                         class_scope=None if is_admin else class_scope,
                     )
                 else:
+                    number = await bot_number()
                     where = "Chirp admin" if is_admin else "group admin of a class Chirp serves"
                     reply_text = (
                         f"👋 Hi! I'm Chirp. You're recognised as a {where}.\n\n"
-                        "I track assignments posted in your class group. Send `/help` to see what you can do here, "
-                        "or `/pending` to review assignments waiting for approval."
+                        "I track assignments posted in your class group. Send me an assignment (text, photo or file) and "
+                        "I'll save it and remind the class a day before it's due.\n\n"
+                        f"👉 Tap for commands: {link(number, '/help')}\n"
+                        f"👉 Tap to review pending: {link(number, '/pending')}"
                     )
                 await self.gateway_client.send_text(
                     to=payload.chatJid,
@@ -452,6 +488,25 @@ class WhatsAppOrchestrator:
         )
 
         await session.commit()
+
+        # An admin who hands Chirp an assignment in private has already reviewed it: save, publish and schedule the reminder.
+        known_groups = {g.get('jid') for g in (await group_directory.groups(self.gateway_client) or [])} if not payload.isGroup else set()
+        if not payload.isGroup and assignment.target_group_jid in known_groups and not needs_clarif:
+            sender_is_admin = await admin_repo.is_admin(payload.senderJid, settings.admin_jid_list)
+            if not sender_is_admin:
+                sender_is_admin = assignment.target_group_jid in await group_directory.admin_groups(
+                    self.gateway_client, payload.senderJid, {assignment.target_group_jid})
+            if sender_is_admin:
+                ok, note = await self.review_service.approve_assignment(
+                    identifier=assignment.short_code, admin_jid=payload.senderJid,
+                    assignment_repo=assignment_repo, notification_repo=notification_repo)
+                await session.commit()
+                await self.gateway_client.send_text(
+                    to=payload.chatJid,
+                    text=f"{note}\n\nI'll remind the class a day before it's due. To change something: `/edit {assignment.short_code} title=... deadline=YYYY-MM-DD`",
+                    quoted_message_id=payload.messageId)
+                return {"status": "published_for_admin" if ok else "queued_for_review", "assignment_id": assignment.id,
+                        "short_code": assignment.short_code, "course": assignment.course_code}
 
         # Send private review notification to administrators
         await self.review_service.notify_admins_for_review(

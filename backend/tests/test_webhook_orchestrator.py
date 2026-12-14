@@ -154,6 +154,7 @@ async def test_multi_image_media_grouping(test_session, mock_gateway_client):
     assert res2["assignment_id"] == assign_id
 
     # Verify assignment has 2 attachments in DB
+    test_session.expire_all()  # read what was written, not a copy cached earlier in this session
     assign_repo = AssignmentRepository(test_session)
     assign = await assign_repo.get_by_id(assign_id)
     assert len(assign.attachments) == 2
