@@ -81,6 +81,10 @@ class Settings(BaseSettings):
     # "submission today") becomes one assignment and one reply instead of one reply per message.
     REPLY_DEBOUNCE_SECONDS: float = 6.0
     FOLLOWUP_MERGE_SECONDS: int = 180
+    # Longest one message may wait on the AI (across every provider) before Chirp reads it without AI.
+    AI_CALL_BUDGET_SECONDS: float = 45.0
+    # Minimum hours between WhatsApp alerts to admins about the same AI problem.
+    AI_ALERT_COOLDOWN_HOURS: float = 3.0
     WEEKLY_DIGEST_DAY: str = "sunday"
     WEEKLY_DIGEST_TIME: str = "17:00"
     SCHEDULER_INTERVAL_SECONDS: int = 60

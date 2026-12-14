@@ -23,7 +23,9 @@ from backend.app.services.deadline_management.deadline_service import DeadlineSe
 from backend.app.services.admin_commands.command_service import AdminCommandService
 from backend.app.services.student_commands.student_command_service import StudentCommandService
 from backend.app.integrations.whatsapp_gateway import WhatsAppGatewayClient
-from backend.app.services.ai_usage_context import ai_usage_scope, feature_is_enabled
+from backend.app.core.exceptions import AIExtractionException
+from backend.app.services import ai_alerts, ai_errors
+from backend.app.services.ai_usage_context import ai_usage_scope, feature_is_enabled, record_ai_provider_call
 from backend.app.services import class_signup_service
 from backend.app.services.group_directory import group_directory
 from backend.app.services.command_links import bot_number, link
@@ -347,14 +349,17 @@ class WhatsAppOrchestrator:
             return {"status": "ignored", "reason": "ordinary_conversation"}
 
         # 5. Detect Assignment Intent
+        usage = None
         try:
-            with ai_usage_scope(session):
-                classification = await self.detection_service.detect_assignment_intent(
-                    text=(text_content or (extracted_doc_text or "")[:2000]),
-                    has_media=bool(payload.media),
-                )
+            with ai_usage_scope(session, message_id=payload.messageId) as usage:
+                classification = await self._within_budget(
+                    self.detection_service.detect_assignment_intent(
+                        text=(text_content or (extracted_doc_text or "")[:2000]),
+                        has_media=bool(payload.media),
+                    ), "assignment_classification")
         except Exception as e:
-            logger.error(f"Classification failed for message {payload.messageId}: {str(e)}")
+            logger.error(f"Classification failed for message {payload.messageId}: {type(e).__name__}: {e}")
+            await self._alert_ai_problems(usage, admin_repo)
             lower_text = text_content.lower() if text_content else ""
             keywords = ["assignment", "homework", "due date", "submission", "deadline", "submit", "project"]
             is_candidate = bool(payload.media) or any(k in lower_text for k in keywords)
@@ -477,16 +482,19 @@ class WhatsAppOrchestrator:
             media_b64 = None
             mime = None
 
+        usage = None
         try:
-            with ai_usage_scope(session):
-                extracted_info, deadline_utc, needs_clarif = await self.extraction_service.extract(
-                    text=text_content,
-                    media_base64=media_b64,
-                    mime_type=mime,
-                    extracted_doc_text=extracted_doc_text,
-                )
+            with ai_usage_scope(session, message_id=payload.messageId) as usage:
+                extracted_info, deadline_utc, needs_clarif = await self._within_budget(
+                    self.extraction_service.extract(
+                        text=text_content,
+                        media_base64=media_b64,
+                        mime_type=mime,
+                        extracted_doc_text=extracted_doc_text,
+                    ), "assignment_extraction")
         except Exception as e:
             logger.error(f"AI extraction failed for message {payload.messageId}: {type(e).__name__}: {e}. Falling back to reading the text directly.")
+            await self._alert_ai_problems(usage, admin_repo)
             source_text = text_content or (extracted_doc_text or "")[:2000]
             extracted_info = heuristic_extract(source_text, self.deadline_service)
             deadline_utc, _ = self.deadline_service.parse_deadline(extracted_info.deadline_iso)
@@ -556,6 +564,25 @@ class WhatsAppOrchestrator:
         }
 
     # ------------------------------------------------------------------------------------------------------
+
+    async def _within_budget(self, call, feature: str):
+        """Wait for an AI call at most AI_CALL_BUDGET_SECONDS, however many providers it tries."""
+        budget = settings.AI_CALL_BUDGET_SECONDS
+        try:
+            return await asyncio.wait_for(call, timeout=budget)
+        except asyncio.TimeoutError:
+            await record_ai_provider_call(
+                provider="chain", model="-", feature=feature, success=False, latency_ms=round(budget * 1000),
+                error_info=ai_errors.ErrorInfo(ai_errors.BUDGET_TIMEOUT, message=f"The AI did not answer within {budget:g}s"))
+            raise AIExtractionException("The AI did not answer in time")
+
+    async def _alert_ai_problems(self, usage, admin_repo: AdminRepository) -> None:
+        """Tell admins about AI failures that need a person (quota, key, retired model). Never raises."""
+        try:
+            if usage is not None and usage.problems:
+                await ai_alerts.alert_admins(self.gateway_client, admin_repo, usage.problems)
+        except Exception as exc:
+            logger.warning("AI alert failed (%s)", type(exc).__name__)
 
     def _card_already_sent(self, assignment) -> bool:
         created = assignment.created_at

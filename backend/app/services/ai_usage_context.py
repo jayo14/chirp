@@ -1,7 +1,7 @@
 import logging
 from contextlib import contextmanager
 from contextvars import ContextVar, Token
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from decimal import Decimal, ROUND_HALF_UP
 from typing import Any, Optional
 
@@ -20,6 +20,8 @@ class UsageContext:
     session: AsyncSession
     prompt_version: Optional[int] = None
     message_id: Optional[str] = None
+    # Failures in this request that an admin has to act on (quota, key, retired model): see ai_alerts.
+    problems: list = field(default_factory=list)
 
 
 _usage_context: ContextVar[Optional[UsageContext]] = ContextVar("chirp_ai_usage_context", default=None)
@@ -28,9 +30,10 @@ _usage_context: ContextVar[Optional[UsageContext]] = ContextVar("chirp_ai_usage_
 @contextmanager
 def ai_usage_scope(session: AsyncSession, message_id: Optional[str] = None):
     """Calls made inside are logged on this session, tagged with the WhatsApp message that caused them."""
-    token: Token = _usage_context.set(UsageContext(session=session, message_id=message_id))
+    context = UsageContext(session=session, message_id=message_id)
+    token: Token = _usage_context.set(context)
     try:
-        yield
+        yield context
     finally:
         _usage_context.reset(token)
 
@@ -90,6 +93,8 @@ async def record_ai_provider_call(
         info = error_info or (classify_error(error) if error is not None else None)
         context = _usage_context.get()
         message_id = context.message_id if context else None
+        if info is not None and context is not None and info.needs_action:
+            context.problems.append((provider, model, info))
         if info is not None:
             logger.warning(
                 "AI call failed provider=%s model=%s feature=%s category=%s http=%s attempts=%s latency_ms=%s "

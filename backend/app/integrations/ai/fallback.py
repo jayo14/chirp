@@ -7,7 +7,8 @@ from backend.app.core.exceptions import AIExtractionException
 from backend.app.integrations.ai.base import AIProvider
 from backend.app.integrations.ai.mock import MockAIProvider
 from backend.app.schemas.assignment import AssignmentClassification, ExtractedAssignmentInfo
-from backend.app.services.ai_usage_context import runtime_fallback_order
+from backend.app.services import ai_errors
+from backend.app.services.ai_usage_context import record_ai_provider_call, runtime_fallback_order
 
 logger = logging.getLogger(__name__)
 
@@ -37,12 +38,18 @@ class FallbackAIProvider(AIProvider):
     async def _try_providers(self, fn, *args, **kwargs):
         global _down_until
         if settings.AI_PROVIDER.lower() != "mock" and time.monotonic() < _down_until:
+            await record_ai_provider_call(
+                provider="chain", model="-", feature="chain", success=False, latency_ms=0,
+                error_info=ai_errors.ErrorInfo(ai_errors.CIRCUIT_OPEN, message="Skipped: every provider failed moments ago"))
             raise AIExtractionException("AI providers are temporarily unavailable")
         try:
             return await asyncio.wait_for(self._run_chain(fn, *args, **kwargs), timeout=_TOTAL_BUDGET_SECONDS)
         except asyncio.TimeoutError:
             logger.warning("AI providers did not answer within %ss; skipping them for %ss", _TOTAL_BUDGET_SECONDS, _BREAKER_SECONDS)
             _down_until = time.monotonic() + _BREAKER_SECONDS
+            await record_ai_provider_call(
+                provider="chain", model="-", feature="chain", success=False, latency_ms=round(_TOTAL_BUDGET_SECONDS * 1000),
+                error_info=ai_errors.ErrorInfo(ai_errors.BUDGET_TIMEOUT, message=f"No provider answered within {_TOTAL_BUDGET_SECONDS:g}s"))
             raise AIExtractionException("AI providers timed out")
         except AIExtractionException:
             _down_until = time.monotonic() + _BREAKER_SECONDS
