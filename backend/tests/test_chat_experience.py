@@ -329,3 +329,30 @@ async def test_a_real_announcement_still_works_when_the_ai_is_down(ai_down, test
     assert res["status"] == "queued_for_review" and res["course"] == "CSC 301"
     card = sent_to(mock_gateway_client, ADMIN)
     assert len(card) == 1 and "Tomorrow, 5:00 PM" in card[0] and "Unparsed" not in card[0]
+
+
+# ---- no tokens for chatter --------------------------------------------------------------------------------------------
+
+@pytest.mark.asyncio
+async def test_chatter_without_assignment_cues_never_calls_the_ai(chirp, test_session):
+    spy = AsyncMock()
+    chirp.detection_service = spy
+    for text in ["lol see you guys", "who has a charger", "thanks everyone", "😂😂😂", "good morning class"]:
+        res = await chirp.handle_incoming_message(msg(text, sender=STUDENT, group=True), test_session)
+        assert res["status"] == "ignored"
+    spy.detect_assignment_intent.assert_not_called()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("text", [
+    "CSC 301 stack thing, check the portal", "Prof said we should submit the write up", "deadline moved to friday",
+    "Lecturer wants the report by 5pm", "Attach the diagrams and send it before Monday",
+])
+async def test_messages_with_a_cue_still_reach_the_ai(chirp, test_session, text):
+    from backend.app.schemas.assignment import AssignmentClassification
+    spy = AsyncMock()
+    spy.detect_assignment_intent.return_value = AssignmentClassification(
+        is_assignment_candidate=False, classification_type="ordinary_conversation", confidence=0.9)
+    chirp.detection_service = spy
+    await chirp.handle_incoming_message(msg(text, sender=STUDENT, group=True), test_session)
+    spy.detect_assignment_intent.assert_awaited_once()
