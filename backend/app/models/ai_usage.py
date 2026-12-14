@@ -10,6 +10,8 @@ class AIUsageLog(Base, UUIDMixin, TimestampMixin):
         Index("ix_ai_usage_created_at", "created_at"),
         Index("ix_ai_usage_provider_model", "provider", "model"),
         Index("ix_ai_usage_feature", "feature"),
+        Index("ix_ai_usage_error_category", "error_category"),
+        Index("ix_ai_usage_message_id", "message_id"),
     )
 
     provider = Column(String(80), nullable=False)
@@ -23,3 +25,10 @@ class AIUsageLog(Base, UUIDMixin, TimestampMixin):
     cost_currency = Column(String(12), nullable=True)
     pricing_version = Column(Integer, nullable=True)
     prompt_version = Column(Integer, nullable=True)
+    # Why a call failed (blank when it succeeded) and what it was for.
+    error_category = Column(String(40), nullable=True)
+    error_message = Column(String(400), nullable=True)
+    http_status = Column(Integer, nullable=True)
+    attempts = Column(Integer, nullable=True)
+    message_id = Column(String(100), nullable=True)  # the WhatsApp message that triggered the call
+    prompt_chars = Column(Integer, nullable=True)  # request size, to explain unexpectedly large token counts
