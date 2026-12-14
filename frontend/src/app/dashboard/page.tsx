@@ -75,7 +75,7 @@ export default async function OverviewPage({ searchParams }: { searchParams: Pro
     <div className="space-y-5">
       {pageHeader}
 
-      <StatStrip cols="grid-cols-1 gap-3 min-[800px]:grid-cols-3 min-[1100px]:grid-cols-6" aria-label="Current overview metrics">
+      <StatStrip cols="grid-cols-1 sm:grid-cols-2 lg:grid-cols-3" aria-label="Current overview metrics">
         {stats.map((stat) => (
           <StatCard
             key={stat.label}
@@ -83,7 +83,7 @@ export default async function OverviewPage({ searchParams }: { searchParams: Pro
             value={stat.value.toLocaleString()}
             icon={stat.icon}
             status={stat.status}
-            className="min-h-[108px]"
+            
           />
         ))}
       </StatStrip>

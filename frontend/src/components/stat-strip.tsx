@@ -1,7 +1,8 @@
 'use client';
 
 import * as React from 'react';
-import { Card } from '@/components/ui/card';
+import { Badge } from '@/components/ui/badge';
+import { Card, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
 import { Icon } from '@/components/ui/icon';
 import { cn } from '@/lib/utils';
 
@@ -29,33 +30,30 @@ const STATUS_DOT: Record<string, string> = {
   idle: 'bg-[var(--status-idle)]',
 };
 
-/** Stripe-style metric card: quiet label, large tabular number, optional delta chip. */
+/** Metric card in the shadcn dashboard style: quiet label, large tabular number, small icon and status. */
 export function StatCard({ title, value, subtitle, icon, trend, status, live = false, className }: StatCardProps) {
   return (
-    <Card className={cn('flex flex-col gap-3 p-5 transition-shadow hover:shadow-pop', className)}>
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <p className="truncate text-[13px] font-medium text-muted-foreground">{title}</p>
-          {subtitle && <p className="mt-0.5 truncate text-xs text-muted-foreground/70">{subtitle}</p>}
-        </div>
-        {icon && <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-chirp-soft text-chirp-forest"><Icon name={icon} className="size-[18px]" /></span>}
-      </div>
-      <div className="flex items-end justify-between gap-2">
-        <div className="flex items-baseline gap-2">
-          <span className="font-heading text-[30px] font-extrabold leading-none tracking-tight tabular-nums">{value}</span>
+    <Card className={cn(className)}>
+      <CardHeader className="relative space-y-1 pb-4">
+        <CardDescription className="flex items-center gap-2">
+          {icon && <Icon name={icon} className="size-4 text-primary" />}
+          <span className="truncate">{title}</span>
+          {status && (
+            <span role="img" aria-label={status} title={status.replace(/\b\w/g, (l) => l.toUpperCase())} className={cn('ml-auto size-2 shrink-0 rounded-full', STATUS_DOT[status])} />
+          )}
+        </CardDescription>
+        <CardTitle className="flex items-baseline gap-2 text-3xl font-extrabold tabular-nums">
+          {value}
           {live && <span aria-hidden="true" className="size-2 animate-pulse rounded-full bg-chirp-fresh motion-reduce:animate-none" />}
-        </div>
-        {status && (
-          <span role="img" aria-label={status} title={status.replace(/\b\w/g, (l) => l.toUpperCase())} className={cn('mb-1 size-2.5 rounded-full', STATUS_DOT[status])} />
-        )}
-      </div>
-      {trend && (
-        <div className="flex items-center gap-2 text-xs">
-          <span className={cn('inline-flex items-center gap-1 rounded-full px-2 py-0.5 font-semibold', trend.positive !== false ? 'bg-chirp-soft text-chirp-forest' : 'bg-destructive/10 text-destructive')}>
-            {trend.positive !== false ? '↑' : '↓'} {trend.label}
-          </span>
-          <span className="text-muted-foreground">{trend.value}</span>
-        </div>
+        </CardTitle>
+      </CardHeader>
+      {(subtitle || trend) && (
+        <CardFooter className="flex-col items-start gap-1 pt-0 text-xs text-muted-foreground">
+          {trend && (
+            <Badge variant={trend.positive !== false ? 'success' : 'destructive'}>{trend.positive !== false ? '↑' : '↓'} {trend.label}<span className="ml-1 opacity-70">{trend.value}</span></Badge>
+          )}
+          {subtitle && <span className="truncate">{subtitle}</span>}
+        </CardFooter>
       )}
     </Card>
   );
