@@ -89,3 +89,35 @@ async def test_mock_fallback_only_when_mock_is_configured(monkeypatch):
             await provider.classify_message("hi")
     monkeypatch.setattr(settings, "AI_PROVIDER", "mock")
     assert (await provider.classify_message("hi")) is not None
+
+
+@pytest.mark.asyncio
+async def test_providers_known_to_be_down_are_skipped_instead_of_waited_on(monkeypatch):
+    monkeypatch.setattr("backend.app.core.config.settings.AI_PROVIDER", "gemini")
+    failing = MagicMock(spec=AIProvider)
+    failing.classify_message = AsyncMock(side_effect=AIExtractionException("down"))
+    fallback = FallbackAIProvider([failing], delay_between=0)
+
+    with pytest.raises(AIExtractionException):
+        await fallback.classify_message("hello")
+    assert failing.classify_message.await_count == 1
+
+    # The next message fails at once, without another round of retries and timeouts.
+    with pytest.raises(AIExtractionException):
+        await fallback.classify_message("hello again")
+    assert failing.classify_message.await_count == 1
+
+
+@pytest.mark.asyncio
+async def test_a_slow_provider_chain_is_cut_off(monkeypatch):
+    import asyncio
+    monkeypatch.setattr("backend.app.core.config.settings.AI_PROVIDER", "gemini")
+    monkeypatch.setattr("backend.app.integrations.ai.fallback._TOTAL_BUDGET_SECONDS", 0.05)
+
+    async def hang(*a, **k):
+        await asyncio.sleep(5)
+
+    slow = MagicMock(spec=AIProvider)
+    slow.classify_message = AsyncMock(side_effect=hang)
+    with pytest.raises(AIExtractionException):
+        await FallbackAIProvider([slow], delay_between=0).classify_message("hello")

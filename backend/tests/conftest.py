@@ -20,6 +20,14 @@ from unittest.mock import AsyncMock
 
 
 @pytest.fixture(autouse=True)
+def reset_ai_breaker():
+    from backend.app.integrations.ai.fallback import reset_breaker
+    reset_breaker()
+    yield
+    reset_breaker()
+
+
+@pytest.fixture(autouse=True)
 def no_reply_debounce(monkeypatch):
     monkeypatch.setattr(settings, "REPLY_DEBOUNCE_SECONDS", 0)
 
