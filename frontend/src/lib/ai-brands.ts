@@ -13,6 +13,9 @@ export const PROVIDER_BRANDS: Record<string, Brand> = {
   mistral: b('Mistral', 'mistral'),
   together: b('Together AI', 'together'),
   xai: b('xAI', 'xai'),
+  nvidia: b('NVIDIA NIM', 'nvidia'),
+  cohere: b('Cohere', 'cohere'),
+  zhipu: b('Z AI / Zhipu', 'zai'),
 };
 
 /** Model families, matched on the model id (first match wins). */
