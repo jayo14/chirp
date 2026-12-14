@@ -1,6 +1,6 @@
 from datetime import datetime
 from typing import List, Optional
-from pydantic import BaseModel, Field, ConfigDict
+from pydantic import BaseModel, Field, ConfigDict, field_validator
 from backend.app.models.assignment import AssignmentStatus
 
 
@@ -34,6 +34,28 @@ class ExtractedAssignmentInfo(BaseModel):
     )
     confidence: float = Field(default=0.9, ge=0.0, le=1.0)
     notes_or_warnings: Optional[str] = None
+
+    # Models often answer null for what the message does not say (no course code, no title). That is a normal
+    # answer, not a failed one: fill a placeholder instead of rejecting the whole extraction and failing over.
+    @field_validator("course_code", mode="before")
+    @classmethod
+    def _course_or_unknown(cls, value):
+        return str(value).strip() if value not in (None, "") and str(value).strip() else "UNKNOWN"
+
+    @field_validator("assignment_title", mode="before")
+    @classmethod
+    def _title_or_default(cls, value):
+        return str(value).strip() if value not in (None, "") and str(value).strip() else "Assignment"
+
+    @field_validator("description", mode="before")
+    @classmethod
+    def _description_or_empty(cls, value):
+        return "" if value is None else value
+
+    @field_validator("questions", mode="before")
+    @classmethod
+    def _questions_or_empty(cls, value):
+        return [] if value is None else value
 
 
 class AssignmentBase(BaseModel):
