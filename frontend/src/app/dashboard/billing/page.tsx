@@ -50,7 +50,7 @@ export default function BillingPage() {
       <Card>
         <CardHeader><CardTitle>Ledger summary</CardTitle><CardDescription>Net = payments minus refunds recorded in the selected range.</CardDescription></CardHeader>
         <CardContent>
-          <StatStrip cols="grid-cols-1 sm:grid-cols-2 lg:grid-cols-4">
+          <StatStrip cols="grid-cols-2 lg:grid-cols-4">
             <StatCard title="Payments" value={dash(summary && naira(summary.payments_minor)) as string} icon="attach_money" />
             <StatCard title="Refunds" value={dash(summary && naira(summary.refunds_minor)) as string} icon="undo" />
             <StatCard title="Net" value={dash(summary && naira(summary.net_minor)) as string} icon="account_balance" />

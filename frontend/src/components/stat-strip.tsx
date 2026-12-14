@@ -65,5 +65,5 @@ interface StatStripProps {
 }
 
 export function StatStrip({ children, cols }: StatStripProps) {
-  return <div className={cn('grid gap-4', cols ?? 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-4')}>{children}</div>;
+  return <div className={cn('grid gap-4', cols ?? 'grid-cols-2 lg:grid-cols-4')}>{children}</div>;
 }

@@ -195,7 +195,7 @@ export default function AssignmentsPage() {
         </div>
       </DialogForm>
 
-      <StatStrip cols="grid-cols-1 min-[800px]:grid-cols-2 min-[1100px]:grid-cols-4">
+      <StatStrip cols="grid-cols-2 lg:grid-cols-4">
         <StatCard title="Detected" value={metrics ? metrics.assignments.total_detected.toLocaleString() : '—'} icon="inbox" />
         <StatCard title="Published" value={metrics ? metrics.assignments.published.toLocaleString() : '—'} icon="publish" />
         <StatCard title="Pending review" value={metrics ? metrics.assignments.pending_review.toLocaleString() : '—'} icon="schedule" status="away" />
