@@ -33,7 +33,9 @@ def build_ai_provider(
             provider_name="deepseek",
             **extra,
         )
-    if name in ("openai", "gpt", "openai_compatible", "openrouter", "groq", "mistral", "together", "xai"):
+    from backend.app.integrations.ai.catalog import PROVIDER_KINDS
+
+    if name in ("gpt",) or (name in PROVIDER_KINDS and name not in ("gemini", "deepseek")):
         return OpenAICompatibleProvider(
             api_key=api_key,
             model=model,

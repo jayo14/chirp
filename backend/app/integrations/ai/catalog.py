@@ -26,6 +26,16 @@ PROVIDER_KINDS: dict[str, ProviderKind] = {
         ProviderKind("mistral", "Mistral", "https://api.mistral.ai/v1"),
         ProviderKind("together", "Together AI", "https://api.together.xyz/v1"),
         ProviderKind("xai", "xAI", "https://api.x.ai/v1"),
+        # Free-tier providers that need only an API key (OpenAI-compatible endpoints).
+        ProviderKind("nvidia", "NVIDIA NIM (free)", "https://integrate.api.nvidia.com/v1"),
+        ProviderKind("cohere", "Cohere (free trial)", "https://api.cohere.ai/compatibility/v1"),
+        ProviderKind("zhipu", "Z AI / Zhipu (free Flash models)", "https://open.bigmodel.cn/api/paas/v4"),
+        ProviderKind("tokenharbor", "Token Harbor (free tier)", "https://tokenharbor.ai/v1"),
+        ProviderKind("axforge", "AxForge (free 3M tokens/mo)", "https://api.axforge.ai/v1"),
+        ProviderKind("vaaya", "Vaaya (free 200K tokens/day)", "https://vaaya.ai/api/llm/v1"),
+        ProviderKind("runcrate", "Runcrate (free weekly allowance)", "https://api.runcrate.ai/v1"),
+        # URL contains your account id: https://api.cloudflare.com/client/v4/accounts/<ACCOUNT_ID>/ai/v1
+        ProviderKind("cloudflare", "Cloudflare Workers AI (free)", None, needs_base_url=True),
         ProviderKind("openai_compatible", "Custom (OpenAI-compatible)", None, needs_base_url=True),
     ]
 }
