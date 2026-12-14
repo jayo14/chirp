@@ -18,8 +18,9 @@ GROUPS = [{"jid": "g1@g.us", "subject": "CSC 101", "size": 40, "admins": ["23480
 
 def test_local_nigerian_numbers_match_whatsapp_jids():
     n = AdminRepository.normalize_jid
-    assert n("08096044860") == n("2348096044860@s.whatsapp.net").partition("@")[0]
     assert n("+234 809 604 4860") == "2348096044860"
+    assert n("08096044860") == n("2348096044860@s.whatsapp.net")  # suffix does not matter
+    assert n("1@lid") == "1@lid"  # privacy ids keep their domain
 
 
 @pytest.mark.asyncio
@@ -37,3 +38,9 @@ async def test_unknown_when_gateway_cannot_say():
     d = GroupDirectory()
     assert await d.is_group_admin(FakeGateway(None), "g1@g.us", "1") is None
     assert await d.is_group_admin(FakeGateway([]), "g9@g.us", "1") is None
+
+
+def test_delivery_address_for_phone_numbers():
+    assert AdminRepository.to_whatsapp_jid("08096044860") == "2348096044860@s.whatsapp.net"
+    assert AdminRepository.to_whatsapp_jid("2348096044860@s.whatsapp.net") == "2348096044860@s.whatsapp.net"
+    assert AdminRepository.to_whatsapp_jid("1@lid") == "1@lid"

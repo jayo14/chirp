@@ -17,8 +17,8 @@ class AdminRepository:
             local = re.sub(r"\D", "", local)
             if local.startswith("0") and len(local) == 11:  # Nigerian local format 080... is 234 80...
                 local = "234" + local[1:]
-        if not separator:
-            return local
+        if not separator or domain in {"s.whatsapp.net", "c.us"}:
+            return local  # a phone number is the same person with or without the WhatsApp suffix
         return f"{local}@{domain}"
 
     async def is_admin(self, sender_jid: str, initial_admin_jids: List[str]) -> bool:
@@ -33,6 +33,12 @@ class AdminRepository:
                 return admin.is_active
         return clean_jid in configured
 
+    @classmethod
+    def to_whatsapp_jid(cls, value: str) -> str:
+        """The address WhatsApp can deliver to: a phone number gets the standard suffix, other ids are kept."""
+        clean = cls.normalize_jid(value)
+        return clean if "@" in clean else f"{clean}@s.whatsapp.net"
+
     async def get_all_active_admin_jids(self, initial_admin_jids: List[str]) -> List[str]:
         stmt = select(Administrator.phone_or_jid, Administrator.is_active)
         result = await self.session.execute(stmt)
@@ -45,7 +51,7 @@ class AdminRepository:
         for normalized, (jid, active) in stored.items():
             if active:
                 jids[normalized] = jid
-        return list(jids.values())
+        return [self.to_whatsapp_jid(jid) for jid in jids.values()]
 
     async def add_admin(self, phone_or_jid: str, name: Optional[str] = None, role: str = "admin") -> Administrator:
         normalized_jid = self.normalize_jid(phone_or_jid)
