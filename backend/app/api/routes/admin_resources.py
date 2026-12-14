@@ -359,7 +359,29 @@ async def ai_usage_summary(metric_range: str = Query("30d", alias="range", patte
         AIUsageLog.cost_currency, func.sum(AIUsageLog.cost_micros))
         .where(conditions).group_by(AIUsageLog.feature, AIUsageLog.cost_currency)
         .order_by(desc(func.count(AIUsageLog.id))))).all()
+    failure_rows = (await db.execute(select(
+        AIUsageLog.error_category, func.count(AIUsageLog.id), func.max(AIUsageLog.created_at))
+        .where(conditions, AIUsageLog.success.is_(False)).group_by(AIUsageLog.error_category)
+        .order_by(desc(func.count(AIUsageLog.id))))).all()
+    model_rows = (await db.execute(select(
+        AIUsageLog.provider, AIUsageLog.model, func.count(AIUsageLog.id),
+        func.coalesce(func.sum(case((AIUsageLog.success.is_(False), 1), else_=0)), 0),
+        func.coalesce(func.sum(AIUsageLog.input_tokens), 0), func.coalesce(func.sum(AIUsageLog.output_tokens), 0),
+        func.avg(AIUsageLog.latency_ms))
+        .where(conditions).group_by(AIUsageLog.provider, AIUsageLog.model)
+        .order_by(desc(func.count(AIUsageLog.id))))).all()
+    recent_failures = (await db.execute(select(AIUsageLog).where(conditions, AIUsageLog.success.is_(False))
+        .order_by(desc(AIUsageLog.created_at)).limit(10))).scalars().all()
     return {
+        "failures_by_cause": [{"category": category or "unknown", "count": int(count), "last_seen": last.isoformat() if last else None}
+            for category, count, last in failure_rows],
+        "by_model": [{"provider": provider, "model": model, "requests": int(count), "failures": int(failed),
+            "input_tokens": int(tin), "output_tokens": int(tout), "avg_latency_ms": round(avg) if avg is not None else None}
+            for provider, model, count, failed, tin, tout, avg in model_rows],
+        "recent_failures": [{"at": row.created_at.isoformat(), "provider": row.provider, "model": row.model,
+            "feature": row.feature, "category": row.error_category, "http_status": row.http_status,
+            "attempts": row.attempts, "message": row.error_message, "message_id": row.message_id,
+            "tokens_wasted": (row.input_tokens or 0) + (row.output_tokens or 0)} for row in recent_failures],
         "range": metric_range,
         "request_count": int(totals[0] or 0),
         "successful_requests": int(totals[1] or 0),
@@ -377,7 +399,9 @@ async def ai_usage_summary(metric_range: str = Query("30d", alias="range", patte
 @router.get("/ai-usage")
 async def list_ai_usage(
     search: Optional[str] = Query(None, max_length=160), feature: Optional[str] = None,
-    success: Optional[bool] = None, page: int = Query(1, ge=1), page_size: int = Query(25, ge=1, le=100),
+    success: Optional[bool] = None, error_category: Optional[str] = Query(None, max_length=40),
+    message_id: Optional[str] = Query(None, max_length=100),
+    page: int = Query(1, ge=1), page_size: int = Query(25, ge=1, le=100),
     db: AsyncSession = Depends(get_db),
 ):
     query = select(AIUsageLog)
@@ -390,6 +414,10 @@ async def list_ai_usage(
         conditions.append(AIUsageLog.feature == feature)
     if success is not None:
         conditions.append(AIUsageLog.success == success)
+    if error_category:
+        conditions.append(AIUsageLog.error_category == error_category)
+    if message_id:
+        conditions.append(AIUsageLog.message_id == message_id)
     if conditions:
         query = query.where(*conditions)
         count_query = count_query.where(*conditions)
@@ -399,6 +427,8 @@ async def list_ai_usage(
         "success": row.success, "input_tokens": row.input_tokens, "output_tokens": row.output_tokens,
         "latency_ms": row.latency_ms, "cost_micros": row.cost_micros, "cost_currency": row.cost_currency,
         "pricing_version": row.pricing_version, "prompt_version": row.prompt_version,
+        "error_category": row.error_category, "error_message": row.error_message, "http_status": row.http_status,
+        "attempts": row.attempts, "message_id": row.message_id, "prompt_chars": row.prompt_chars,
         "created_at": row.created_at.isoformat()} for row in rows]
     return page_result(items, total, page, page_size)
 
