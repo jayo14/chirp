@@ -1,5 +1,7 @@
 'use client';
 
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { FRESH } from '@/lib/query-client';
 import React from 'react';
 import { DashboardLayoutHeader } from '@/components/top-nav';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
@@ -33,13 +35,6 @@ const ROLE_BADGE: Record<string, string> = {
 };
 
 export default function UsersPage() {
-  const [users, setUsers] = React.useState<AdminUser[]>([]);
-  const [total, setTotal] = React.useState(0);
-  const [page, setPage] = React.useState(1);
-  const [search, setSearch] = React.useState('');
-  const [statusFilter, setStatusFilter] = React.useState<'all' | 'active' | 'suspended'>('all');
-  const [activeTotal, setActiveTotal] = React.useState(0);
-  const [inactiveTotal, setInactiveTotal] = React.useState(0);
   const [suspendTarget, setSuspendTarget] = React.useState<AdminUser | null>(null);
   const [savingStatus, setSavingStatus] = React.useState(false);
   const [addingAdmin, setAddingAdmin] = React.useState(false);
@@ -49,20 +44,26 @@ export default function UsersPage() {
   const [newRole, setNewRole] = React.useState('admin');
   const { toast } = useToast();
 
-  const loadUsers = React.useCallback(async () => {
-    const [data, active, inactive] = await Promise.all([
-      backend.listAdmins({ search: search || undefined, is_active: statusFilter === 'all' ? undefined : statusFilter === 'active', page, page_size: 25 }),
-      backend.listAdmins({ is_active: true, page: 1, page_size: 1 }),
-      backend.listAdmins({ is_active: false, page: 1, page_size: 1 }),
-    ]);
-    const items = Array.isArray(data) ? data : data.items ?? [];
-    setUsers(items);
-    setTotal(Array.isArray(data) ? data.length : data.total ?? 0);
-    setActiveTotal(Array.isArray(active) ? active.length : active.total ?? 0);
-    setInactiveTotal(Array.isArray(inactive) ? inactive.length : inactive.total ?? 0);
-  }, [page, search, statusFilter]);
-
-  React.useEffect(() => { void loadUsers(); }, [loadUsers]);
+  const queryClient = useQueryClient();
+  const counts = useQuery({
+    queryKey: ['admin-counts'],
+    queryFn: async () => {
+      const [active, inactive] = await Promise.all([
+        backend.listAdmins({ is_active: true, page: 1, page_size: 1 }),
+        backend.listAdmins({ is_active: false, page: 1, page_size: 1 }),
+      ]);
+      const count = (r: any) => (Array.isArray(r) ? r.length : r.total ?? 0);
+      return { active: count(active), inactive: count(inactive) };
+    },
+    ...FRESH.slow,
+  });
+  const activeTotal = counts.data?.active ?? 0;
+  const inactiveTotal = counts.data?.inactive ?? 0;
+  // Anything that changes who is an administrator refreshes both the counts and the table.
+  const refreshAdmins = () => Promise.all([
+    queryClient.invalidateQueries({ queryKey: ['admin-counts'] }),
+    queryClient.invalidateQueries({ queryKey: ['table', 'admins'] }),
+  ]);
 
   async function handleAddAdmin() {
     const jid = newJid.trim();
@@ -78,8 +79,7 @@ export default function UsersPage() {
       setNewJid('');
       setNewName('');
       setNewRole('admin');
-      if (page === 1) await loadUsers();
-      else setPage(1);
+      await refreshAdmins();
     } catch (error) {
       toast({ title: 'Administrator was not added.', description: error instanceof Error ? error.message : 'Check the JID and try again.', type: 'error' });
     } finally {
@@ -92,7 +92,7 @@ export default function UsersPage() {
     try {
       await backend.setAdminActive(id, !isActive);
       toast({ title: `Administrator ${!isActive ? 'activated' : 'suspended'}`, type: 'success' });
-      await loadUsers();
+      await refreshAdmins();
       return true;
     } catch (error) {
       toast({ title: 'Administrator status was not changed.', description: error instanceof Error ? error.message : 'Refresh and try again.', type: 'error' });
@@ -193,6 +193,7 @@ export default function UsersPage() {
         </CardHeader>
         <CardContent>
           <DataTable
+            queryKey="admins"
             columns={[
               { key: 'phone_or_jid', header: 'JID / Phone', accessor: (r: AdminUser) => <MonoIdCell value={r.phone_or_jid} />, sortable: true },
               { key: 'name', header: 'Name', accessor: (r: AdminUser) => r.name || '—', sortable: true },

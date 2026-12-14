@@ -12,7 +12,8 @@ import { backend } from '@/lib/api';
 import { useToast } from '@/lib/hooks';
 import { StatCard, StatStrip } from '@/components/stat-strip';
 import { StatusDot } from '@/components/status-dot';
-import { useVisiblePolling } from '@/lib/hooks/use-visible-polling';
+import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
+import { FRESH } from '@/lib/query-client';
 import { AdminResourceWorkbench } from '@/components/admin-resource-workbench';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 
@@ -24,54 +25,59 @@ interface HealthPayload {
 }
 
 export default function WhatsAppPage() {
-  const [health, setHealth] = React.useState<HealthPayload | null>(null);
-  const [refreshKey, setRefreshKey] = React.useState(0);
   const [qrOpen, setQrOpen] = React.useState(false);
-  const [qr, setQr] = React.useState<string | null>(null);
-  const [qrLoading, setQrLoading] = React.useState(false);
-  const [messageMetrics, setMessageMetrics] = React.useState<any>(null);
   const [metricRange, setMetricRange] = React.useState<'24h' | '7d' | '30d'>('30d');
-  // Poll only while the tab is visible; 30s is enough for gateway/health metrics.
-  useVisiblePolling(() => setRefreshKey((key) => key + 1), 30000);
   const { toast } = useToast();
+  const queryClient = useQueryClient();
 
-  React.useEffect(() => {
-    let cancelled = false;
-    Promise.all([backend.health(), backend.whatsappStatus(), backend.whatsappMetrics(metricRange)])
-      .then(([backendData, gatewayData, metricsData]: any[]) => {
-        if (cancelled) return;
-        setMessageMetrics(metricsData);
-        setHealth({
-          status: backendData.status === 'healthy' ? gatewayData.status : 'unreachable',
-          backend_status: backendData.status ?? 'unknown',
-          connected_phone: gatewayData.connected_phone ?? null,
-          uptime: gatewayData.uptime ?? null,
-        });
-      })
-      .catch((err) => {
-        if (cancelled) return;
-        toast({ title: 'Could not reach WhatsApp gateway', type: 'error' });
-        console.error(err);
-      });
-    return () => { cancelled = true; };
-  }, [toast, refreshKey, metricRange]);
-
+  // Connection state is the most time-sensitive thing here: poll often while a pairing dialog is open, calmly otherwise.
+  const statusQuery = useQuery({
+    queryKey: ['wa-status'],
+    queryFn: async (): Promise<HealthPayload> => {
+      const [backendData, gatewayData]: any[] = await Promise.all([backend.health(), backend.whatsappStatus()]);
+      return {
+        status: backendData.status === 'healthy' ? gatewayData.status : 'unreachable',
+        backend_status: backendData.status ?? 'unknown',
+        connected_phone: gatewayData.connected_phone ?? null,
+        uptime: gatewayData.uptime ?? null,
+      };
+    },
+    staleTime: 5_000,
+    refetchInterval: (query) => (qrOpen && query.state.data?.status !== 'connected' ? 4_000 : 15_000),
+  });
+  const health = statusQuery.data ?? null;
   const connected = health?.status === 'connected';
+  React.useEffect(() => { if (statusQuery.error) toast({ title: 'Could not reach WhatsApp gateway', type: 'error' }); }, [statusQuery.error, toast]);
 
-  const loadQr = React.useCallback(async () => {
-    setQrLoading(true);
-    try {
+  const metricsQuery = useQuery({ queryKey: ['wa-metrics', metricRange], queryFn: () => backend.whatsappMetrics(metricRange), placeholderData: keepPreviousData, ...FRESH.fast });
+  const messageMetrics: any = metricsQuery.isPlaceholderData ? null : metricsQuery.data;
+
+  // A pairing code is single-use and expires in about 20 seconds, so it is never cached and is renewed while the dialog is open.
+  const qrQuery = useQuery({
+    queryKey: ['wa-qr'],
+    queryFn: async () => {
       const result = await backend.whatsappPairing();
-      setQr(result.qr_data_url || null);
-      if (!result.qr_data_url) toast({ title: 'No pairing QR is available', description: 'The gateway may still be connecting, or the account may already be linked.', type: 'error' });
-    } catch (error) { toast({ title: 'Could not load pairing QR', description: error instanceof Error ? error.message : 'Check gateway availability and retry.', type: 'error' }); }
-    finally { setQrLoading(false); }
-  }, [toast]);
-  // WhatsApp pairing codes expire in about 20 seconds: refresh the code and the status quickly while the dialog is open.
-  useVisiblePolling(() => { if (qrOpen && !connected) { void loadQr(); setRefreshKey((key) => key + 1); } }, 5000);
+      return (result.qr_data_url as string | null) || null;
+    },
+    enabled: qrOpen && !connected,
+    staleTime: 0,
+    gcTime: 0,
+    retry: false,
+    refetchInterval: 8_000,
+  });
+  const qr = qrOpen ? qrQuery.data ?? null : null;
+  const qrLoading = qrQuery.isFetching;
+  const loadQr = () => qrQuery.refetch();
   React.useEffect(() => {
-    if (qrOpen && connected) { setQrOpen(false); setQr(null); toast({ title: 'WhatsApp linked', description: health?.connected_phone ?? undefined }); }
+    if (qrQuery.error) toast({ title: 'Could not load pairing QR', description: qrQuery.error instanceof Error ? qrQuery.error.message : 'Check gateway availability and retry.', type: 'error' });
+  }, [qrQuery.error, toast]);
+  React.useEffect(() => {
+    if (qrQuery.isSuccess && !qrQuery.data) toast({ title: 'No pairing QR is available', description: 'The gateway may still be connecting, or the account may already be linked.', type: 'error' });
+  }, [qrQuery.isSuccess, qrQuery.data, toast]);
+  React.useEffect(() => {
+    if (qrOpen && connected) { setQrOpen(false); toast({ title: 'WhatsApp linked', description: health?.connected_phone ?? undefined }); }
   }, [qrOpen, connected, health?.connected_phone, toast]);
+  const refreshStatus = () => queryClient.invalidateQueries({ queryKey: ['wa-status'] });
 
   const [busy, setBusy] = React.useState(false);
   const sessionAction = async (run: () => Promise<unknown>, done: string, openQr = false) => {
@@ -79,8 +85,8 @@ export default function WhatsAppPage() {
     try {
       await run();
       toast({ title: done });
-      if (openQr) { setQrOpen(true); setTimeout(() => void loadQr(), 2500); }
-      setTimeout(() => setRefreshKey((key) => key + 1), 2500);
+      if (openQr) setQrOpen(true);
+      setTimeout(() => void refreshStatus(), 2500);
     } catch (error) {
       toast({ title: 'Could not complete that action', description: error instanceof Error ? error.message : 'Check the gateway and try again.', type: 'error' });
     } finally { setBusy(false); }
@@ -93,7 +99,7 @@ export default function WhatsAppPage() {
         description="Monitor gateway connection, message delivery, and integration health."
         actions={
           <div className="flex flex-wrap gap-2">
-            {!connected && <Button onClick={() => { setQrOpen(true); void loadQr(); }}><Icon name="qr_code_2" className="mr-2 h-4 w-4" />Pair a number</Button>}
+            {!connected && <Button onClick={() => setQrOpen(true)}><Icon name="qr_code_2" className="mr-2 h-4 w-4" />Pair a number</Button>}
             <Button variant="outline" disabled={busy} onClick={() => void sessionAction(() => backend.whatsappReconnect(), 'Reconnecting to WhatsApp…')}>Reconnect</Button>
             <Button variant="outline" disabled={busy} onClick={() => { if (window.confirm('Unlink the current WhatsApp number? Chirp stops receiving messages until you scan a new code.')) void sessionAction(() => backend.whatsappUnlink(), 'Number unlinked. Scan the new code to link again.', true); }}>Unlink and re-link</Button>
           </div>}
@@ -187,7 +193,7 @@ export default function WhatsAppPage() {
       <AdminResourceWorkbench kind="whatsapp_webhooks" title="Webhook definitions" description="Internal endpoint records only. The gateway currently forwards inbound events to one configured backend URL; these records do not change provider routing." fields={[{ key: 'url', label: 'Endpoint URL', required: true }, { key: 'events', label: 'Events' }]} statuses={['configured', 'disabled']} />
         </TabsContent>
       </Tabs>
-      <Dialog open={qrOpen} onOpenChange={(open) => { setQrOpen(open); if (!open) setQr(null); }}><DialogContent><DialogHeader><DialogTitle>Pair WhatsApp number</DialogTitle><DialogDescription>Scan this short-lived QR from WhatsApp → Linked devices. It links the gateway account to Chirp.</DialogDescription></DialogHeader><div className="flex min-h-56 flex-col items-center justify-center gap-3">{qrLoading ? <p role="status" className="text-sm text-muted-foreground">Loading pairing code…</p> : qr ? <img src={qr} alt="Temporary WhatsApp device pairing QR code" className="h-56 w-56 rounded-lg border bg-white p-2" /> : <p className="text-sm text-muted-foreground">No QR is currently available.</p>}<Button variant="outline" onClick={() => void loadQr()} disabled={qrLoading}>Refresh QR</Button></div></DialogContent></Dialog>
+      <Dialog open={qrOpen} onOpenChange={setQrOpen}><DialogContent><DialogHeader><DialogTitle>Pair WhatsApp number</DialogTitle><DialogDescription>Scan this short-lived QR from WhatsApp → Linked devices. It links the gateway account to Chirp.</DialogDescription></DialogHeader><div className="flex min-h-56 flex-col items-center justify-center gap-3">{qrLoading ? <p role="status" className="text-sm text-muted-foreground">Loading pairing code…</p> : qr ? <img src={qr} alt="Temporary WhatsApp device pairing QR code" className="h-56 w-56 rounded-lg border bg-white p-2" /> : <p className="text-sm text-muted-foreground">No QR is currently available.</p>}<Button variant="outline" onClick={() => void loadQr()} disabled={qrLoading}>Refresh QR</Button></div></DialogContent></Dialog>
     </div>
   );
 }

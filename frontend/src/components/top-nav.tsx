@@ -1,6 +1,7 @@
 'use client';
 
 import * as React from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { usePathname } from 'next/navigation';
 import Link from 'next/link';
 import { useTheme } from 'next-themes';
@@ -17,32 +18,19 @@ export function TopNav() {
   const { resolvedTheme, setTheme } = useTheme();
   const toggleMobile = useSidebarStore((state) => state.toggleMobile);
   const [commandOpen, setCommandOpen] = React.useState(false);
-  const [environment, setEnvironment] = React.useState<string | null>(null);
-  const [activeSessions, setActiveSessions] = React.useState<number | null>(null);
 
-  React.useEffect(() => {
-    let active = true;
-    backend.environment().then((data) => { if (active) setEnvironment(data.environment || null); }).catch(() => setEnvironment(null));
-    return () => { active = false; };
-  }, []);
-
-  React.useEffect(() => {
-    let active = true;
-    let timer: number | undefined;
-    const heartbeat = async () => {
-      if (document.visibilityState !== 'visible') return;
-      try { const result = await backend.heartbeatPresence(); if (active) setActiveSessions(Number(result.active_sessions)); }
-      catch { if (active) setActiveSessions(null); }
-    };
-    const start = () => {
-      if (timer !== undefined) window.clearInterval(timer);
-      void heartbeat();
-      timer = window.setInterval(() => void heartbeat(), 60_000);
-    };
-    start();
-    document.addEventListener('visibilitychange', start);
-    return () => { active = false; if (timer !== undefined) window.clearInterval(timer); document.removeEventListener('visibilitychange', start); };
-  }, []);
+  // The environment name never changes while the app runs.
+  const envQuery = useQuery({ queryKey: ['environment'], queryFn: () => backend.environment(), staleTime: Infinity });
+  const environment: string | null = envQuery.data?.environment || null;
+  // The presence call doubles as the "who is online" count; it runs every minute while this tab is visible.
+  const presenceQuery = useQuery({
+    queryKey: ['presence'],
+    queryFn: async () => Number((await backend.heartbeatPresence()).active_sessions),
+    staleTime: 0,
+    refetchInterval: 60_000,
+    retry: false,
+  });
+  const activeSessions: number | null = presenceQuery.isError ? null : presenceQuery.data ?? null;
 
   const { section, item } = currentSection(pathname);
   const crumbs = [{ label: 'Dashboard', href: '/dashboard' }, ...(section ? [{ label: section }] : []), ...(item && item.href !== '/dashboard' ? [{ label: item.name }] : [])];

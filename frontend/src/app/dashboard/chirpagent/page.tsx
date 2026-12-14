@@ -3,6 +3,7 @@
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import * as React from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { DashboardLayoutHeader } from '@/components/top-nav';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -19,13 +20,14 @@ const tone = (s: string): 'online' | 'away' | 'offline' => (s === 'succeeded' ? 
 
 export default function ChirpAgentPage() {
   const { toast } = useToast();
-  const [actions, setActions] = React.useState<ActionInfo[]>([]);
   const [tick, setTick] = React.useState(0);
   const [goal, setGoal] = React.useState('');
   const [plan, setPlan] = React.useState<ActionInfo[] | null>(null);
   const [planning, setPlanning] = React.useState(false);
   const [lastRun, setLastRun] = React.useState<Run | null>(null);
-  React.useEffect(() => { backend.agentActions().then(setActions).catch(() => toast({ title: 'Could not load available actions', type: 'error' })); }, [toast]);
+  const actionsQuery = useQuery({ queryKey: ['agent-actions'], queryFn: () => backend.agentActions() as Promise<ActionInfo[]>, staleTime: 10 * 60_000 }); // a fixed registry
+  const actions = actionsQuery.data ?? [];
+  React.useEffect(() => { if (actionsQuery.error) toast({ title: 'Could not load available actions', type: 'error' }); }, [actionsQuery.error, toast]);
 
   const loadWorkflows = React.useCallback(async () => {
     const items: Workflow[] = await backend.listWorkflows();

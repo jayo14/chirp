@@ -1,6 +1,8 @@
 'use client';
 
 import React from 'react';
+import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
+import { FRESH } from '@/lib/query-client';
 import { DashboardLayoutHeader } from '@/components/top-nav';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -45,14 +47,10 @@ interface AssignmentMetrics {
 }
 
 export default function AssignmentsPage() {
-  const [assignments, setAssignments] = React.useState<AssignmentRow[]>([]);
-  const [filter, setFilter] = React.useState<AssignmentStatus>('pending_review');
-  const [search, setSearch] = React.useState('');
-  const [page, setPage] = React.useState(1);
-  const [total, setTotal] = React.useState(0);
+  // Deep links (?search=) from the command menu seed the table's search box.
+  const [initialSearch] = React.useState(() => (typeof window === 'undefined' ? '' : new URLSearchParams(window.location.search).get('search') ?? ''));
+  const queryClient = useQueryClient();
   const [range, setRange] = React.useState<'24h' | '7d' | '30d'>('7d');
-  const [metrics, setMetrics] = React.useState<AssignmentMetrics | null>(null);
-  const [metricsRange, setMetricsRange] = React.useState<'24h' | '7d' | '30d' | null>(null);
   const [detailId, setDetailId] = React.useState<string | null>(null);
   const [rejectDialog, setRejectDialog] = React.useState<{ open: boolean; id: string } | null>(null);
   const [rejectReason, setRejectReason] = React.useState('');
@@ -62,34 +60,26 @@ export default function AssignmentsPage() {
   const [draft, setDraft] = React.useState({ courseCode: '', courseTitle: '', title: '', description: '', deadline: '' });
   const { toast } = useToast();
 
-  const loadAssignments = React.useCallback(async () => {
-    const data = await backend.listAssignments({ status: filter === 'all' ? undefined : filter, search: search || undefined, page, page_size: 25, sort: 'created_at', order: 'desc' });
-    const items = Array.isArray(data) ? data : data.items ?? [];
-    setAssignments(items);
-    setTotal(Array.isArray(data) ? data.length : data.total ?? 0);
-  }, [filter, page, search]);
-
-  React.useEffect(() => { void loadAssignments(); }, [loadAssignments]);
-
-  React.useEffect(() => {
-    let cancelled = false;
-    backend.getMetrics(range).then((result) => { if (!cancelled) { setMetrics(result); setMetricsRange(range); } }).catch(() => {
-      if (!cancelled) toast({ title: 'Assignment metrics could not be loaded. Try again.', type: 'error' });
-    });
-    return () => { cancelled = true; };
-  }, [range, toast]);
-
-  React.useEffect(() => {
-    const query = new URLSearchParams(window.location.search).get('search');
-    if (query) setSearch(query);
-  }, []);
+  const metricsQuery = useQuery({
+    queryKey: ['metrics', range],
+    queryFn: () => backend.getMetrics(range) as Promise<AssignmentMetrics>,
+    placeholderData: keepPreviousData,
+    ...FRESH.fast,
+  });
+  const metrics = metricsQuery.isPlaceholderData ? undefined : metricsQuery.data; // never show another range's numbers
+  // Approving, rejecting or creating changes both the list and the totals.
+  const refreshAssignments = () => Promise.all([
+    queryClient.invalidateQueries({ queryKey: ['table', 'assignments'] }),
+    queryClient.invalidateQueries({ queryKey: ['metrics'] }),
+    queryClient.invalidateQueries({ queryKey: ['assignment'] }),
+  ]);
 
   async function approve(id: string) {
     setPendingAction(id);
     try {
       await backend.approveAssignment(id);
       toast({ title: 'Assignment approved', type: 'success' });
-      await loadAssignments();
+      await refreshAssignments();
     } catch (err) {
       toast({ title: 'Assignment was not approved', description: err instanceof Error ? err.message : 'Refresh and try again.', type: 'error' });
     } finally {
@@ -105,7 +95,7 @@ export default function AssignmentsPage() {
       toast({ title: 'Assignment rejected', type: 'success' });
       setRejectDialog(null);
       setRejectReason('');
-      await loadAssignments();
+      await refreshAssignments();
     } catch (err) {
       toast({ title: 'Assignment was not rejected', description: err instanceof Error ? err.message : 'Refresh and try again.', type: 'error' });
     } finally {
@@ -130,8 +120,7 @@ export default function AssignmentsPage() {
       toast({ title: 'Assignment created for review', type: 'success' });
       setCreateOpen(false);
       setDraft({ courseCode: '', courseTitle: '', title: '', description: '', deadline: '' });
-      if (page === 1) await loadAssignments();
-      else setPage(1);
+      await refreshAssignments();
     } catch (error) {
       toast({ title: 'Assignment was not created', description: error instanceof Error ? error.message : 'Check the details and try again.', type: 'error' });
     } finally {
@@ -206,13 +195,16 @@ export default function AssignmentsPage() {
       </DialogForm>
 
       <StatStrip cols="grid-cols-1 min-[800px]:grid-cols-2 min-[1100px]:grid-cols-4">
-        <StatCard title="Detected" value={metricsRange === range ? metrics?.assignments.total_detected.toLocaleString() : '—'} icon="inbox" />
-        <StatCard title="Published" value={metricsRange === range ? metrics?.assignments.published.toLocaleString() : '—'} icon="publish" />
-        <StatCard title="Pending review" value={metricsRange === range ? metrics?.assignments.pending_review.toLocaleString() : '—'} icon="schedule" status="away" />
-        <StatCard title="Rejected" value={metricsRange === range ? metrics?.assignments.rejected.toLocaleString() : '—'} icon="cancel" status="offline" />
+        <StatCard title="Detected" value={metrics ? metrics.assignments.total_detected.toLocaleString() : '—'} icon="inbox" />
+        <StatCard title="Published" value={metrics ? metrics.assignments.published.toLocaleString() : '—'} icon="publish" />
+        <StatCard title="Pending review" value={metrics ? metrics.assignments.pending_review.toLocaleString() : '—'} icon="schedule" status="away" />
+        <StatCard title="Rejected" value={metrics ? metrics.assignments.rejected.toLocaleString() : '—'} icon="cancel" status="offline" />
       </StatStrip>
 
       <DataTable
+        queryKey="assignments"
+        freshness="fast"
+        initialSearch={initialSearch}
         columns={[
           { key: 'short_code', header: 'ID', accessor: (r: AssignmentRow) => <MonoIdCell value={r.short_code} />, sortable: true },
           { key: 'course_code', header: 'Course', accessor: (r: AssignmentRow) => (
@@ -263,7 +255,7 @@ export default function AssignmentsPage() {
                 try {
                   await backend.approveAssignment(row.id);
                   toast({ title: 'Assignment approved', type: 'success' });
-                  await loadAssignments();
+                  await refreshAssignments();
                 } catch (err) {
                   toast({ title: 'Assignment was not approved', description: err instanceof Error ? err.message : 'Refresh and try again.', type: 'error' });
                 } finally {

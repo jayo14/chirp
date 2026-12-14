@@ -3,6 +3,8 @@
 import { Textarea } from '@/components/ui/textarea';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import * as React from 'react';
+import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
+import { FRESH } from '@/lib/query-client';
 import { backend, type AdminResourceRecord } from '@/lib/api';
 import { useToast } from '@/lib/hooks';
 import { Button } from '@/components/ui/button';
@@ -18,15 +20,11 @@ export interface ResourceField { key: string; label: string; type?: 'text' | 'nu
 interface Props { kind: string; title: string; description: string; fields: ResourceField[]; emptyNote?: string; statuses?: string[]; appendOnly?: boolean; noDelete?: boolean }
 
 export function AdminResourceWorkbench({ kind, title, description, fields, emptyNote, statuses = ['active', 'paused', 'archived'], appendOnly = false, noDelete = false }: Props) {
-  const [rows, setRows] = React.useState<AdminResourceRecord[]>([]);
   const [search, setSearch] = React.useState('');
   const [statusFilter, setStatusFilter] = React.useState('all');
   const [sort, setSort] = React.useState('updated_at');
   const [order, setOrder] = React.useState<'asc' | 'desc'>('desc');
   const [page, setPage] = React.useState(1);
-  const [total, setTotal] = React.useState(0);
-  const [loading, setLoading] = React.useState(true);
-  const [loadError, setLoadError] = React.useState('');
   const [open, setOpen] = React.useState(false);
   const [editing, setEditing] = React.useState<AdminResourceRecord | null>(null);
   const [deleting, setDeleting] = React.useState<AdminResourceRecord | null>(null);
@@ -38,22 +36,25 @@ export function AdminResourceWorkbench({ kind, title, description, fields, empty
   const [data, setData] = React.useState<Record<string, string>>({});
   const { toast } = useToast();
 
-  const load = React.useCallback(async () => {
-    setLoading(true);
-    try {
-      const result = await backend.listAdminResources(kind, { search: search.trim() || undefined, status: statusFilter === 'all' ? undefined : statusFilter, page, page_size: 20, sort, order });
-      setRows(result.items || []);
-      setTotal(result.total || 0);
-      setLoadError('');
-    } catch (error) {
-      setLoadError(error instanceof Error ? error.message : 'Could not load records.');
-    } finally { setLoading(false); }
-  }, [kind, page, search, statusFilter, sort, order]);
-
+  const queryClient = useQueryClient();
+  const [debouncedSearch, setDebouncedSearch] = React.useState('');
   React.useEffect(() => {
-    const timer = window.setTimeout(() => void load(), 250);
-    return () => window.clearTimeout(timer);
-  }, [load]);
+    const t = window.setTimeout(() => { setDebouncedSearch(search.trim()); setPage(1); }, 250);
+    return () => window.clearTimeout(t);
+  }, [search]);
+  const params = { search: debouncedSearch || undefined, status: statusFilter === 'all' ? undefined : statusFilter, page, page_size: 20, sort, order };
+  const query = useQuery({
+    queryKey: ['admin-resource', kind, params],
+    queryFn: () => backend.listAdminResources(kind, params),
+    placeholderData: keepPreviousData,
+    ...FRESH.slow,
+  });
+  const rows: AdminResourceRecord[] = query.data?.items ?? [];
+  const total: number = query.data?.total ?? 0;
+  const loading = query.isPending;
+  const loadError = query.error ? (query.error instanceof Error ? query.error.message : 'Could not load records.') : '';
+  // Saving or deleting a record refreshes every cached view of this resource kind.
+  const load = () => queryClient.invalidateQueries({ queryKey: ['admin-resource', kind] });
 
   function beginCreate() {
     setEditing(null); setName(''); setStatus(statuses[0]); setData({}); setOpen(true);

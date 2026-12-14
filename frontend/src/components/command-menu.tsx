@@ -1,6 +1,7 @@
 'use client';
 
 import * as React from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { useRouter } from 'next/navigation';
 import { Dialog as BaseDialog } from '@base-ui/react/dialog';
 import { Icon } from '@/components/ui/icon';
@@ -13,8 +14,7 @@ interface Result { key: string; label: string; detail?: string; icon: string; hr
 export function CommandMenu({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
   const router = useRouter();
   const [query, setQuery] = React.useState('');
-  const [records, setRecords] = React.useState<Result[]>([]);
-  const [loading, setLoading] = React.useState(false);
+  const [term, setTerm] = React.useState(''); // debounced copy of the query
   const [index, setIndex] = React.useState(0);
 
   React.useEffect(() => {
@@ -25,23 +25,23 @@ export function CommandMenu({ open, onOpenChange }: { open: boolean; onOpenChang
     return () => window.removeEventListener('keydown', onKey);
   }, [open, onOpenChange]);
 
-  React.useEffect(() => { if (!open) { setQuery(''); setRecords([]); setIndex(0); } }, [open]);
+  React.useEffect(() => { if (!open) { setQuery(''); setTerm(''); setIndex(0); } }, [open]);
 
   React.useEffect(() => {
-    const term = query.trim();
-    if (term.length < 2) { setRecords([]); return; }
-    let active = true;
-    const timer = window.setTimeout(async () => {
-      setLoading(true);
-      try {
-        const response = await backend.globalSearch(term);
-        if (active) setRecords((response.items || []).slice(0, 8).map((r: any) => ({
-          key: `${r.type}-${r.id}`, label: r.label, detail: `${r.detail ?? ''} · ${String(r.type).replaceAll('_', ' ')}`, icon: 'search', href: `${r.href}?search=${encodeURIComponent(term)}`,
-        })));
-      } catch { if (active) setRecords([]); } finally { if (active) setLoading(false); }
-    }, 250);
-    return () => { active = false; window.clearTimeout(timer); };
+    const timer = window.setTimeout(() => setTerm(query.trim()), 250);
+    return () => window.clearTimeout(timer);
   }, [query]);
+
+  const search = useQuery({
+    queryKey: ['global-search', term],
+    queryFn: () => backend.globalSearch(term),
+    enabled: open && term.length >= 2,
+    staleTime: 30_000,
+  });
+  const loading = search.isFetching;
+  const records: Result[] = term.length < 2 ? [] : (search.data?.items || []).slice(0, 8).map((r: any) => ({
+    key: `${r.type}-${r.id}`, label: r.label, detail: `${r.detail ?? ''} · ${String(r.type).replaceAll('_', ' ')}`, icon: 'search', href: `${r.href}?search=${encodeURIComponent(term)}`,
+  }));
 
   const pages: Result[] = ALL_NAV_ITEMS
     .filter((item) => item.name.toLowerCase().includes(query.trim().toLowerCase()))

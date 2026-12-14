@@ -1,6 +1,8 @@
 'use client';
 
 import * as React from 'react';
+import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
+import { FRESH } from '@/lib/query-client';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Icon } from '@/components/ui/icon';
@@ -91,29 +93,32 @@ function FormDialog({ open, title, description, fields, submitLabel, danger, onC
   );
 }
 
-export function EntityPanel<T extends { id: string }>({ title, description, load, columns, createFields, createLabel, onCreate, rowActions, filters, refreshKey, onChanged, emptyText }: {
+export function EntityPanel<T extends { id: string }>({ title, description, load, columns, createFields, createLabel, onCreate, rowActions, filters, refreshKey, onChanged, emptyText, queryKey }: {
   title: string; description?: string; load: (page: number, filter: string) => Promise<Page<T>>; columns: Column<T>[];
   createFields?: Field[]; createLabel?: string; onCreate?: (payload: Record<string, unknown>) => Promise<unknown>;
   rowActions?: (row: T) => RowAction<T>[]; filters?: Array<{ label: string; value: string }>; refreshKey?: number;
-  onChanged?: () => void; emptyText?: string;
+  onChanged?: () => void; emptyText?: string; queryKey?: string;
 }) {
   const { toast } = useToast();
-  const [data, setData] = React.useState<Page<T> | null>(null);
   const [page, setPage] = React.useState(1);
   const [filter, setFilter] = React.useState('');
-  const [error, setError] = React.useState<string | null>(null);
   const [creating, setCreating] = React.useState(false);
   const [action, setAction] = React.useState<{ row: T; spec: RowAction<T> } | null>(null);
-  const [version, setVersion] = React.useState(0);
 
-  React.useEffect(() => {
-    let alive = true;
-    setError(null);
-    load(page, filter).then((d) => { if (alive) setData(d); }).catch((e) => { if (alive) setError(e instanceof Error ? e.message : 'Could not load records.'); });
-    return () => { alive = false; };
-  }, [load, page, filter, version, refreshKey]);
-
-  const reload = () => { setVersion((v) => v + 1); onChanged?.(); };
+  const queryClient = useQueryClient();
+  const loadRef = React.useRef(load);
+  loadRef.current = load; // callers may pass an inline function; it must not change the cache key
+  const key = queryKey ?? title;
+  const query = useQuery({
+    queryKey: ['entity', key, page, filter, refreshKey ?? 0],
+    queryFn: () => loadRef.current(page, filter),
+    placeholderData: keepPreviousData,
+    ...FRESH.slow,
+  });
+  const data: Page<T> | null = query.data ?? null;
+  const error = query.error ? (query.error instanceof Error ? query.error.message : 'Could not load records.') : null;
+  // A change here can alter totals elsewhere on the page, so the owner is told as well.
+  const reload = () => { void queryClient.invalidateQueries({ queryKey: ['entity', key] }); onChanged?.(); };
   const fail = (e: unknown, title: string) => toast({ title, description: e instanceof Error ? e.message : 'Try again.', type: 'error' });
 
   async function execute(row: T, spec: RowAction<T>, values: Record<string, unknown>) {

@@ -2,6 +2,8 @@
 
 import { Checkbox } from '@/components/ui/checkbox';
 import * as React from 'react';
+import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
+import { FRESH } from '@/lib/query-client';
 import {
   Table,
   TableBody,
@@ -74,6 +76,13 @@ export interface DataTableProps<T, F extends string = string> {
   enableSelection?: boolean;
   onSelectionChange?: (selected: T[]) => void;
   idAccessor?: (row: T) => string;
+  /** Stable name for this table's data in the cache. Invalidate it after a mutation: queryClient.invalidateQueries({ queryKey: ['table', name] }). */
+  queryKey?: string;
+  /** Outside inputs the fetch depends on (e.g. page-level filters). A change refetches and returns to page 1. */
+  extraKey?: unknown;
+  initialSearch?: string;
+  /** How quickly the data goes stale; see FRESH in lib/query-client. */
+  freshness?: keyof typeof FRESH;
 }
 
 export function MonoIdCell({ value }: { value: unknown }) {
@@ -133,55 +142,48 @@ export function DataTable<T, F extends string = string>({
   enableSelection = false,
   onSelectionChange,
   idAccessor,
+  queryKey,
+  extraKey,
+  initialSearch = '',
+  freshness = 'slow',
 }: DataTableProps<T, F>) {
-  const [data, setData] = React.useState<T[]>([]);
-  const [total, setTotal] = React.useState(0);
   const [page, setPage] = React.useState(1);
   const [pageSize, setPageSize] = React.useState(defaultPageSize);
-  const [search, setSearch] = React.useState('');
+  const [search, setSearch] = React.useState(initialSearch);
+  const [debouncedSearch, setDebouncedSearch] = React.useState(initialSearch.trim());
   const [sort, setSort] = React.useState<F | string | undefined>(undefined);
   const [order, setOrder] = React.useState<'asc' | 'desc'>('desc');
   const [filters, setFilters] = React.useState<Record<string, string>>({});
-  const [error, setError] = React.useState<string | null>(null);
   const [selectedIds, setSelectedIds] = React.useState<Set<string>>(new Set());
-  const totalPages = Math.max(1, Math.ceil(total / pageSize));
-  const mounted = React.useRef(true);
+  const anonKey = React.useId();
+  const queryClient = useQueryClient();
 
-  // Pages pass fetchData inline, so keep it in a ref: a new function each render must not trigger a new request.
+  // Search is debounced; page, sort and filters apply at once.
+  const extraSig = JSON.stringify(extraKey ?? null);
+  React.useEffect(() => { setPage(1); }, [extraSig]);
+  React.useEffect(() => {
+    const t = window.setTimeout(() => { setDebouncedSearch(search.trim()); setPage(1); }, 250);
+    return () => window.clearTimeout(t);
+  }, [search]);
+
+  // Pages pass fetchData inline; a ref keeps a new function each render from triggering a new request.
   const fetchRef = React.useRef(fetchData);
   fetchRef.current = fetchData;
-  const [loaded, setLoaded] = React.useState(false);
-  const query = React.useMemo(() => ({ page, page_size: pageSize, search: search.trim() || undefined, sort, order, filters }), [page, pageSize, search, sort, order, filters]);
-  const queryKey = JSON.stringify(query);
-  const requestId = React.useRef(0);
+  const params = { page, page_size: pageSize, search: debouncedSearch || undefined, sort, order, filters };
+  const tableKey = queryKey ?? anonKey;
+  const query = useQuery({
+    queryKey: ['table', tableKey, params, extraKey ?? null],
+    queryFn: () => fetchRef.current(params),
+    placeholderData: keepPreviousData, // keep the old rows visible while the next page loads
+    ...FRESH[freshness],
+  });
+  const data: T[] = query.data?.items ?? [];
+  const total = query.data?.total ?? 0;
+  const error = query.error ? (query.error instanceof Error ? query.error.message : 'Failed to load data.') : null;
+  const totalPages = Math.max(1, Math.ceil(total / pageSize));
+  const load = () => queryClient.invalidateQueries({ queryKey: ['table', tableKey] });
 
-  const load = React.useCallback(async () => {
-    const id = ++requestId.current;
-    setError(null);
-    try {
-      const result = await fetchRef.current(JSON.parse(queryKey));
-      if (!mounted.current || id !== requestId.current) return;
-      setData(result.items ?? []); setTotal(result.total ?? 0);
-    } catch (err) {
-      if (!mounted.current || id !== requestId.current) return;
-      setError(err instanceof Error ? err.message : 'Failed to load data.'); setData([]); setTotal(0);
-    } finally {
-      if (mounted.current && id === requestId.current) setLoaded(true);
-    }
-  }, [queryKey]);
-
-  React.useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
-  // Search is debounced; everything else (page, sort, filters) loads at once.
-  const firstRun = React.useRef(true);
-  React.useEffect(() => {
-    const delay = firstRun.current ? 0 : 250;
-    firstRun.current = false;
-    const t = window.setTimeout(() => void load(), delay);
-    return () => window.clearTimeout(t);
-  }, [load]);
-  React.useEffect(() => { setPage(1); }, [search]);
-
-  const retry = () => { setPage(1); void load(); };
+  const retry = () => { void query.refetch(); };
   const handleSort = (key: F | string) => { if (sort === key) setOrder(order === 'asc' ? 'desc' : 'asc'); else { setSort(key); setOrder('desc'); } setPage(1); };
   const handleFilter = (key: string, value: string) => { setPage(1); setFilters((prev) => (value === '' ? Object.fromEntries(Object.entries(prev).filter(([k]) => k !== key)) : { ...prev, [key]: value })); };
   const handlePageChange = (delta: number) => { const next = page + delta; if (next < 1 || next > totalPages) return; setPage(next); };
@@ -194,7 +196,7 @@ export function DataTable<T, F extends string = string>({
   };
 
   const selectAllChecked = enableSelection && data.length > 0 && data.every((r) => selectedIds.has(idAccessor ? idAccessor(r) : String((r as any).id)));
-  const runRowAction = async (row: T, action: RowAction<T>) => { if (action.disabled !== undefined) { const d = typeof action.disabled === 'function' ? action.disabled(row) : action.disabled; if (d) return; } await action.onClick(row); void load(); };
+  const runRowAction = async (row: T, action: RowAction<T>) => { if (action.disabled !== undefined) { const d = typeof action.disabled === 'function' ? action.disabled(row) : action.disabled; if (d) return; } await action.onClick(row); await load(); };
   const renderCell = (column: ColumnDef<T, F>, row: T) => {
     const value = column.accessor ? column.accessor(row) : (row as any)[column.key];
     if (column.cell) return column.cell(value, row);
@@ -241,7 +243,7 @@ export function DataTable<T, F extends string = string>({
     ))}</TableBody>
   );
 
-  const isLoading = externalLoading || !loaded;
+  const isLoading = externalLoading || query.isPending;
 
   return (
     <div className={cn('w-full', className)}>
@@ -282,7 +284,7 @@ export function DataTable<T, F extends string = string>({
         )}
       </div>
 
-      <div className="overflow-x-auto rounded-xl border border-border">
+      <div className={cn('overflow-x-auto rounded-xl border border-border transition-opacity', query.isPlaceholderData && 'opacity-60')} aria-busy={query.isFetching}>
         <Table className="dashboard-data-table">
           {caption && <TableCaption>{caption}</TableCaption>}
           <TableHeader>

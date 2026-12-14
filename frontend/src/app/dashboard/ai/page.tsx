@@ -16,7 +16,8 @@ import { AdminResourceWorkbench } from '@/components/admin-resource-workbench';
 import { StatCard, StatStrip } from '@/components/stat-strip';
 import { DataTable, MonoIdCell, StatusDotCell } from '@/components/data-table';
 import { AIProvidersPanel } from '@/components/ai-providers-panel';
-import { useVisiblePolling } from '@/lib/hooks/use-visible-polling';
+import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
+import { FRESH } from '@/lib/query-client';
 
 interface ProviderConfig {
   id: string;
@@ -34,47 +35,34 @@ interface AIOperations {
 }
 
 export default function AIPage() {
-  const [config, setConfig] = React.useState<AIOperations | null>(null);
-  const [loading, setLoading] = React.useState(true);
   const [testing, setTesting] = React.useState(false);
   const [testResult, setTestResult] = React.useState<{ latency_ms: number } | null>(null);
-  const [fallbackOrder, setFallbackOrder] = React.useState<string[]>([]);
-  const [savedFallbackOrder, setSavedFallbackOrder] = React.useState<string[]>([]);
+  const [draftOrder, setDraftOrder] = React.useState<string[] | null>(null); // unsaved reordering; null means "as saved"
   const [savingOrder, setSavingOrder] = React.useState(false);
   const [usageRange, setUsageRange] = React.useState<'24h' | '7d' | '30d'>('30d');
-  const [usageSummary, setUsageSummary] = React.useState<any>(null);
-  const [usageLoading, setUsageLoading] = React.useState(true);
-  const [usageRefresh, setUsageRefresh] = React.useState(0);
-  useVisiblePolling(() => setUsageRefresh((value) => value + 1), 30000);
   const { toast } = useToast();
 
-  const load = React.useCallback(async () => {
-    setLoading(true);
-    try {
-      const data = await backend.getAIOperations();
-      setConfig(data);
-      const order = (data.fallbacks || []).map((provider: ProviderConfig) => provider.id);
-      setFallbackOrder(order); setSavedFallbackOrder(order);
-    } catch (error) {
-      toast({ title: 'Could not load AI configuration', description: error instanceof Error ? error.message : 'Try again.', type: 'error' });
-    } finally {
-      setLoading(false);
-    }
-  }, [toast]);
-
-  React.useEffect(() => { void load(); }, [load]);
-
+  const queryClient = useQueryClient();
+  const configQuery = useQuery({ queryKey: ['ai-config'], queryFn: () => backend.getAIOperations() as Promise<AIOperations>, ...FRESH.slow });
+  const config = configQuery.data ?? null;
+  const loading = configQuery.isPending;
   React.useEffect(() => {
-    let alive = true;
-    const timer = window.setTimeout(() => {
-      setUsageLoading(true);
-      backend.aiUsageSummary(usageRange)
-        .then((summary) => { if (alive) setUsageSummary(summary); })
-        .catch((error) => { if (alive) toast({ title: 'AI usage data could not be loaded', description: error instanceof Error ? error.message : 'Try again.', type: 'error' }); })
-        .finally(() => { if (alive) setUsageLoading(false); });
-    }, 180);
-    return () => { alive = false; window.clearTimeout(timer); };
-  }, [usageRange, usageRefresh, toast]);
+    if (configQuery.error) toast({ title: 'Could not load AI configuration', description: configQuery.error instanceof Error ? configQuery.error.message : 'Try again.', type: 'error' });
+  }, [configQuery.error, toast]);
+  const savedFallbackOrder = React.useMemo(() => (config?.fallbacks ?? []).map((provider) => provider.id), [config]);
+  const fallbackOrder = draftOrder ?? savedFallbackOrder;
+
+  const usageQuery = useQuery({
+    queryKey: ['ai-usage', usageRange],
+    queryFn: () => backend.aiUsageSummary(usageRange),
+    placeholderData: keepPreviousData,
+    ...FRESH.fast,
+  });
+  const usageSummary: any = usageQuery.isPlaceholderData ? null : usageQuery.data; // never show another range's totals
+  const usageLoading = usageQuery.isPending || usageQuery.isPlaceholderData;
+  React.useEffect(() => {
+    if (usageQuery.error) toast({ title: 'AI usage data could not be loaded', description: usageQuery.error instanceof Error ? usageQuery.error.message : 'Try again.', type: 'error' });
+  }, [usageQuery.error, toast]);
 
   async function testConnection() {
     setTesting(true);
@@ -82,6 +70,8 @@ export default function AIPage() {
     try {
       const result = await backend.testAIProvider();
       setTestResult({ latency_ms: result.latency_ms });
+      void queryClient.invalidateQueries({ queryKey: ['table', 'ai-usage-log'] });
+      void queryClient.invalidateQueries({ queryKey: ['ai-usage'] });
       toast({ title: 'AI provider responded', description: `Real provider request completed in ${result.latency_ms} ms.`, type: 'success' });
     } catch (error) {
       toast({ title: 'AI provider test failed', description: error instanceof Error ? error.message : 'Check the provider configuration and retry.', type: 'error' });
@@ -95,11 +85,11 @@ export default function AIPage() {
   function moveFallback(index: number, direction: -1 | 1) {
     const nextIndex = index + direction;
     if (nextIndex < 0 || nextIndex >= fallbackOrder.length) return;
-    const next = [...fallbackOrder]; [next[index], next[nextIndex]] = [next[nextIndex], next[index]]; setFallbackOrder(next);
+    const next = [...fallbackOrder]; [next[index], next[nextIndex]] = [next[nextIndex], next[index]]; setDraftOrder(next);
   }
   async function saveFallbackOrder() {
     setSavingOrder(true);
-    try { await backend.updateAIFallbackOrder(fallbackOrder); setSavedFallbackOrder([...fallbackOrder]); toast({ title: 'Fallback order saved', description: 'The backend will use this order for subsequent provider calls.', type: 'success' }); }
+    try { await backend.updateAIFallbackOrder(fallbackOrder); await queryClient.invalidateQueries({ queryKey: ['ai-config'] }); setDraftOrder(null); toast({ title: 'Fallback order saved', description: 'The backend will use this order for subsequent provider calls.', type: 'success' }); }
     catch (error) { toast({ title: 'Fallback order was not saved', description: error instanceof Error ? error.message : 'Try again.', type: 'error' }); }
     finally { setSavingOrder(false); }
   }
@@ -165,6 +155,8 @@ export default function AIPage() {
       </CardContent></Card>
       <Card><CardHeader><CardTitle>Provider request log</CardTitle></CardHeader><CardContent>
           <DataTable
+            queryKey="ai-usage-log"
+            freshness="fast"
             columns={[
               { key: 'created_at', header: 'Time', accessor: (row: any) => <MonoIdCell value={new Date(row.created_at).toLocaleString()} />, sortable: true },
               { key: 'provider', header: 'Provider / model', accessor: (row: any) => (

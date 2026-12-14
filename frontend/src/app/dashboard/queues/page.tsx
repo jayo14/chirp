@@ -2,6 +2,8 @@
 
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import React from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { FRESH } from '@/lib/query-client';
 import { DashboardLayoutHeader } from '@/components/top-nav';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
@@ -13,7 +15,6 @@ import { useToast } from '@/lib/hooks';
 import { StatCard, StatStrip } from '@/components/stat-strip';
 import { ConfirmDialog } from '@/components/dialog-form';
 import { DataTable, MonoIdCell, StatusDotCell } from '@/components/data-table';
-import { useVisiblePolling } from '@/lib/hooks/use-visible-polling';
 
 interface NotificationJob {
   id: string;
@@ -38,32 +39,34 @@ const STATUS_TONE: Record<string, 'online' | 'away' | 'offline' | 'idle'> = {
 };
 
 export default function QueuesPage() {
-  const [jobs, setJobs] = React.useState<NotificationJob[]>([]);
-  const [total, setTotal] = React.useState(0);
-  const [page, setPage] = React.useState(1);
-  const [search, setSearch] = React.useState('');
-  const [filter, setFilter] = React.useState<'all' | 'pending' | 'claimed' | 'sent' | 'failed' | 'cancelled'>('all');
-  const [deadLetters, setDeadLetters] = React.useState<any[]>([]);
-  const [deadLetterTotal, setDeadLetterTotal] = React.useState(0);
-  const [refreshKey, setRefreshKey] = React.useState(0);
-  useVisiblePolling(() => setRefreshKey((key) => key + 1), 20000);
+  const queryClient = useQueryClient();
   const [pendingAction, setPendingAction] = React.useState<string | null>(null);
   const [cancelTarget, setCancelTarget] = React.useState<string | null>(null);
   const { toast } = useToast();
 
-  const loadJobs = React.useCallback(async () => {
-    const [data, deadLetterResult] = await Promise.all([
-      backend.listNotifications({ search: search || undefined, status: filter === 'all' ? undefined : filter, page, page_size: 25 }),
-      backend.listDeadLetters({ search: search || undefined, page: 1, page_size: 10 }),
-    ]);
-    const items = Array.isArray(data) ? data : data.items ?? [];
-    setJobs(items);
-    setTotal(Array.isArray(data) ? data.length : data.total ?? 0);
-    setDeadLetters(deadLetterResult.items || []);
-    setDeadLetterTotal(deadLetterResult.total || 0);
-  }, [page, search, filter, refreshKey]);
-
-  React.useEffect(() => { void loadJobs(); }, [loadJobs]);
+  // Queue health changes by the minute, so these poll while the tab is visible and refresh on focus.
+  const STATUSES = ['pending', 'claimed', 'sent', 'failed', 'cancelled'] as const;
+  const countsQuery = useQuery({
+    queryKey: ['queue-counts'],
+    queryFn: async () => {
+      const totals = await Promise.all(STATUSES.map((status) => backend.listNotifications({ status, page: 1, page_size: 1 })));
+      const count = (r: any) => (Array.isArray(r) ? r.length : r.total ?? 0);
+      return Object.fromEntries(STATUSES.map((status, i) => [status, count(totals[i])])) as Record<(typeof STATUSES)[number], number>;
+    },
+    ...FRESH.live,
+  });
+  const deadLettersQuery = useQuery({
+    queryKey: ['dead-letters'],
+    queryFn: () => backend.listDeadLetters({ page: 1, page_size: 10 }),
+    ...FRESH.live,
+  });
+  const deadLetters: any[] = deadLettersQuery.data?.items ?? [];
+  const deadLetterTotal: number = deadLettersQuery.data?.total ?? 0;
+  const loadJobs = () => Promise.all([
+    queryClient.invalidateQueries({ queryKey: ['table', 'jobs'] }),
+    queryClient.invalidateQueries({ queryKey: ['queue-counts'] }),
+    queryClient.invalidateQueries({ queryKey: ['dead-letters'] }),
+  ]);
 
   async function actionJob(id: string, type: 'retry' | 'cancel') {
     setPendingAction(id);
@@ -79,13 +82,7 @@ export default function QueuesPage() {
     }
   }
 
-  const counts = {
-    pending: jobs.filter((j) => j.status === 'pending').length,
-    claimed: jobs.filter((j) => j.status === 'claimed').length,
-    sent: jobs.filter((j) => j.status === 'sent').length,
-    failed: jobs.filter((j) => j.status === 'failed').length,
-    cancelled: jobs.filter((j) => j.status === 'cancelled').length,
-  };
+  const counts = { pending: 0, claimed: 0, sent: 0, failed: 0, cancelled: 0, ...countsQuery.data };
 
   const rowActions = React.useCallback((row: NotificationJob) => {
     const actions: Array<{ label: string; icon: string; disabled: boolean; onClick: () => void | Promise<void> }> = [];
@@ -132,12 +129,14 @@ export default function QueuesPage() {
       <Card>
         <CardHeader className="flex items-center justify-between">
           <CardTitle>Job Queue</CardTitle>
-          <Button variant="outline" size="sm" onClick={loadJobs}>
+          <Button variant="outline" size="sm" onClick={() => void loadJobs()}>
             <Icon name="autorenew" className="h-4 w-4" /> Refresh
           </Button>
         </CardHeader>
         <CardContent>
           <DataTable
+            queryKey="jobs"
+            freshness="live"
             columns={[
               { key: 'id', header: 'Job ID', accessor: (r: NotificationJob) => <MonoIdCell value={r.id} />, sortable: true },
               { key: 'notification_type', header: 'Type', accessor: (r: NotificationJob) => (

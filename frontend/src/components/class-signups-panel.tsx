@@ -1,6 +1,8 @@
 'use client';
 
 import * as React from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { FRESH } from '@/lib/query-client';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -25,14 +27,12 @@ const date = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString('en
 
 /** Classes that asked for Chirp through the public "Get Chirp for my class" flow. */
 export function ClassSignupsPanel() {
-  const [rows, setRows] = React.useState<Signup[] | null>(null);
-  const [error, setError] = React.useState('');
-
-  const load = React.useCallback(async () => {
-    setError('');
-    try { setRows(await backend.classSignups()); } catch { setError('Could not load class sign-ups.'); setRows([]); }
-  }, []);
-  React.useEffect(() => { void load(); }, [load]);
+  const queryClient = useQueryClient();
+  // A sign-up flips to "linked" the moment the rep sends the code, so keep this fresh.
+  const query = useQuery({ queryKey: ['class-signups'], queryFn: () => backend.classSignups() as Promise<Signup[]>, ...FRESH.fast });
+  const rows: Signup[] | null = query.data ?? (query.isError ? [] : null);
+  const error = query.isError ? 'Could not load class sign-ups.' : '';
+  const load = () => queryClient.invalidateQueries({ queryKey: ['class-signups'] });
 
   const pending = rows?.filter((r) => r.status === 'pending').length ?? 0;
 

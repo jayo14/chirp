@@ -1,6 +1,8 @@
 'use client';
 
 import * as React from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { FRESH } from '@/lib/query-client';
 import { ArrowDown, ArrowUp, ChevronDown, Eye, Plus, RefreshCw, Sparkles, Trash2 } from 'lucide-react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
@@ -55,25 +57,33 @@ function ModelTile({ modelId, kind }: { modelId: string; kind?: string }) {
 
 export function AIProvidersPanel() {
   const { toast } = useToast();
-  const [accounts, setAccounts] = React.useState<AIAccount[]>([]);
-  const [chain, setChain] = React.useState<ChainRow[]>([]);
-  const [kinds, setKinds] = React.useState<Kind[]>([]);
-  const [loading, setLoading] = React.useState(true);
   const [busy, setBusy] = React.useState<string | null>(null);
   const [adding, setAdding] = React.useState(false);
   const [removing, setRemoving] = React.useState<AIAccount | null>(null);
   const [expanded, setExpanded] = React.useState<Record<string, boolean>>({});
   const [form, setForm] = React.useState({ kind: 'openai', name: '', api_key: '', base_url: '' });
 
-  const load = React.useCallback(async () => {
-    try {
-      const [a, r, k] = await Promise.all([backend.aiProviders(), backend.aiRouting(), backend.aiCatalog()]);
-      setAccounts(a); setChain(r.chain); setKinds(k);
-    } catch (error) {
-      toast({ title: 'Could not load AI providers', description: error instanceof Error ? error.message : 'Try again.', type: 'error' });
-    } finally { setLoading(false); }
-  }, [toast]);
-  React.useEffect(() => { void load(); }, [load]);
+  const queryClient = useQueryClient();
+  const query = useQuery({
+    queryKey: ['ai-providers'],
+    queryFn: async () => {
+      const [accounts, routing, kinds] = await Promise.all([backend.aiProviders(), backend.aiRouting(), backend.aiCatalog()]);
+      return { accounts: accounts as AIAccount[], chain: routing.chain as ChainRow[], kinds: kinds as Kind[] };
+    },
+    ...FRESH.fast, // cooldown and failure counts change as requests run
+  });
+  const accounts = query.data?.accounts ?? [];
+  const chain = query.data?.chain ?? [];
+  const kinds = query.data?.kinds ?? [];
+  const loading = query.isPending;
+  React.useEffect(() => {
+    if (query.error) toast({ title: 'Could not load AI providers', description: query.error instanceof Error ? query.error.message : 'Try again.', type: 'error' });
+  }, [query.error, toast]);
+  // Changing providers also changes what the environment-backstop and usage views show.
+  const load = () => Promise.all([
+    queryClient.invalidateQueries({ queryKey: ['ai-providers'] }),
+    queryClient.invalidateQueries({ queryKey: ['ai-config'] }),
+  ]);
 
   async function run(key: string, fn: () => Promise<unknown>, success: string) {
     setBusy(key);

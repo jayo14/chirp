@@ -2,6 +2,8 @@
 
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import * as React from 'react';
+import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
+import { FRESH } from '@/lib/query-client';
 import { DashboardLayoutHeader } from '@/components/top-nav';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
@@ -17,21 +19,18 @@ interface Sub { id: string; customer: string; plan: string; amount_minor: number
 
 export default function BillingPage() {
   const [range, setRange] = React.useState<'24h' | '7d' | '30d'>('30d');
-  const [summary, setSummary] = React.useState<any>(null);
-  const [tick, setTick] = React.useState(0);
   const { toast } = useToast();
-
+  const queryClient = useQueryClient();
+  const summaryQuery = useQuery({ queryKey: ['billing-summary', range], queryFn: () => backend.billingOverview(range), placeholderData: keepPreviousData, ...FRESH.fast });
+  const summary: any = summaryQuery.isPlaceholderData ? null : summaryQuery.data; // never show another range's totals
   React.useEffect(() => {
-    let alive = true;
-    setSummary(null);
-    backend.billingOverview(range).then((d) => { if (alive) setSummary(d); })
-      .catch((e) => toast({ title: 'Could not load billing summary', description: e instanceof Error ? e.message : 'Try again.', type: 'error' }));
-    return () => { alive = false; };
-  }, [range, tick, toast]);
+    if (summaryQuery.error) toast({ title: 'Could not load billing summary', description: summaryQuery.error instanceof Error ? summaryQuery.error.message : 'Try again.', type: 'error' });
+  }, [summaryQuery.error, toast]);
 
   const loadTxns = React.useCallback((page: number, kind: string) => backend.listTransactions({ page, ...(kind ? { kind } : {}) }), []);
   const loadSubs = React.useCallback((page: number, status: string) => backend.listSubscriptions({ page, ...(status ? { status } : {}) }), []);
-  const changed = () => setTick((t) => t + 1);
+  // A recorded payment, refund or renewal changes the totals and the other list too.
+  const changed = () => { void queryClient.invalidateQueries({ queryKey: ['billing-summary'] }); void queryClient.invalidateQueries({ queryKey: ['entity'] }); };
   const dash = (v: unknown) => (summary ? v : '—');
 
   return (
@@ -93,7 +92,7 @@ export default function BillingPage() {
         </TabsContent>
         <TabsContent value="subscriptions" className="space-y-5">
       <EntityPanel<Sub>
-        title="Subscriptions" description="Renewing records the payment in the ledger and extends the paid period in one step." load={loadSubs} onChanged={changed} refreshKey={tick}
+        title="Subscriptions" description="Renewing records the payment in the ledger and extends the paid period in one step." load={loadSubs} onChanged={changed}
         filters={['active', 'paused', 'cancelled'].map((s) => ({ label: s, value: s }))}
         columns={[
           { header: 'Customer', render: (s) => <span className="font-medium">{s.customer}</span> },

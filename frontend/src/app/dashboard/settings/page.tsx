@@ -2,6 +2,7 @@
 
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import React from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { DashboardLayoutHeader } from '@/components/top-nav';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
@@ -102,12 +103,6 @@ function SettingDialog({
 }
 
 export default function SettingsPage() {
-  const [settings, setSettings] = React.useState<BotSetting[]>([]);
-  const [total, setTotal] = React.useState(0);
-  const [page, setPage] = React.useState(1);
-  const [search, setSearch] = React.useState('');
-  const [loading, setLoading] = React.useState(true);
-  const [loadError, setLoadError] = React.useState<string | null>(null);
   const [saving, setSaving] = React.useState(false);
   const [dialogOpen, setDialogOpen] = React.useState(false);
   const [draft, setDraft] = React.useState<SettingDraft>(emptyDraft());
@@ -115,28 +110,9 @@ export default function SettingsPage() {
   const [deleteKey, setDeleteKey] = React.useState<string | null>(null);
   const [deleting, setDeleting] = React.useState(false);
   const { toast } = useToast();
+  const queryClient = useQueryClient();
 
-  const loadSettings = React.useCallback(async () => {
-    const result = await backend.listSettings();
-    const items = Array.isArray(result) ? result : result.items ?? [];
-    setSettings(items);
-    setTotal(Array.isArray(result) ? result.length : result.total ?? 0);
-    setLoadError(null);
-  }, []);
-
-  const load = React.useCallback(async () => {
-    setLoading(true);
-    try {
-      await loadSettings();
-    } catch {
-      setLoadError('Settings could not be loaded. Check your connection and try again.');
-      toast({ title: 'Could not load settings', description: 'Check your connection and try again.', type: 'error' });
-    } finally {
-      setLoading(false);
-    }
-  }, [loadSettings, toast]);
-
-  React.useEffect(() => { void load(); }, [load]);
+  const load = () => queryClient.invalidateQueries({ queryKey: ['table', 'settings'] });
 
   function beginEdit(setting: BotSetting) {
     setEditing(true);
@@ -146,7 +122,7 @@ export default function SettingsPage() {
 
   async function save() {
     const key = draft.key.trim();
-    if (!key || (!draft.value && !(editing && settings.find((item) => item.key === key)?.is_secret))) {
+    if (!key || (!draft.value && !(editing && draft.isSecret))) {
       toast({ title: 'Enter a value', description: 'A setting value is required.', type: 'error' });
       return;
     }
@@ -235,23 +211,15 @@ export default function SettingsPage() {
         <CardContent>
           <DataTable
             columns={columns}
-            fetchData={async ({ page, page_size, search, filters }) => {
-              await loadSettings();
-              // DataTable calls fetchData directly; we use loadSettings above via useEffect on search.
-              // Return current page slice from already-loaded settings (settings are small; backend
-              // also paginates, but for settings we load all and slice client-side for simplicity).
-              const filtered = settings.filter((s) =>
-                !search || s.key.toLowerCase().includes(search.toLowerCase()) ||
-                (s.description && s.description.toLowerCase().includes(search.toLowerCase()))
-              );
+            queryKey="settings"
+            fetchData={async ({ page, page_size, search }) => {
+              // Settings are few, so the backend returns them all and the table pages through them here.
+              const result = await backend.listSettings();
+              const all: BotSetting[] = Array.isArray(result) ? result : result.items ?? [];
+              const needle = (search ?? '').toLowerCase();
+              const filtered = all.filter((item) => !needle || item.key.toLowerCase().includes(needle) || (item.description ?? '').toLowerCase().includes(needle));
               const start = (page - 1) * page_size;
-              return {
-                items: filtered.slice(start, start + page_size),
-                page,
-                page_size,
-                total: filtered.length,
-                total_pages: Math.max(1, Math.ceil(filtered.length / page_size)),
-              };
+              return { items: filtered.slice(start, start + page_size), page, page_size, total: filtered.length, total_pages: Math.max(1, Math.ceil(filtered.length / page_size)) };
             }}
             rowActions={rowActions}
             idAccessor={(r) => r.key}

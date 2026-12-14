@@ -2,6 +2,7 @@
 
 import { Input } from '@/components/ui/input';
 import React from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { DashboardLayoutHeader } from '@/components/top-nav';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
@@ -32,48 +33,13 @@ const ACTION_BADGE: Record<string, string> = {
 };
 
 export default function AuditLogsPage() {
-  const [logs, setLogs] = React.useState<AuditLog[]>([]);
-  const [total, setTotal] = React.useState(0);
-  const [page, setPage] = React.useState(1);
   const [search, setSearch] = React.useState('');
   const [action, setAction] = React.useState('');
   const [actor, setActor] = React.useState('');
   const [dateFrom, setDateFrom] = React.useState('');
   const [dateTo, setDateTo] = React.useState('');
-  const [loading, setLoading] = React.useState(true);
-  const [loadError, setLoadError] = React.useState<string | null>(null);
   const { toast } = useToast();
-
-  const loadLogs = React.useCallback(async () => {
-    const data = await backend.listAuditLogs({
-      search: search || undefined,
-      action: action || undefined,
-      actor: actor || undefined,
-      date_from: dateFrom ? `${dateFrom}T00:00:00Z` : undefined,
-      date_to: dateTo ? `${dateTo}T23:59:59Z` : undefined,
-      page,
-      page_size: 25,
-    });
-    const items = Array.isArray(data) ? data : data.items ?? [];
-    setLogs(items);
-    setTotal(Array.isArray(data) ? data.length : data.total ?? 0);
-    setLoadError(null);
-  }, [page, search, action, actor, dateFrom, dateTo]);
-
-  const load = React.useCallback(async () => {
-    setLoading(true);
-    try {
-      await loadLogs();
-    } catch (err) {
-      setLoadError('Audit events could not be loaded. Refresh to retry.');
-      toast({ title: 'Failed to load audit logs', type: 'error' });
-      console.error(err);
-    } finally {
-      setLoading(false);
-    }
-  }, [loadLogs, toast]);
-
-  React.useEffect(() => { void load(); }, [load]);
+  const queryClient = useQueryClient();
 
   async function exportLogs() {
     try {
@@ -97,8 +63,8 @@ export default function AuditLogsPage() {
       <Badge variant="outline" className={cn(ACTION_BADGE[r.action] || '', 'text-xs')}>
         {r.action.replace(/[._]/g, ' ').replace(/\w/g, (l) => l.toUpperCase())}
       </Badge>
-    ), sortable: true, filterable: true },
-    { key: 'actor', header: 'Actor', accessor: (r: AuditLog) => <MonoIdCell value={r.actor || '—'} />, sortable: true, filterable: true },
+    ), sortable: true },
+    { key: 'actor', header: 'Actor', accessor: (r: AuditLog) => <MonoIdCell value={r.actor || '—'} />, sortable: true },
     { key: 'details', header: 'Details', accessor: (r: AuditLog) => (
       <details className="text-left"><summary className="cursor-pointer text-sm">View</summary><pre className="max-h-40 max-w-sm overflow-auto whitespace-pre-wrap break-words text-xs">{JSON.stringify(r.details ?? {}, null, 2)}</pre></details>
     ), sortable: false },
@@ -122,7 +88,7 @@ export default function AuditLogsPage() {
                 aria-label="Search audit events"
                 placeholder="Search entity or details…"
                 value={search}
-                onChange={(e) => { setSearch(e.target.value); setPage(1); }}
+                onChange={(e) => { setSearch(e.target.value); }}
                 className="pl-9"
               />
             </div>
@@ -130,21 +96,21 @@ export default function AuditLogsPage() {
               aria-label="Filter by action"
               placeholder="Filter by action"
               value={action}
-              onChange={(e) => { setAction(e.target.value); setPage(1); }}
+              onChange={(e) => { setAction(e.target.value); }}
               
             />
             <Input
               aria-label="Filter by actor"
               placeholder="Filter by actor"
               value={actor}
-              onChange={(e) => { setActor(e.target.value); setPage(1); }}
+              onChange={(e) => { setActor(e.target.value); }}
               
             />
             <Input
               type="date"
               aria-label="From date"
               value={dateFrom}
-              onChange={(e) => { setDateFrom(e.target.value); setPage(1); }}
+              onChange={(e) => { setDateFrom(e.target.value); }}
               
             />
           </div>
@@ -155,7 +121,7 @@ export default function AuditLogsPage() {
             <Button variant="outline" onClick={() => void exportLogs()}>
               <Icon name="download" className="h-4 w-4" /> Export CSV
             </Button>
-            <Button variant="outline" onClick={() => void load()}>
+            <Button variant="outline" onClick={() => void queryClient.invalidateQueries({ queryKey: ['table', 'audit'] })}>
               <Icon name="autorenew" className="h-4 w-4" /> Refresh
             </Button>
           </div>
@@ -163,13 +129,14 @@ export default function AuditLogsPage() {
         <CardContent>
           <DataTable
             columns={columns}
-            fetchData={async ({ page, page_size, search, filters }) => {
-              // Filters (action, actor) are applied server-side via backend.listAuditLogs.
-              // Search is applied server-side too; date filters are in state.
+            queryKey="audit"
+            freshness="fast"
+            extraKey={{ search, action, actor, dateFrom, dateTo }}
+            fetchData={async ({ page, page_size }) => {
               const data = await backend.listAuditLogs({
-                search: search || undefined,
-                action: (filters?.action || action) || undefined,
-                actor: (filters?.actor || actor) || undefined,
+                search: search.trim() || undefined,
+                action: action.trim() || undefined,
+                actor: actor.trim() || undefined,
                 date_from: dateFrom ? `${dateFrom}T00:00:00Z` : undefined,
                 date_to: dateTo ? `${dateTo}T23:59:59Z` : undefined,
                 page,

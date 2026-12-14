@@ -1,6 +1,7 @@
 'use client';
 
 import * as React from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { StatusDot } from '@/components/status-dot';
 import { backend } from '@/lib/api';
@@ -22,18 +23,15 @@ function size(bytes?: number | null) {
 }
 
 export function AssignmentDetailDialog({ assignmentId, onClose }: { assignmentId: string | null; onClose: () => void }) {
-  const [detail, setDetail] = React.useState<Detail | null>(null);
-  const [error, setError] = React.useState<string | null>(null);
-
-  React.useEffect(() => {
-    if (!assignmentId) return;
-    let alive = true;
-    setDetail(null); setError(null);
-    backend.getAssignment(assignmentId)
-      .then((data: Detail) => { if (alive) setDetail(data); })
-      .catch((e: unknown) => { if (alive) setError(e instanceof Error ? e.message : 'Could not load this assignment.'); });
-    return () => { alive = false; };
-  }, [assignmentId]);
+  // Cached per assignment so reopening is instant, but always revalidated: its status changes when someone approves or rejects it.
+  const query = useQuery({
+    queryKey: ['assignment', assignmentId],
+    queryFn: () => backend.getAssignment(assignmentId as string) as Promise<Detail>,
+    enabled: Boolean(assignmentId),
+    staleTime: 10_000,
+  });
+  const detail = query.data ?? null;
+  const error = query.error ? (query.error instanceof Error ? query.error.message : 'Could not load this assignment.') : null;
 
   const when = (value?: string | null) => (value ? new Date(value).toLocaleString() : '—');
 
