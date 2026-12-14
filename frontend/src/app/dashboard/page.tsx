@@ -4,7 +4,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Icon } from '@/components/ui/icon';
 import { StatusDot } from '@/components/status-dot';
-import { LineChart } from '@/components/line-chart';
+import { ActivityChart } from '@/components/dashboard/activity-chart';
 import { LiveFeed } from '@/components/live-feed';
 import { StatCard, StatStrip } from '@/components/stat-strip';
 import { backend } from '@/lib/api';
@@ -55,10 +55,6 @@ export default async function OverviewPage({ searchParams }: { searchParams: Pro
 
   const assignmentStats = summary?.assignments;
   const delivery = summary?.delivery_reliability;
-  const trendData = (summary?.activity ?? []).map((item: { timestamp: string; notifications_sent: number; notifications_failed: number }) => ({
-    label: new Date(item.timestamp).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric' }),
-    value: item.notifications_sent + item.notifications_failed,
-  }));
   const stats = [
     { label: 'Assignments detected', value: assignmentStats?.total_detected ?? 0, icon: 'description' },
     { label: 'Published', value: assignmentStats?.published ?? 0, icon: 'publish' },
@@ -93,13 +89,12 @@ export default async function OverviewPage({ searchParams }: { searchParams: Pro
       </StatStrip>
 
       <Card className="overflow-hidden">
-        <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3 border-b border-line px-5 py-4">
-          <CardTitle className="text-sm font-bold">Notification activity</CardTitle>
+        <CardHeader className="border-b border-line px-5 py-4">
+          <CardTitle className="text-sm font-bold">Assignments and reminders</CardTitle>
+          <p className="text-xs text-muted-foreground">What Chirp picked up and sent over the last {range}. Pick a metric to chart it.</p>
         </CardHeader>
-        <CardContent className="px-5 py-4">
-          <div className="h-[250px] sm:h-[300px]">
-            <LineChart data={trendData} height={300} className="h-full" ariaLabel={`Notifications trend for the last ${range}`} />
-          </div>
+        <CardContent className="p-0">
+          <ActivityChart data={summary?.activity ?? []} range={range} />
         </CardContent>
       </Card>
 
