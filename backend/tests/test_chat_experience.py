@@ -289,3 +289,43 @@ async def test_follow_up_after_the_card_went_out_tells_the_admins_briefly(chirp,
     notice = sent_to(mock_gateway_client, ADMIN)
     assert len(notice) == 1 and "Deadline set" in notice[0] and "Tomorrow, 9:00 AM" in notice[0]
     assert not sent_to(mock_gateway_client, GROUP)
+
+
+# ---- questions are never assignments ------------------------------------------------------------------------------
+
+@pytest.fixture
+def ai_down(chirp):
+    from backend.app.core.exceptions import AIExtractionException
+    broken = AsyncMock()
+    broken.detect_assignment_intent.side_effect = AIExtractionException("All configured AI providers failed")
+    broken.extract.side_effect = AIExtractionException("All configured AI providers failed")
+    chirp.detection_service = broken
+    chirp.extraction_service = broken
+    return chirp
+
+
+@pytest.mark.asyncio
+async def test_admin_asking_if_there_is_an_assignment_gets_an_answer_even_when_the_ai_is_down(ai_down, test_session, mock_gateway_client):
+    res = await ai_down.handle_incoming_message(msg("Thank you. Do we have assignment to submit?"), test_session)
+    assert res["status"] == "student_query_answered"
+    reply = sent_to(mock_gateway_client, ADMIN)
+    assert len(reply) == 1 and "Unparsed" not in reply[0] and "MANUAL_REVIEW" not in reply[0]
+    assert await assignments(test_session) == []
+
+
+@pytest.mark.asyncio
+async def test_a_question_in_the_group_is_not_saved_when_the_ai_is_down(ai_down, test_session, mock_gateway_client):
+    res = await ai_down.handle_incoming_message(
+        msg("Is there any assignment to submit today?", sender=STUDENT, group=True), test_session)
+    assert res["status"] in {"ignored", "student_query_answered"}
+    assert await assignments(test_session) == []
+    assert not sent_to(mock_gateway_client, ADMIN)
+
+
+@pytest.mark.asyncio
+async def test_a_real_announcement_still_works_when_the_ai_is_down(ai_down, test_session, mock_gateway_client):
+    res = await ai_down.handle_incoming_message(
+        msg("Assignment: CSC 301 write a stack in C. Submit tomorrow 5pm", sender=STUDENT, group=True), test_session)
+    assert res["status"] == "queued_for_review" and res["course"] == "CSC 301"
+    card = sent_to(mock_gateway_client, ADMIN)
+    assert len(card) == 1 and "Tomorrow, 5:00 PM" in card[0] and "Unparsed" not in card[0]
