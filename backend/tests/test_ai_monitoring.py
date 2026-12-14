@@ -110,3 +110,75 @@ async def test_workflow_planning_tokens_are_logged_too(test_session, fake_http):
             pass
     (row,) = await logged(test_session)
     assert row.feature == "workflow_planning" and row.input_tokens == 50
+
+
+# ---- through the orchestrator --------------------------------------------------------------------------------------
+
+from datetime import datetime, timezone
+from unittest.mock import AsyncMock
+
+from backend.app.core.config import settings
+from backend.app.schemas.webhook import IncomingWhatsAppWebhook
+from backend.app.services.assignment_detection.detection_service import DetectionService
+from backend.app.services.assignment_extraction.extraction_service import ExtractionService
+from backend.app.services.orchestrator import WhatsAppOrchestrator
+
+ADMIN = "2348000000000@s.whatsapp.net"
+_ids = iter(range(1000))
+
+
+def group_msg(text):
+    return IncomingWhatsAppWebhook(
+        messageId=f"mon-{next(_ids)}", chatJid=settings.CLASS_GROUP_JID, senderJid="2348099999999@s.whatsapp.net",
+        senderName="Ade", isGroup=True, timestamp=int(datetime.now(timezone.utc).timestamp()), text=text)
+
+
+def bot_with(ai, gateway):
+    return WhatsAppOrchestrator(
+        detection_service=DetectionService(ai_provider=ai), extraction_service=ExtractionService(ai_provider=ai),
+        gateway_client=gateway)
+
+
+@pytest.mark.asyncio
+async def test_exhausted_quota_alerts_admins_once_and_the_assignment_is_still_saved(test_session, mock_gateway_client, fake_http):
+    fake_http(lambda request: httpx.Response(402, json={"error": {"message": "Insufficient balance"}}))
+    bot = bot_with(provider(), mock_gateway_client)
+
+    first = await bot.handle_incoming_message(group_msg("Assignment CSC 301: write a stack. Submit tomorrow 5pm"), test_session)
+    second = await bot.handle_incoming_message(group_msg("Assignment MTH 201: exercises. Submit friday"), test_session)
+    assert first["status"] == second["status"] == "queued_for_review", "no AI must not mean no assignment"
+
+    texts = [c[1]["text"] for c in mock_gateway_client.send_text.call_args_list if c[1]["to"] == ADMIN]
+    alerts = [t for t in texts if "AI problem" in t]
+    assert len(alerts) == 1, "the same problem is reported once per cooldown"
+    assert "quota or balance used up" in alerts[0] and "deepseek" in alerts[0] and "HTTP 402" in alerts[0]
+
+    rows = await logged(test_session)
+    assert rows and all(r.error_category == "quota_exhausted" for r in rows)
+    assert all(r.message_id and r.message_id.startswith("mon-") for r in rows), "every call is tied to its WhatsApp message"
+
+
+@pytest.mark.asyncio
+async def test_a_hanging_ai_is_cut_off_and_recorded(test_session, mock_gateway_client, monkeypatch):
+    import asyncio
+    monkeypatch.setattr(settings, "AI_CALL_BUDGET_SECONDS", 0.05)
+
+    async def hang(*a, **k):
+        await asyncio.sleep(5)
+
+    stuck = AsyncMock()
+    stuck.classify_message.side_effect = hang
+    stuck.extract_assignment.side_effect = hang
+    res = await bot_with(stuck, mock_gateway_client).handle_incoming_message(
+        group_msg("Assignment CSC 301: stacks, submit tomorrow"), test_session)
+    assert res["status"] == "queued_for_review"
+    rows = await logged(test_session)
+    assert {r.error_category for r in rows} == {"budget_timeout"}
+    assert {r.feature for r in rows} == {"assignment_classification", "assignment_extraction"}
+
+
+def test_alert_text_is_readable_and_names_the_fix():
+    from backend.app.services import ai_alerts
+    from backend.app.services.ai_errors import ErrorInfo
+    text = ai_alerts.build_alert([("gemini", "gemini-2.0", ErrorInfo("model_unavailable", 404, "gone"))])
+    assert "model retired or not found" in text and "Choose a current model" in text and "gemini-2.0" in text
