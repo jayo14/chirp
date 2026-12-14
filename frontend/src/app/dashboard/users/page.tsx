@@ -16,7 +16,10 @@ import { DialogForm, ConfirmDialog } from '@/components/dialog-form';
 import { StatCard, StatStrip } from '@/components/stat-strip';
 import { DataTable, MonoIdCell, StatusDotCell } from '@/components/data-table';
 import { DialogField } from '@/components/dialog-fields';
-import { AdminResourceWorkbench } from '@/components/admin-resource-workbench';
+import { ClassesPanel, useClasses } from '@/components/people/classes-panel';
+import { GroupsPanel, useWhatsAppGroups } from '@/components/people/groups-panel';
+import { ServeGroupDialog } from '@/components/people/serve-dialogs';
+import type { WaGroup } from '@/lib/people';
 import { ClassSignupsPanel } from '@/components/class-signups-panel';
 
 interface AdminUser {
@@ -43,6 +46,11 @@ export default function UsersPage() {
   const [newName, setNewName] = React.useState('');
   const [newRole, setNewRole] = React.useState('admin');
   const { toast } = useToast();
+  const [tab, setTab] = React.useState('admins');
+  const [serving, setServing] = React.useState<WaGroup | null>(null);
+  const classCount = useClasses().data?.length ?? 0;
+  const groupCount = useWhatsAppGroups().data?.length ?? 0;
+  const waiting = (useQuery({ queryKey: ['class-signups'], queryFn: () => backend.classSignups() as Promise<Array<{ status: string }>>, ...FRESH.fast }).data ?? []).filter((r) => r.status === 'pending').length;
 
   const queryClient = useQueryClient();
   const counts = useQuery({
@@ -106,34 +114,21 @@ export default function UsersPage() {
     <div className="space-y-5">
       <DashboardLayoutHeader
         title="Users & Classes"
-        description="WhatsApp administrators, registered class groups and new class sign-ups."
+        description="Who can run Chirp, the classes it serves, the WhatsApp groups it is in, and new class sign-ups."
       />
 
-      <StatStrip cols="lg:grid-cols-3">
-        <StatCard
-          title="Administrators"
-          value={(activeTotal + inactiveTotal).toLocaleString()}
-          subtitle={`${activeTotal} active`}
-          icon="people"
-        />
-        <StatCard
-          title="Active"
-          value={activeTotal.toLocaleString()}
-          subtitle="Can issue WhatsApp admin commands"
-          icon="check_circle"
-        />
-        <StatCard
-          title="Suspended"
-          value={inactiveTotal.toLocaleString()}
-          subtitle="Blocked from WhatsApp admin commands"
-          icon="block"
-        />
+      <StatStrip cols="sm:grid-cols-2 lg:grid-cols-4">
+        <StatCard title="Administrators" value={activeTotal.toLocaleString()} subtitle={inactiveTotal ? `${inactiveTotal} suspended` : 'All active'} icon="people" />
+        <StatCard title="Classes served" value={classCount.toLocaleString()} subtitle="Groups Chirp reads from" icon="school" />
+        <StatCard title="WhatsApp groups" value={groupCount.toLocaleString()} subtitle={groupCount ? `${Math.max(groupCount - classCount, 0)} not served` : 'Chirp is in none yet'} icon="forum" />
+        <StatCard title="Sign-ups waiting" value={waiting.toLocaleString()} subtitle={waiting ? 'Need a group linked' : 'Nothing to link'} icon="hourglass_empty" />
       </StatStrip>
 
-      <Tabs defaultValue="admins" className="space-y-5">
+      <Tabs value={tab} onValueChange={(v) => setTab(String(v))} className="space-y-5">
         <TabsList>
           <TabsTrigger value="admins">Administrators</TabsTrigger>
-          <TabsTrigger value="classes">Classes</TabsTrigger>
+          <TabsTrigger value="classes">Classes{classCount ? <span className="ml-1.5 text-xs text-muted-foreground">{classCount}</span> : null}</TabsTrigger>
+          <TabsTrigger value="groups">WhatsApp groups{groupCount ? <span className="ml-1.5 text-xs text-muted-foreground">{groupCount}</span> : null}</TabsTrigger>
           <TabsTrigger value="signups">Sign-ups</TabsTrigger>
         </TabsList>
         <TabsContent value="admins">
@@ -248,12 +243,16 @@ export default function UsersPage() {
       </Card>
         </TabsContent>
         <TabsContent value="classes">
-      <AdminResourceWorkbench kind="classes" title="Classes" description="Register WhatsApp class groups. Active group JIDs are monitored for assignment intake, and assignments detected there are delivered back to that group." fields={[{ key: 'course_code', label: 'Course code', required: true }, { key: 'group_jid', label: 'WhatsApp group JID' }, { key: 'description', label: 'Description' }]} />
+          <ClassesPanel onAdd={() => setTab('groups')} />
+        </TabsContent>
+        <TabsContent value="groups">
+          <GroupsPanel onServe={setServing} />
         </TabsContent>
         <TabsContent value="signups">
           <ClassSignupsPanel />
         </TabsContent>
       </Tabs>
+      <ServeGroupDialog group={serving} onClose={() => setServing(null)} />
       <ConfirmDialog
         open={Boolean(suspendTarget)}
         onOpenChange={(open) => !open && setSuspendTarget(null)}

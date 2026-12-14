@@ -4,10 +4,10 @@ import * as React from 'react';
 import {
   Ban, Banknote, Bell, Bot, Check, ChevronDown, ChevronRight, ChevronsLeft, ChevronsRight, CircleAlert, CircleCheck, CircleDot, CircleX,
   Clock, Cloud, Copy, CreditCard, Database, Download, Ellipsis, EllipsisVertical, ExternalLink, Eye, EyeOff, FileText, FlaskConical,
-  GraduationCap, Handshake, HardDrive, History, Hourglass, House, Inbox, Info, KeyRound, Landmark, LayoutDashboard, Link2, Lock, LogOut,
+  GraduationCap, Handshake, HardDrive, History, House, Inbox, Info, KeyRound, Landmark, LayoutDashboard, Link2, Lock, LogOut,
   Mail, Menu, MessageCircle, Moon, PanelLeftClose, PanelLeftOpen, Pencil, Phone, Plus, Printer, QrCode, RefreshCw, Search, Send, Settings,
   ShieldCheck, Smartphone, Sparkles, Sun, Trash2, TriangleAlert, Undo2, Upload, UserPlus, Users, Wallet, Wifi, X, Zap, ArrowDown, ArrowUp,
-  TrendingUp, ChartColumn, Newspaper, Wrench, SunMedium, Play, Workflow, type LucideIcon,
+  TrendingUp, ChartColumn, Newspaper, Wrench, MessagesSquare, Hourglass, SunMedium, Play, Workflow, type LucideIcon,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
@@ -24,7 +24,7 @@ const ICONS: Record<string, LucideIcon> = {
   verified: ShieldCheck, visibility: Eye, visibility_off: EyeOff, wifi: Wifi, keyboard_double_arrow_left: ChevronsLeft,
   keyboard_double_arrow_right: ChevronsRight, left_panel_close: PanelLeftClose, left_panel_open: PanelLeftOpen, light_mode: Sun,
   dark_mode: Moon, science: FlaskConical, warning: TriangleAlert, info: Info, open_in_new: ExternalLink, content_copy: Copy,
-  newspaper: Newspaper, build: Wrench, wb_sunny: SunMedium, play_arrow: Play, workflow: Workflow, history: History, print: Printer, key: KeyRound, lock: Lock, trending_up: TrendingUp, bar_chart: ChartColumn,
+  forum: MessagesSquare, hourglass_empty: Hourglass, users: Users, newspaper: Newspaper, build: Wrench, wb_sunny: SunMedium, play_arrow: Play, workflow: Workflow, history: History, print: Printer, key: KeyRound, lock: Lock, trending_up: TrendingUp, bar_chart: ChartColumn,
 };
 
 interface IconProps extends Omit<React.SVGAttributes<SVGSVGElement>, 'fill'> {

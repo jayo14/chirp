@@ -11,6 +11,9 @@ import { Icon } from '@/components/ui/icon';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { backend } from '@/lib/api';
+import { LinkSignupDialog } from '@/components/people/serve-dialogs';
+import { useWhatsAppGroups } from '@/components/people/groups-panel';
+import { formatPhone } from '@/lib/people';
 
 interface Signup {
   id: string; created_at: string; status: 'pending' | 'linked' | 'expired'; class_name: string; school: string; class_size: number | null;
@@ -34,6 +37,9 @@ export function ClassSignupsPanel() {
   const error = query.isError ? 'Could not load class sign-ups.' : '';
   const load = () => queryClient.invalidateQueries({ queryKey: ['class-signups'] });
 
+  const groups = useWhatsAppGroups();
+  const [linking, setLinking] = React.useState<Signup | null>(null);
+  const matched = new Set((groups.data ?? []).map((g) => g.suggested_signup?.signup_id).filter(Boolean));
   const pending = rows?.filter((r) => r.status === 'pending').length ?? 0;
 
   return (
@@ -55,15 +61,16 @@ export function ClassSignupsPanel() {
           : (
             <div className="overflow-x-auto rounded-xl border border-border">
               <Table>
-                <TableHeader><TableRow className="hover:bg-transparent"><TableHead>Class</TableHead><TableHead>Course rep</TableHead><TableHead>Status</TableHead><TableHead>Trial ends</TableHead><TableHead>Signed up</TableHead></TableRow></TableHeader>
+                <TableHeader><TableRow className="hover:bg-transparent"><TableHead>Class</TableHead><TableHead>Course rep</TableHead><TableHead>Status</TableHead><TableHead>Trial ends</TableHead><TableHead>Signed up</TableHead><TableHead className="text-right">Action</TableHead></TableRow></TableHeader>
                 <TableBody>
                   {rows.map((r) => (
                     <TableRow key={r.id}>
                       <TableCell><div className="font-medium">{r.class_name}</div><div className="text-xs text-muted-foreground">{r.school}{r.class_size ? ` · ${r.class_size} students` : ''}</div></TableCell>
-                      <TableCell><div>{r.rep_name}</div><a className="text-xs text-muted-foreground hover:underline" href={`https://wa.me/${r.rep_phone}`} target="_blank" rel="noopener noreferrer">+{r.rep_phone}</a></TableCell>
+                      <TableCell><div>{r.rep_name}</div><a className="text-xs text-muted-foreground hover:underline" href={`https://wa.me/${r.rep_phone}`} target="_blank" rel="noopener noreferrer">{formatPhone(r.rep_phone)}</a></TableCell>
                       <TableCell><Badge variant={STATUS[r.status].variant}>{STATUS[r.status].label}</Badge></TableCell>
                       <TableCell className="tabular-nums">{date(r.trial_ends_at)}</TableCell>
                       <TableCell className="tabular-nums text-muted-foreground">{date(r.created_at)}</TableCell>
+                      <TableCell className="text-right">{r.status === 'pending' ? <Button size="sm" variant={matched.has(r.id) ? 'default' : 'outline'} onClick={() => setLinking(r)}>{matched.has(r.id) ? 'Link matching group' : 'Link to group'}</Button> : <span className="text-xs text-muted-foreground">{r.status === 'linked' ? 'Done' : 'Ask them to re-register'}</span>}</TableCell>
                     </TableRow>
                   ))}
                 </TableBody>
@@ -71,6 +78,7 @@ export function ClassSignupsPanel() {
             </div>
           )}
       </CardContent>
+      <LinkSignupDialog signup={linking} groups={groups.data ?? []} onClose={() => setLinking(null)} />
     </Card>
   );
 }

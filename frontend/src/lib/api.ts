@@ -284,6 +284,8 @@ export const backend = {
   deleteAdminResource: (kind: string, id: string) => api.delete(`/api/v1/admin/resources/${encodeURIComponent(kind)}/${encodeURIComponent(id)}`),
   adminResourceVersions: (kind: string, id: string) => api.get(`/api/v1/admin/resources/${encodeURIComponent(kind)}/${encodeURIComponent(id)}/versions`),
   classSignups: () => api.get('/api/v1/admin/class-signups'),
+  whatsappGroups: (refresh = false) => api.get(`/api/v1/admin/whatsapp/groups${refresh ? '?refresh=true' : ''}`),
+  linkSignupToGroup: (signupId: string, groupJid: string) => api.post(`/api/v1/admin/class-signups/${encodeURIComponent(signupId)}/link`, { group_jid: groupJid }),
   globalSearch: (query: string) => api.get(`/api/v1/admin/search?q=${encodeURIComponent(query)}`),
   environment: () => api.get('/api/v1/admin/environment'),
   heartbeatPresence: () => api.post('/api/v1/admin/presence'),

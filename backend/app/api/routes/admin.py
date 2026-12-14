@@ -208,18 +208,41 @@ async def get_whatsapp_pairing():
 
 @router.get("/whatsapp/groups", dependencies=[Depends(require_role("admin"))])
 async def whatsapp_groups(refresh: bool = False, db: AsyncSession = Depends(get_db)):
-    """Groups Chirp is in, with their admins and whether Chirp already serves them as a class."""
+    """Groups Chirp is in: their admins (marked when they are also Chirp admins), whether a class is served there,
+    and any pending sign-up whose course rep is an admin of the group."""
     from backend.app.models.admin_resource import AdminResource
+    from backend.app.models.class_signup import ClassSignup
+    from backend.app.models.admin import Administrator
+    from backend.app.services import class_signup_service as signups
     from backend.app.services.group_directory import group_directory
 
     groups = await group_directory.groups(WhatsAppGatewayClient(), force=refresh)
     if groups is None:
         raise HTTPException(status_code=502, detail="The WhatsApp gateway could not list groups")
+    norm = AdminRepository.normalize_jid
     rows = (await db.execute(select(AdminResource).where(AdminResource.kind == "classes", AdminResource.status == "active"))).scalars().all()
-    monitored = {str((r.data or {}).get("group_jid", "")).strip(): r.name for r in rows}
-    if settings.CLASS_GROUP_JID:
-        monitored.setdefault(settings.CLASS_GROUP_JID, "Configured class group")
-    return {"items": [{**g, "monitored": g["jid"] in monitored, "class_name": monitored.get(g["jid"])} for g in groups]}
+    monitored = {str((r.data or {}).get("group_jid", "")).strip(): r for r in rows}
+    chirp_admins = {norm(a.phone_or_jid): a.name or "Chirp admin" for a in (await db.execute(select(Administrator).where(Administrator.is_active.is_(True)))).scalars().all()}
+    pending = [x for x in (await db.execute(select(ClassSignup).where(ClassSignup.status == "pending"))).scalars().all() if signups.effective_status(x) == "pending"]
+
+    items = []
+    for g in groups:
+        admin_phones = [norm(a) for a in g.get("admins", [])]
+        klass = monitored.get(g["jid"])
+        suggestion = None
+        if klass is None:
+            hit = next((x for x in pending if norm(x.rep_phone) in admin_phones), None)
+            if hit:
+                suggestion = {"signup_id": hit.id, "class_name": hit.class_name, "rep_name": hit.rep_name}
+        items.append({
+            **g,
+            "admins": [{"phone": ph, "chirp_admin": ph in chirp_admins, "name": chirp_admins.get(ph)} for ph in admin_phones],
+            "monitored": klass is not None or g["jid"] == settings.CLASS_GROUP_JID,
+            "class_id": klass.id if klass else None,
+            "class_name": klass.name if klass else None,
+            "suggested_signup": suggestion,
+        })
+    return {"items": items}
 
 
 @router.post("/whatsapp/reconnect", dependencies=[Depends(require_role("admin"))])

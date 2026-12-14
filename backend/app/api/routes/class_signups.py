@@ -94,3 +94,27 @@ async def list_signups(db: AsyncSession = Depends(get_db)):
         "group_jid": r.group_jid, "trial_ends_at": r.trial_ends_at.isoformat() if r.trial_ends_at else None,
         "subscription_id": r.subscription_id,
     } for r in rows]
+
+
+class AdminLinkRequest(BaseModel):
+    group_jid: str = Field(min_length=5, max_length=128, pattern=r"^[0-9A-Za-z._-]+@g\.us$")
+
+
+@admin_router.post("/{signup_id}/link")
+async def link_signup_to_group(signup_id: str, body: AdminLinkRequest, db: AsyncSession = Depends(get_db)):
+    """A super admin links a pending sign-up to a group Chirp is already in (no need for the rep to send the code)."""
+    from backend.app.services.group_directory import group_directory
+
+    gateway = WhatsAppGatewayClient()
+    groups = await group_directory.groups(gateway, force=True)
+    if groups is None or not any(g.get("jid") == body.group_jid for g in groups):
+        raise HTTPException(status_code=422, detail="Chirp is not in that WhatsApp group")
+    signup = await db.get(ClassSignup, signup_id)
+    if signup is None:
+        raise HTTPException(status_code=404, detail="Sign-up not found")
+    linked, message = await signups.link_group(db, signup.link_code, body.group_jid)
+    if linked is None:
+        raise HTTPException(status_code=409, detail=message)
+    await db.commit()
+    await gateway.send_text(to=body.group_jid, text=message)
+    return {"ok": True, "class_name": linked.class_name}

@@ -130,3 +130,34 @@ async def test_admin_list_needs_login(client, test_session):
     assert (await client.get("/api/v1/admin/class-signups")).status_code == 403
     listed = await client.get("/api/v1/admin/class-signups", headers={"X-Admin-API-Key": settings.ADMIN_API_KEY})
     assert listed.status_code == 200 and listed.json()[0]["rep_phone"] == "2348031234567"
+
+
+@pytest.mark.asyncio
+async def test_groups_view_suggests_signup_and_admin_can_link_it(client, test_session, monkeypatch):
+    from backend.app.services.group_directory import group_directory
+    from backend.app.integrations.whatsapp_gateway import WhatsAppGatewayClient
+
+    await client.post("/api/v1/public/signups", json=BODY)
+    sent = []
+
+    async def fake_groups(self, gateway, force=False):
+        return [{"jid": "120363@g.us", "subject": "CSC 300L", "size": 90, "admins": ["2348031234567@s.whatsapp.net", "2349000000000@s.whatsapp.net"]}]
+
+    async def fake_send(self, to, text, **_):
+        sent.append((to, text))
+        return {"success": True}
+
+    monkeypatch.setattr(type(group_directory), "groups", fake_groups)
+    monkeypatch.setattr(WhatsAppGatewayClient, "send_text", fake_send)
+    headers = {"X-Admin-API-Key": settings.ADMIN_API_KEY}
+
+    groups = (await client.get("/api/v1/admin/whatsapp/groups", headers=headers)).json()["items"]
+    assert groups[0]["monitored"] is False and groups[0]["suggested_signup"]["class_name"] == "CSC 300L Computer Science"
+    assert groups[0]["admins"][0]["phone"] == "2348031234567"
+
+    signup_id = groups[0]["suggested_signup"]["signup_id"]
+    assert (await client.post(f"/api/v1/admin/class-signups/{signup_id}/link", json={"group_jid": "999@g.us"}, headers=headers)).status_code == 422
+    ok = await client.post(f"/api/v1/admin/class-signups/{signup_id}/link", json={"group_jid": "120363@g.us"}, headers=headers)
+    assert ok.status_code == 200 and sent and "linked" in sent[0][1]
+    after = (await client.get("/api/v1/admin/whatsapp/groups", headers=headers)).json()["items"][0]
+    assert after["monitored"] is True and after["class_name"] == "CSC 300L Computer Science"
