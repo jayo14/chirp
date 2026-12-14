@@ -50,6 +50,7 @@ class OpenAICompatibleProvider(AIProvider):
             try:
                 res = await client.post(url, json=payload, headers=headers, timeout=timeout)
                 if res.status_code in RETRYABLE_STATUS_CODES:
+                    last_exc = httpx.HTTPStatusError(f"HTTP {res.status_code}", request=res.request, response=res)
                     wait = self.base_delay * (2 ** attempt)
                     logger.warning(
                         f"{self.provider_name} got {res.status_code}, retrying in {wait}s (attempt {attempt + 1}/{self.max_retries})"
@@ -59,6 +60,7 @@ class OpenAICompatibleProvider(AIProvider):
                 res.raise_for_status()
                 return res
             except httpx.HTTPStatusError as e:
+                e.chirp_attempts = attempt + 1
                 if e.response.status_code in RETRYABLE_STATUS_CODES:
                     wait = self.base_delay * (2 ** attempt)
                     last_exc = e
@@ -77,6 +79,7 @@ class OpenAICompatibleProvider(AIProvider):
                 await asyncio.sleep(wait)
                 continue
         if last_exc:
+            last_exc.chirp_attempts = self.max_retries
             raise last_exc
         raise AIExtractionException(f"{self.provider_name} request failed after {self.max_retries} retries")
 
@@ -87,6 +90,8 @@ class OpenAICompatibleProvider(AIProvider):
     ) -> AssignmentClassification:
         if not self.api_key:
             if self.strict:
+                await record_ai_provider_call(provider=self.provider_name, model=self.model, feature="assignment_classification", success=False,
+                    latency_ms=0, error=RuntimeError("API key is missing"))
                 raise AIExtractionException(f"{self.provider_name} API key is missing")
             return await self.fallback.classify_message(text, has_media)
 
@@ -129,13 +134,14 @@ Return ONLY a JSON object:
                 parsed = parse_clean_json(content)
                 result = AssignmentClassification(**parsed)
                 await record_ai_provider_call(provider=self.provider_name, model=self.model, feature="assignment_classification",
-                    success=True, latency_ms=round((time.perf_counter() - started) * 1000),
+                    success=True, prompt_chars=len(prompt or ""), latency_ms=round((time.perf_counter() - started) * 1000),
                     input_tokens=usage.get("prompt_tokens", usage.get("input_tokens")),
                     output_tokens=usage.get("completion_tokens", usage.get("output_tokens")))
                 return result
         except Exception as e:
             await record_ai_provider_call(provider=self.provider_name, model=self.model, feature="assignment_classification",
                 success=False, latency_ms=round((time.perf_counter() - started) * 1000),
+                error=e, attempts=getattr(e, "chirp_attempts", 1), prompt_chars=len(prompt or ""),
                 input_tokens=usage.get("prompt_tokens", usage.get("input_tokens")),
                 output_tokens=usage.get("completion_tokens", usage.get("output_tokens")))
             logger.error("%s classification failed (%s)", self.provider_name, type(e).__name__)
@@ -152,8 +158,12 @@ Return ONLY a JSON object:
     ) -> ExtractedAssignmentInfo:
         if not self.api_key:
             if self.strict:
+                await record_ai_provider_call(provider=self.provider_name, model=self.model, feature="assignment_extraction", success=False,
+                    latency_ms=0, error=RuntimeError("API key is missing"))
                 raise AIExtractionException(f"{self.provider_name} API key is missing")
             if settings.APP_ENV in ["production", "staging"]:
+                await record_ai_provider_call(provider=self.provider_name, model=self.model, feature="assignment_extraction", success=False,
+                    latency_ms=0, error=RuntimeError("API key is missing"))
                 raise AIExtractionException("AI_API_KEY is required in production environment.")
             return await self.fallback.extract_assignment(
                 text, media_base64, mime_type, extracted_doc_text
@@ -200,13 +210,14 @@ Return ONLY a JSON object:
                 parsed = parse_clean_json(content)
                 result = ExtractedAssignmentInfo(**parsed)
                 await record_ai_provider_call(provider=self.provider_name, model=self.model, feature="assignment_extraction",
-                    success=True, latency_ms=round((time.perf_counter() - started) * 1000),
+                    success=True, prompt_chars=len(text_prompt or ""), latency_ms=round((time.perf_counter() - started) * 1000),
                     input_tokens=usage.get("prompt_tokens", usage.get("input_tokens")),
                     output_tokens=usage.get("completion_tokens", usage.get("output_tokens")))
                 return result
         except Exception as e:
             await record_ai_provider_call(provider=self.provider_name, model=self.model, feature="assignment_extraction",
                 success=False, latency_ms=round((time.perf_counter() - started) * 1000),
+                error=e, attempts=getattr(e, "chirp_attempts", 1), prompt_chars=len(text_prompt or ""),
                 input_tokens=usage.get("prompt_tokens", usage.get("input_tokens")),
                 output_tokens=usage.get("completion_tokens", usage.get("output_tokens")))
             logger.error("%s extraction failed (%s)", self.provider_name, type(e).__name__)
@@ -218,6 +229,8 @@ Return ONLY a JSON object:
 
     async def plan_workflow(self, goal: str, actions: dict[str, str]) -> list[str]:
         if not self.api_key:
+            await record_ai_provider_call(provider=self.provider_name, model=self.model, feature="workflow_planning", success=False,
+                latency_ms=0, error=RuntimeError("API key is missing"))
             raise AIExtractionException(f"{self.provider_name} API key is missing")
         headers = {"Authorization": f"Bearer {self.api_key}", "Content-Type": "application/json"}
         payload = {
@@ -225,6 +238,22 @@ Return ONLY a JSON object:
             "messages": [{"role": "user", "content": planning_prompt(goal, actions)}],
             "response_format": {"type": "json_object"},
         }
-        async with httpx.AsyncClient(timeout=30.0) as client:
-            res = await self._post_with_retry(client, f"{self.base_url}/chat/completions", payload, headers, 30.0)
-        return parse_plan(res.json()["choices"][0]["message"]["content"], actions)
+        started = time.perf_counter()
+        usage: dict = {}
+        prompt_chars = len(payload["messages"][0]["content"])
+        try:
+            async with httpx.AsyncClient(timeout=30.0) as client:
+                res = await self._post_with_retry(client, f"{self.base_url}/chat/completions", payload, headers, 30.0)
+            data = res.json()
+            usage = data.get("usage") or {}
+            steps = parse_plan(data["choices"][0]["message"]["content"], actions)
+        except Exception as e:
+            await record_ai_provider_call(provider=self.provider_name, model=self.model, feature="workflow_planning",
+                success=False, latency_ms=round((time.perf_counter() - started) * 1000),
+                input_tokens=usage.get("prompt_tokens"), output_tokens=usage.get("completion_tokens"),
+                error=e, attempts=getattr(e, "chirp_attempts", 1), prompt_chars=prompt_chars)
+            raise
+        await record_ai_provider_call(provider=self.provider_name, model=self.model, feature="workflow_planning",
+            success=True, latency_ms=round((time.perf_counter() - started) * 1000),
+            input_tokens=usage.get("prompt_tokens"), output_tokens=usage.get("completion_tokens"), prompt_chars=prompt_chars)
+        return steps
