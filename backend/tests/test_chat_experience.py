@@ -253,3 +253,39 @@ async def test_cancelling_an_unapproved_assignment_stays_quiet(chirp, test_sessi
     assert not sent_to(mock_gateway_client, GROUP)
     (assignment,) = await assignments(test_session)
     assert assignment.status == AssignmentStatus.CANCELLED
+
+
+# ---- replying to a specific card ----------------------------------------------------------------------------------
+
+@pytest.mark.asyncio
+async def test_replying_to_a_card_acts_on_that_assignment_even_when_several_wait(chirp, test_session, mock_gateway_client):
+    from backend.app.schemas.webhook import QuotedMessageInfo
+
+    first = await chirp.handle_incoming_message(msg("Assignment CSC 301 due tomorrow", sender=STUDENT, group=True), test_session)
+    second = await chirp.handle_incoming_message(
+        msg("Assignment MTH 201 due friday", sender="2348077777777@s.whatsapp.net", group=True), test_session)
+    card = next(t for t in sent_to(mock_gateway_client, ADMIN) if second["short_code"] in t)
+    mock_gateway_client.send_text.reset_mock()
+
+    quoted = QuotedMessageInfo(messageId="card-1", senderJid="bot@s.whatsapp.net", text=card)
+    res = await chirp.handle_incoming_message(msg("no", quoted=quoted), test_session)
+    assert res["status"] == "quick_rejected" and res["assignment_id"] == second["assignment_id"]
+
+    by_code = {a.short_code: a.status for a in await assignments(test_session)}
+    assert by_code[second["short_code"]] == AssignmentStatus.REJECTED
+    assert by_code[first["short_code"]] == AssignmentStatus.PENDING_REVIEW
+
+
+@pytest.mark.asyncio
+async def test_follow_up_after_the_card_went_out_tells_the_admins_briefly(chirp, test_session, mock_gateway_client, monkeypatch):
+    monkeypatch.setattr(settings, "REPLY_DEBOUNCE_SECONDS", 0.01)
+    await chirp.handle_incoming_message(msg("Assignment CSC 301: stacks", sender=STUDENT, group=True), test_session)
+    (existing,) = await assignments(test_session)
+    existing.created_at = datetime.now(timezone.utc) - timedelta(seconds=30)  # the card went out a while ago
+    await test_session.commit()
+    mock_gateway_client.send_text.reset_mock()
+    res = await chirp.handle_incoming_message(msg("CSC 301 submission is tomorrow 9am", sender=STUDENT, group=True), test_session)
+    assert res["status"] == "merged_followup"
+    notice = sent_to(mock_gateway_client, ADMIN)
+    assert len(notice) == 1 and "Deadline set" in notice[0] and "Tomorrow, 9:00 AM" in notice[0]
+    assert not sent_to(mock_gateway_client, GROUP)
