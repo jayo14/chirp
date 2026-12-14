@@ -45,7 +45,40 @@ def looks_like_question(text: str) -> bool:
     clean = (text or "").strip()
     if not clean or len(clean) > 200:
         return False
-    return clean.endswith("?") or bool(_QUESTION_START.match(clean))
+    return "?" in clean[-6:] or bool(_QUESTION_START.match(clean))
+
+
+_REQUEST_CUE = re.compile(
+    r"\b(drop|abeg|abegi|pls|plz|please|anyone|anybody|any one|who (?:has|get|got|fit)|do we|have we|we have|"
+    r"where|wetin|nobody|no ?body|no one|still waiting|waiting for|resend|repost|send|share|post|upload|put)\b",
+    re.I,
+)
+_ASSIGNMENT_WORD = re.compile(r"assign|homework|question|quiz|test|project|deadline|submission|submit", re.I)
+
+
+def is_request_for_assignment(text: str) -> bool:
+    """Someone asking for the questions ("make person drop all assignment questions abeg") is not handing them in."""
+    clean = (text or "").strip()
+    if not clean or len(clean) > 200 or clean[:1] in "/!":
+        return False
+    return bool(_REQUEST_CUE.search(clean)) and bool(_ASSIGNMENT_WORD.search(clean)) and clean.count("\n") < 2
+
+
+def has_assignment_substance(text: str, deadline_service: Optional[DeadlineService] = None) -> bool:
+    """True when a text could be an assignment itself: a course code, a deadline, or a real body of text.
+
+    A short line that mentions "questions" or "assignment" but names no course and no time is a remark, not an
+    assignment, however the AI labelled it.
+    """
+    clean = (text or "").strip()
+    if not clean:
+        return False
+    if find_course_codes(clean):
+        return True
+    if deadline_service is not None and deadline_service.parse_deadline(clean)[0] is not None:
+        return True
+    lines = [ln for ln in clean.splitlines() if ln.strip()]
+    return len(lines) >= 3 or len(clean) > 220
 
 
 _CUES = re.compile(

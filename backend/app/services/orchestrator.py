@@ -32,7 +32,8 @@ from backend.app.services.command_links import bot_number, link
 from backend.app.services.class_routing import class_group_for_course
 from backend.app.services import chat_format
 from backend.app.services.assignment_extraction.heuristics import (
-    find_course_codes, heuristic_extract, looks_like_question, normalise_course, worth_classifying, UNKNOWN_COURSE,
+    find_course_codes, has_assignment_substance, heuristic_extract, is_request_for_assignment, looks_like_question,
+    normalise_course, worth_classifying, UNKNOWN_COURSE,
 )
 
 logger = logging.getLogger(__name__)
@@ -78,6 +79,7 @@ class WhatsAppOrchestrator:
         # One burst of messages from one person in one chat is handled in order, so follow-ups find the assignment
         # their first message created. (In-process: run a single backend worker.)
         self._burst_locks: Dict[str, asyncio.Lock] = {}
+        self._chatter_replied: Dict[str, float] = {}
 
     _GREETING = re.compile(r"^\s*(hi+|hello+|hey+|yo+|hola|sup|good (morning|afternoon|evening)|start|menu|help)\b[\s!.?]*$", re.I)
     _YES = {"yes", "y", "yep", "yeah", "approve", "approved", "ok", "okay", "publish", "confirm", "go ahead", "👍"}
@@ -168,7 +170,8 @@ class WhatsAppOrchestrator:
         text_content = payload.full_text
 
         # 2b. A classmate asks about an assignment Chirp announced recently: point them to that message, don't repeat it.
-        if payload.isGroup and not payload.media and not payload.isForwarded and self._asks_about_assignment(text_content):
+        asked = self._asks_about_assignment(text_content) or is_request_for_assignment(text_content)
+        if payload.isGroup and not payload.media and not payload.isForwarded and asked:
             code = re.search(r"\b([A-Za-z]{2,4})\s?(\d{3,4})\b", text_content)
             announced = await assignment_repo.recently_announced(
                 payload.chatJid, datetime.now(timezone.utc) - timedelta(hours=36),
@@ -187,6 +190,13 @@ class WhatsAppOrchestrator:
                     is_group=True, is_forwarded=False, raw_text=payload.text, raw_caption=payload.caption, source_timestamp=source_ts)
                 await session.commit()
                 return {"status": "pointed_to_announcement", "assignment_id": announced.id}
+            # Nothing announced to point to: a request is not an assignment and Chirp stays quiet in the group.
+            if is_request_for_assignment(text_content) and not find_course_codes(text_content):
+                await assignment_repo.create_source(
+                    message_id=payload.messageId, chat_jid=payload.chatJid, sender_jid=payload.senderJid, sender_name=payload.senderName,
+                    is_group=True, is_forwarded=False, raw_text=payload.text, raw_caption=payload.caption, source_timestamp=source_ts)
+                await session.commit()
+                return {"status": "ignored", "reason": "request_without_announcement"}
 
         # 3. Handle Admin commands and Student queries in private chat
         is_admin = False
@@ -341,10 +351,9 @@ class WhatsAppOrchestrator:
                     }
 
         # 4c. A question about assignments is answered (above) or ignored, never saved as an assignment.
-        if text_content and not payload.media and not payload.isForwarded and looks_like_question(text_content):
-            if can_command:
-                await self.gateway_client.send_text(
-                    to=payload.chatJid, text=chat_format.not_an_assignment(), quoted_message_id=payload.messageId)
+        if text_content and not payload.media and not payload.isForwarded and (
+                looks_like_question(text_content) or is_request_for_assignment(text_content)):
+            await self._say_not_an_assignment(payload, can_command)
             await session.commit()
             return {"status": "ignored", "reason": "ordinary_conversation"}
 
@@ -390,11 +399,18 @@ class WhatsAppOrchestrator:
 
         if not classification.is_assignment_candidate:
             # Ordinary conversation -> ignore. An admin talking to Chirp in private should not be left guessing.
-            if can_command and not payload.media:
-                await self.gateway_client.send_text(
-                    to=payload.chatJid, text=chat_format.not_an_assignment(), quoted_message_id=payload.messageId)
+            await self._say_not_an_assignment(payload, can_command)
             await session.commit()
             return {"status": "ignored", "reason": "ordinary_conversation"}
+
+        # A text with no course, no deadline and no body is a remark about assignments, whatever the AI called it.
+        if (not payload.media and not payload.isForwarded
+                and classification.classification_type in ("new_assignment", "clarification")
+                and not classification.related_course_code
+                and not has_assignment_substance(text_content, self.deadline_service)):
+            await self._say_not_an_assignment(payload, can_command)
+            await session.commit()
+            return {"status": "ignored", "reason": "no_assignment_substance"}
 
         # 6. Check if it's an update / cancellation to an existing assignment
         if classification.classification_type in ["deadline_update", "cancellation", "clarification"]:
@@ -505,6 +521,12 @@ class WhatsAppOrchestrator:
             extracted_info = heuristic_extract(source_text, self.deadline_service)
             deadline_utc, _ = self.deadline_service.parse_deadline(extracted_info.deadline_iso)
             needs_clarif = deadline_utc is None
+            if (extracted_info.course_code == UNKNOWN_COURSE and deadline_utc is None and not payload.media
+                    and not payload.isForwarded):
+                # Nothing identifies this as an assignment and the AI cannot vouch for it: do not invent a card.
+                await self._say_not_an_assignment(payload, can_command)
+                await session.commit()
+                return {"status": "ignored", "reason": "ai_unavailable_and_no_assignment_signals"}
 
         assignment = await assignment_repo.create_assignment(
             course_code=extracted_info.course_code,
@@ -570,6 +592,22 @@ class WhatsAppOrchestrator:
         }
 
     # ------------------------------------------------------------------------------------------------------
+
+    async def _say_not_an_assignment(self, payload: IncomingWhatsAppWebhook, can_command: bool) -> None:
+        """Tell an admin in private that a message was not an assignment, at most once every few minutes.
+
+        Several chatty messages in a row used to get the same reply each time, which read as the bot being stuck.
+        """
+        if not can_command or payload.media:
+            return
+        now = datetime.now(timezone.utc).timestamp()
+        if now - self._chatter_replied.get(payload.senderJid, 0) < 300:
+            return
+        if len(self._chatter_replied) > 500:
+            self._chatter_replied.clear()
+        self._chatter_replied[payload.senderJid] = now
+        await self.gateway_client.send_text(
+            to=payload.chatJid, text=chat_format.not_an_assignment(), quoted_message_id=payload.messageId)
 
     async def _within_budget(self, call, feature: str, session=None):
         """Wait for an AI call at most the dashboard's AI time budget, however many providers it tries."""
