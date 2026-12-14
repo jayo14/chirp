@@ -195,7 +195,7 @@ export default function ChirpAgentPage() {
               <h2 className="text-sm font-semibold">Start from a template</h2>
               <p className="text-sm text-muted-foreground">Templates are added switched off. Dry-run one to see what it would do, then switch it on.</p>
             </div>
-            <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+            <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
               {TEMPLATES.map((t: Template) => {
                 const added = existing.has(t.name);
                 return (

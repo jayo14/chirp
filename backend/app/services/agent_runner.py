@@ -78,11 +78,63 @@ async def _remind_admins(ctx: ActionContext) -> str:
     return f"Reminded {sent} of {len(admins)} admin(s) about {len(pending)} pending assignment(s)"
 
 
+async def _deadline_reminders(ctx: ActionContext) -> str:
+    """Remind the class about published work due in the next 24 hours that has no reminder queued or sent."""
+    from datetime import timedelta
+
+    now = datetime.now(timezone.utc)
+    due = (await ctx.session.execute(select(Assignment).where(
+        Assignment.status.in_([AssignmentStatus.PUBLISHED, AssignmentStatus.UPDATED]),
+        Assignment.deadline_at.is_not(None), Assignment.deadline_at > now, Assignment.deadline_at <= now + timedelta(hours=24),
+        Assignment.deadline_clarification_needed.is_(False),
+    ))).scalars().all()
+    covered = set((await ctx.session.execute(select(ScheduledNotification.assignment_id).where(
+        ScheduledNotification.notification_type == NotificationType.REMINDER_24H,
+        ScheduledNotification.status.in_([NotificationStatus.PENDING, NotificationStatus.CLAIMED, NotificationStatus.SENT]),
+        ScheduledNotification.assignment_id.in_([a.id for a in due]) if due else False,
+    ))).scalars().all())
+    missing = [a for a in due if a.id not in covered]
+    if not due:
+        return "Nothing is due in the next 24 hours"
+    if ctx.dry_run:
+        return f"Would queue {len(missing)} reminder(s); {len(due) - len(missing)} of {len(due)} due assignment(s) already have one"
+    repo = NotificationRepository(ctx.session)
+    for a in missing:
+        await repo.create_notification(
+            notification_type=NotificationType.REMINDER_24H, target_jid=a.target_group_jid or settings.CLASS_GROUP_JID,
+            scheduled_for=now, assignment_id=a.id)
+    return f"Queued {len(missing)} reminder(s); {len(due) - len(missing)} already had one"
+
+
+async def _chase_clarifications(ctx: ActionContext) -> str:
+    """Ask admins to settle the deadline of assignments that were captured without a clear one."""
+    open_states = [AssignmentStatus.PENDING_REVIEW, AssignmentStatus.APPROVED, AssignmentStatus.PUBLISHED, AssignmentStatus.UPDATED]
+    unclear = (await ctx.session.execute(select(Assignment).where(
+        Assignment.deadline_clarification_needed.is_(True), Assignment.status.in_(open_states)))).scalars().all()
+    if not unclear:
+        return "No assignments are waiting for a clearer deadline"
+    admins = await AdminRepository(ctx.session).get_all_active_admin_jids(settings.admin_jid_list)
+    if ctx.dry_run:
+        return f"Would ask {len(admins)} admin(s) to confirm the deadline of {len(unclear)} assignment(s)"
+    lines = [f"• {a.short_code}: {a.course_code} - {a.title}" for a in unclear[:10]]
+    text = ("⏰ These assignments have no clear deadline yet:\n" + "\n".join(lines)
+            + "\n\nReply `/edit <ID> deadline=YYYY-MM-DD` to set one.")
+    sent = 0
+    for jid in admins:
+        if (await ctx.gateway.send_text(to=jid, text=text)).get("success"):
+            sent += 1
+    if admins and sent == 0:
+        raise RuntimeError("WhatsApp gateway did not deliver any clarification request")
+    return f"Asked {sent} of {len(admins)} admin(s) to confirm {len(unclear)} deadline(s)"
+
+
 ACTIONS: dict[str, tuple[str, ActionFn]] = {
     "retry_failed_notifications": ("Re-queue notifications that failed to send", _retry_failed),
     "queue_weekly_digest": ("Queue the weekly assignment digest for the class group", _digest),
     "mark_overdue_assignments": ("Mark published assignments past their deadline as overdue", _mark_overdue),
     "remind_admins_pending_review": ("WhatsApp admins about assignments awaiting review", _remind_admins),
+    "send_deadline_reminders": ("Remind the class about work due in the next 24 hours", _deadline_reminders),
+    "chase_unclear_deadlines": ("Ask admins to confirm deadlines that were unclear", _chase_clarifications),
 }
 
 
