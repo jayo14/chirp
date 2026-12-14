@@ -180,10 +180,10 @@ export class WhatsAppConnection {
       for (const msg of messages) {
         try {
           await this.messageHandler.handleMessage(msg);
-          // Blue ticks for private chats once Chirp has taken the message in. WhatsApp only shows them to people
-          // who have read receipts switched on, and never in groups here, so nobody's privacy setting is bypassed.
+          // Blue ticks once Chirp has taken the message in, in private chats and groups. WhatsApp only shows them to
+          // senders who have read receipts on, so nobody's privacy setting is bypassed.
           const chat = msg.key?.remoteJid;
-          if (chat && !msg.key.fromMe && !chat.endsWith('@g.us') && chat !== 'status@broadcast') {
+          if (chat && !msg.key.fromMe && chat !== 'status@broadcast') {
             await socket.readMessages([msg.key]).catch((e: any) => logger.warn({ error: e?.message }, 'Could not mark message as read'));
           }
         } catch (err: any) {
