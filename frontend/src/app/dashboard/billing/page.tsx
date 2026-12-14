@@ -9,7 +9,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { StatCard, StatStrip } from '@/components/stat-strip';
-import { LineChart } from '@/components/line-chart';
+import { TrendChart } from '@/components/dashboard/trend-chart';
 import { EntityPanel, naira } from '@/components/entity-panel';
 import { backend } from '@/lib/api';
 import { useToast } from '@/lib/hooks';
@@ -56,7 +56,7 @@ export default function BillingPage() {
             <StatCard title="Net" value={dash(summary && naira(summary.net_minor)) as string} icon="account_balance" />
             <StatCard title="Monthly recurring" value={dash(summary && naira(summary.monthly_recurring_minor)) as string} icon="autorenew" subtitle={summary ? `${summary.active_subscriptions} active subscription(s)` : undefined} />
           </StatStrip>
-          <div className="mt-4 h-52"><LineChart data={(summary?.trend ?? []).map((p: any) => ({ label: new Date(p.timestamp).toLocaleString([], { month: 'short', day: 'numeric', hour: range === '24h' ? 'numeric' : undefined }), value: p.amount_minor / 100 }))} ariaLabel="Net amount per period in naira" /></div>
+          <div className="mt-4 h-52"><TrendChart label="Net amount" color="var(--status-online)" hourly={range === '24h'} format={(v) => naira(Math.round(v * 100))} data={(summary?.trend ?? []).map((p: any) => ({ timestamp: p.timestamp, value: p.amount_minor / 100 }))} /></div>
         </CardContent>
       </Card>
 
