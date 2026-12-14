@@ -46,3 +46,15 @@ export function getNormalizedWAMessage(msg: WAMessage): WAMessage {
     message: unwrapped,
   };
 }
+
+/**
+ * WhatsApp can address a person by a privacy id (`...@lid`) instead of their phone number.
+ * Admins are registered by phone number, so prefer the phone JID WhatsApp sends alongside the LID.
+ */
+export function resolveSenderJid(key: { remoteJid?: string | null; participant?: string | null; senderPn?: string | null; participantPn?: string | null }, isGroup: boolean): string {
+  const remote = key.remoteJid ?? '';
+  const raw = isGroup ? key.participant || remote : remote;
+  if (!raw.endsWith('@lid')) return raw;
+  const phone = isGroup ? key.participantPn : key.senderPn;
+  return phone && phone.endsWith('@s.whatsapp.net') ? phone : raw;
+}

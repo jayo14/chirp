@@ -114,6 +114,11 @@ class WhatsAppOrchestrator:
         text_content = payload.full_text
         if not payload.isGroup:
             is_admin = await admin_repo.is_admin(payload.senderJid, settings.admin_jid_list)
+            if not is_admin and payload.senderJid.endswith("@lid"):
+                logger.warning(
+                    f"Private message from WhatsApp privacy id {payload.senderJid}, which matches no administrator. "
+                    "If this is an admin, add this id under Users & Classes."
+                )
             if is_admin and self.admin_command_service.is_command(text_content):
                 reply_text = await self.admin_command_service.handle_command(
                     sender_jid=payload.senderJid,

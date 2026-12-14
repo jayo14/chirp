@@ -66,3 +66,11 @@ test('getNormalizedWAMessage produces WAMessage with unwrapped message', () => {
   assert.strictEqual(normalized.key.id, 'MSG123');
   assert.deepStrictEqual(normalized.message, innerDoc);
 });
+
+import { resolveSenderJid } from '../src/message-utils.js';
+test('resolveSenderJid prefers the phone number over a LID', () => {
+  assert.equal(resolveSenderJid({ remoteJid: '1@lid', senderPn: '2348012345678@s.whatsapp.net' }, false), '2348012345678@s.whatsapp.net');
+  assert.equal(resolveSenderJid({ remoteJid: '1@lid' }, false), '1@lid');
+  assert.equal(resolveSenderJid({ remoteJid: 'g@g.us', participant: '1@lid', participantPn: '234801@s.whatsapp.net' }, true), '234801@s.whatsapp.net');
+  assert.equal(resolveSenderJid({ remoteJid: '234801@s.whatsapp.net' }, false), '234801@s.whatsapp.net');
+});
