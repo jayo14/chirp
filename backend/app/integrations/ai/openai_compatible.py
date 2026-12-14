@@ -37,6 +37,11 @@ class OpenAICompatibleProvider(AIProvider):
         self.base_delay = base_delay
         self.fallback = MockAIProvider()
 
+    def _wait(self, attempt: int, status: int) -> float:
+        """Backoff before a retry. A 429 waits briefly once (two seconds at most), then fails over."""
+        wait = self.base_delay * (2 ** attempt)
+        return min(wait, 2.0) if status == 429 else wait
+
     async def _post_with_retry(
         self,
         client: httpx.AsyncClient,
@@ -51,7 +56,9 @@ class OpenAICompatibleProvider(AIProvider):
                 res = await client.post(url, json=payload, headers=headers, timeout=timeout)
                 if res.status_code in RETRYABLE_STATUS_CODES:
                     last_exc = httpx.HTTPStatusError(f"HTTP {res.status_code}", request=res.request, response=res)
-                    wait = self.base_delay * (2 ** attempt)
+                    if res.status_code == 429 and attempt >= 1:
+                        break  # rate limits rarely clear in seconds: let the next provider in the chain answer instead
+                    wait = self._wait(attempt, res.status_code)
                     logger.warning(
                         f"{self.provider_name} got {res.status_code}, retrying in {wait}s (attempt {attempt + 1}/{self.max_retries})"
                     )
@@ -62,7 +69,10 @@ class OpenAICompatibleProvider(AIProvider):
             except httpx.HTTPStatusError as e:
                 e.chirp_attempts = attempt + 1
                 if e.response.status_code in RETRYABLE_STATUS_CODES:
-                    wait = self.base_delay * (2 ** attempt)
+                    if e.response.status_code == 429 and attempt >= 1:
+                        last_exc = e
+                        break
+                    wait = self._wait(attempt, e.response.status_code)
                     last_exc = e
                     logger.warning(
                         f"{self.provider_name} HTTP {e.response.status_code}, retrying in {wait}s (attempt {attempt + 1}/{self.max_retries})"
@@ -79,7 +89,7 @@ class OpenAICompatibleProvider(AIProvider):
                 await asyncio.sleep(wait)
                 continue
         if last_exc:
-            last_exc.chirp_attempts = self.max_retries
+            last_exc.chirp_attempts = getattr(last_exc, "chirp_attempts", None) or attempt + 1
             raise last_exc
         raise AIExtractionException(f"{self.provider_name} request failed after {self.max_retries} retries")
 

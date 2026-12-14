@@ -57,7 +57,7 @@ async def test_rate_limit_is_logged_with_cause_status_and_attempts(test_session,
             await provider().classify_message("hello")
     (row,) = await logged(test_session)
     assert not row.success and row.error_category == "rate_limited"
-    assert row.http_status == 429 and row.attempts == 3 and row.message_id == "wa-msg-2"
+    assert row.http_status == 429 and row.attempts == 2 and row.message_id == "wa-msg-2"
     assert "Rate limit" in row.error_message
 
 
@@ -221,7 +221,7 @@ async def test_usage_summary_shows_causes_models_and_recent_failures(api, test_s
     (model,) = summary["by_model"]
     assert model["provider"] == "deepseek" and model["requests"] == 2 and model["failures"] == 1 and model["input_tokens"] == 120
     (failure,) = summary["recent_failures"]
-    assert failure["http_status"] == 429 and failure["attempts"] == 3 and failure["message_id"] == "bad-1"
+    assert failure["http_status"] == 429 and failure["attempts"] == 2 and failure["message_id"] == "bad-1"
 
     only_failures = (await api.get("/api/v1/admin/ai-usage?error_category=rate_limited", headers=H)).json()
     assert len(only_failures["items"]) == 1 and only_failures["items"][0]["error_category"] == "rate_limited"
