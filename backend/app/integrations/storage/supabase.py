@@ -1,6 +1,6 @@
 import uuid
 import logging
-from typing import Tuple
+from typing import Optional, Tuple
 import httpx
 from backend.app.core.config import settings
 from backend.app.integrations.storage.base import StorageProvider

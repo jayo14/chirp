@@ -8,6 +8,8 @@ from backend.app.models.notification import NotificationType
 from backend.app.repositories.assignment_repo import AssignmentRepository
 from backend.app.repositories.admin_repo import AdminRepository
 from backend.app.repositories.notification_repo import NotificationRepository
+from backend.app.services import chat_format
+from backend.app.services.command_links import bot_number
 from backend.app.services.assignment_review.review_service import ReviewService
 from backend.app.services.deadline_management.deadline_service import DeadlineService
 from backend.app.services.assignment_publishing.publishing_service import PublishingService
@@ -79,31 +81,13 @@ class AdminCommandService:
                     return "⛔ That assignment belongs to a class you are not an admin of."
 
         if cmd == "help":
-            return (
-                "🛠️ *CHIRP ADMIN COMMANDS*\n\n"
-                "• `/pending` - View assignments waiting for approval\n"
-                "• `/approve <ID>` - Approve and publish assignment\n"
-                "• `/reject <ID> [reason]` - Reject assignment candidate\n"
-                "• `/cancel <ID> [reason]` - Cancel an assignment and broadcast to class\n"
-                "• `/edit <ID> title=... deadline=YYYY-MM-DD` - Edit assignment\n"
-                "• `/upcoming` - View upcoming active assignments\n"
-                "• `/assignments` - List recent tracked assignments\n"
-                "• `/help` - Show this help menu"
-            )
+            return chat_format.admin_help()
 
         elif cmd == "pending":
             pending = await assignment_repo.list_pending_reviews()
             if class_scope is not None:
                 pending = [a for a in pending if a.target_group_jid in class_scope]
-            if not pending:
-                return "✅ No assignments currently pending review."
-
-            lines = ["📋 *PENDING ASSIGNMENTS FOR REVIEW:*\n"]
-            for a in pending:
-                d_str = self.deadline_service.format_deadline_short(a.deadline_at)
-                lines.append(f"• `{a.short_code}`: *{a.course_code}* - {a.title} (Due: {d_str})")
-            lines.append("\n_Reply `/approve <ID>` or `/reject <ID>`_")
-            return "\n".join(lines)
+            return chat_format.pending_list(pending, self.deadline_service, await bot_number())
 
         elif cmd == "approve":
             if len(parts) < 2:
@@ -127,6 +111,7 @@ class AdminCommandService:
                 admin_jid=sender_jid,
                 assignment_repo=assignment_repo,
                 reason=reason,
+                notification_repo=notification_repo,
             )
             return msg
 
@@ -239,6 +224,16 @@ class AdminCommandService:
             if not updates_made:
                 return "⚠️ No valid field updates applied."
 
+            # Still awaiting approval: keep the prepared reminder in step with the deadline (it is held until approval).
+            if deadline_changed and assignment.status == AssignmentStatus.PENDING_REVIEW:
+                if assignment.deadline_at and not assignment.deadline_clarification_needed:
+                    reminder_time = self.deadline_service.calculate_reminder_time(assignment.deadline_at)
+                    if reminder_time:
+                        await notification_repo.replace_reminder(
+                            assignment.id, assignment.target_group_jid or settings.CLASS_GROUP_JID, reminder_time)
+                else:
+                    await notification_repo.cancel_for_assignment(assignment.id)
+
             # If already published or updated, manage reminders and broadcast update to class group
             if assignment.status in [AssignmentStatus.PUBLISHED, AssignmentStatus.UPDATED]:
                 assignment.status = AssignmentStatus.UPDATED
@@ -285,18 +280,11 @@ class AdminCommandService:
                 new_state={"updates": updates_made},
             )
 
-            return f"✏️ Assignment `{assignment.short_code}` updated:\n" + "\n".join(f"• {u}" for u in updates_made)
+            return f"✏️ *Updated* · `{assignment.short_code}`\n" + "\n".join(f"• {u}" for u in updates_made)
 
         elif cmd in ["upcoming", "assignments"]:
             now_utc = datetime.now(timezone.utc)
             upcoming = await assignment_repo.list_active_upcoming(now_utc)
-            if not upcoming:
-                return "📚 No active upcoming assignments found."
+            return chat_format.upcoming_list(upcoming, self.deadline_service)
 
-            lines = ["📚 *ACTIVE UPCOMING ASSIGNMENTS:*\n"]
-            for a in upcoming:
-                d_str = self.deadline_service.format_deadline_short(a.deadline_at)
-                lines.append(f"• `{a.short_code}`: *{a.course_code}* – {a.title}\n  Deadline: {d_str}")
-            return "\n\n".join(lines)
-
-        return f"❓ Unknown command `/{cmd}`. Type `/help` for available commands."
+        return f"❓ I don't know `/{cmd}`. Type `/help` to see what I can do."

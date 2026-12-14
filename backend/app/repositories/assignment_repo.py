@@ -234,6 +234,20 @@ class AssignmentRepository:
         result = await self.session.execute(stmt)
         return list(result.scalars().all())
 
+    async def list_awaiting_deadline(self, class_scope: Optional[set] = None) -> List[Assignment]:
+        """Assignments saved for review that still have no usable deadline, newest first."""
+        rows = (await self.session.execute(
+            select(Assignment)
+            .where(Assignment.status == AssignmentStatus.PENDING_REVIEW)
+            .options(selectinload(Assignment.attachments), selectinload(Assignment.sources))
+            .order_by(Assignment.created_at.desc())
+        )).scalars().all()
+        return [
+            a for a in rows
+            if (a.deadline_at is None or a.deadline_clarification_needed)
+            and (class_scope is None or a.target_group_jid in class_scope)
+        ]
+
     async def list_active_upcoming(self, now: datetime) -> List[Assignment]:
         stmt = (
             select(Assignment)

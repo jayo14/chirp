@@ -41,6 +41,12 @@ class ExtractionService:
             extracted.deadline_iso
         )
 
+        # The AI missed a deadline the message states plainly ("submission today"): read it ourselves.
+        if deadline_utc is None and text:
+            deadline_utc, clarification = self.deadline_service.parse_deadline(text)
+            if deadline_utc is not None:
+                extracted.deadline_clarification_needed = False
+
         # If AI or deadline service requires clarification
         needs_clarification = (
             extracted.deadline_clarification_needed or clarification or (deadline_utc is None)

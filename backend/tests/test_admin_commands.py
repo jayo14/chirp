@@ -79,7 +79,7 @@ async def test_admin_help_and_pending(test_session, mock_gateway_client):
         admin_repo=admin_repo,
         notification_repo=notif_repo,
     )
-    assert "approved and published" in approve_res
+    assert "Published" in approve_res and assignment.short_code in approve_res
     await test_session.refresh(assignment)
     assert assignment.status == AssignmentStatus.PUBLISHED
 

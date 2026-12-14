@@ -1,6 +1,6 @@
 import base64
 import logging
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Optional, Tuple
 from backend.app.core.config import settings
 from backend.app.models.assignment import Assignment, AssignmentStatus
@@ -82,6 +82,10 @@ class PublishingService:
         reminder_note = "⏰ A reminder will be sent before the submission deadline."
         if not assignment.deadline_at or assignment.deadline_clarification_needed:
             reminder_note = "⏰ Reminder will be scheduled once the deadline is confirmed."
+        else:
+            due = assignment.deadline_at if assignment.deadline_at.tzinfo else assignment.deadline_at.replace(tzinfo=timezone.utc)
+            if timedelta(0) < due - datetime.now(timezone.utc) <= timedelta(hours=settings.DEFAULT_REMINDER_HOURS):
+                reminder_note = "⏰ Due soon, so please plan to submit on time."
 
         message = (
             f"📚 *NEW ASSIGNMENT*\n\n"
@@ -230,15 +234,18 @@ class PublishingService:
             new_state={"published_message_id": published_msg_id, "group": group_jid},
         )
 
-        # Schedule 24h reminder if valid deadline exists
+        # Schedule the 24h reminder if there is a valid deadline. When the deadline is already inside that window the
+        # announcement we just posted is the reminder: a second message minutes later would only be noise.
         if assignment.deadline_at and not assignment.deadline_clarification_needed:
-            reminder_time = self.deadline_service.calculate_reminder_time(assignment.deadline_at)
-            if reminder_time:
-                await notification_repo.create_notification(
-                    notification_type=NotificationType.REMINDER_24H,
-                    target_jid=group_jid,
-                    scheduled_for=reminder_time,
-                    assignment_id=assignment.id,
-                )
+            deadline = assignment.deadline_at
+            if deadline.tzinfo is None:
+                deadline = deadline.replace(tzinfo=timezone.utc)
+            if deadline - datetime.now(timezone.utc) <= timedelta(hours=settings.DEFAULT_REMINDER_HOURS):
+                await notification_repo.cancel_for_assignment(assignment.id)
+            else:
+                reminder_time = self.deadline_service.calculate_reminder_time(assignment.deadline_at)
+                if reminder_time:
+                    # Replaces the reminder prepared while the assignment awaited approval.
+                    await notification_repo.replace_reminder(assignment.id, group_jid, reminder_time)
 
         return True

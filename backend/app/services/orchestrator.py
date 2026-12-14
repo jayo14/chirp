@@ -1,7 +1,8 @@
+import asyncio
 import re
 import logging
 from datetime import datetime, timedelta, timezone
-from typing import Optional
+from typing import Dict, Optional
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.app.core.config import settings
@@ -27,6 +28,10 @@ from backend.app.services import class_signup_service
 from backend.app.services.group_directory import group_directory
 from backend.app.services.command_links import bot_number, link
 from backend.app.services.class_routing import class_group_for_course
+from backend.app.services import chat_format
+from backend.app.services.assignment_extraction.heuristics import (
+    find_course_codes, heuristic_extract, normalise_course, UNKNOWN_COURSE,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -68,6 +73,16 @@ class WhatsAppOrchestrator:
             deadline_service=self.deadline_service
         )
 
+        # One burst of messages from one person in one chat is handled in order, so follow-ups find the assignment
+        # their first message created. (In-process: run a single backend worker.)
+        self._burst_locks: Dict[str, asyncio.Lock] = {}
+
+    _GREETING = re.compile(r"^\s*(hi+|hello+|hey+|yo+|hola|sup|good (morning|afternoon|evening)|start|menu|help)\b[\s!.?]*$", re.I)
+    _YES = {"yes", "y", "yep", "yeah", "approve", "approved", "ok", "okay", "publish", "confirm", "go ahead", "👍"}
+    _NO = {"no", "n", "nope", "reject", "discard", "👎"}
+    _ASSIGNMENT_WORDS = re.compile(
+        r"assignment|question|problem|project|quiz|test|exercise|homework|submit|submission|deadline|due|attach|take.?home", re.I)
+
     _ASK_WORDS = re.compile(r"\b(assignment|homework|deadline|due|submit|submission|question|where|what|when|which|send|resend|repost)\b", re.I)
 
     @classmethod
@@ -79,6 +94,25 @@ class WhatsAppOrchestrator:
         return asking and bool(cls._ASK_WORDS.search(clean)) and bool(re.search(r"assignment|homework|deadline|due|submit|submission|question|project|test|quiz", clean, re.I))
 
     async def handle_incoming_message(
+        self,
+        payload: IncomingWhatsAppWebhook,
+        session: AsyncSession,
+    ) -> dict:
+        key = f"{payload.chatJid}|{payload.senderJid}"
+        lock = self._burst_locks.setdefault(key, asyncio.Lock())
+        async with lock:
+            result = await self._ingest(payload, session)
+        if result.pop("_reply_pending", False):
+            # Outside the lock, so the sender's next messages can still merge into this assignment while we wait.
+            if settings.REPLY_DEBOUNCE_SECONDS > 0:
+                await asyncio.sleep(settings.REPLY_DEBOUNCE_SECONDS)
+                session.expire_all()
+            result = await self._reply_for_new_assignment(payload, session, result)
+        if len(self._burst_locks) > 500:
+            self._burst_locks = {k: v for k, v in self._burst_locks.items() if v.locked()}
+        return result
+
+    async def _ingest(
         self,
         payload: IncomingWhatsAppWebhook,
         session: AsyncSession,
@@ -153,10 +187,12 @@ class WhatsAppOrchestrator:
                 return {"status": "pointed_to_announcement", "assignment_id": announced.id}
 
         # 3. Handle Admin commands and Student queries in private chat
+        is_admin = False
+        class_scope: set = set()
+        can_command = False
         if not payload.isGroup:
             is_admin = await admin_repo.is_admin(payload.senderJid, settings.admin_jid_list)
             # Admins of a class group Chirp is in are recognised too, but only for that class.
-            class_scope: set = set()
             if not is_admin:
                 class_scope = await group_directory.admin_groups(self.gateway_client, payload.senderJid, monitored_groups)
                 if not class_scope and payload.senderJid.endswith("@lid"):
@@ -165,7 +201,8 @@ class WhatsAppOrchestrator:
                         "If this is an admin, add this id under Users & Classes."
                     )
             can_command = is_admin or bool(class_scope)
-            if can_command and (self.admin_command_service.is_command(text_content) or (0 < len(text_content.strip()) <= 40 and not payload.media and not payload.isForwarded and not self.student_command_service.is_student_query(text_content, is_forwarded=payload.isForwarded))):
+            plain_text = not payload.media and not payload.isForwarded
+            if can_command and (self.admin_command_service.is_command(text_content) or (plain_text and self._GREETING.match(text_content or ""))):
                 if self.admin_command_service.is_command(text_content):
                     reply_text = await self.admin_command_service.handle_command(
                         sender_jid=payload.senderJid,
@@ -176,15 +213,7 @@ class WhatsAppOrchestrator:
                         class_scope=None if is_admin else class_scope,
                     )
                 else:
-                    number = await bot_number()
-                    where = "Chirp admin" if is_admin else "group admin of a class Chirp serves"
-                    reply_text = (
-                        f"👋 Hi! I'm Chirp. You're recognised as a {where}.\n\n"
-                        "I track assignments posted in your class group. Send me an assignment (text, photo or file) and "
-                        "I'll save it and remind the class a day before it's due.\n\n"
-                        f"👉 Tap for commands: {link(number, '/help')}\n"
-                        f"👉 Tap to review pending: {link(number, '/pending')}"
-                    )
+                    reply_text = chat_format.greeting(await bot_number(), is_super_admin=is_admin)
                 await self.gateway_client.send_text(
                     to=payload.chatJid,
                     text=reply_text,
@@ -204,6 +233,14 @@ class WhatsAppOrchestrator:
                 await session.commit()
                 return {"status": "command_handled"}
 
+            # Plain-language answers from an admin: "yes" / "no" on a card, or the deadline Chirp asked for.
+            if can_command and plain_text and text_content:
+                quick = await self._admin_quick_reply(
+                    payload, session, assignment_repo, notification_repo,
+                    class_scope=None if is_admin else class_scope, source_ts=source_ts)
+                if quick is not None:
+                    return quick
+
             elif not is_admin and not payload.media and self.student_command_service.is_student_query(text_content, is_forwarded=payload.isForwarded):
                 student_reply = await self.student_command_service.handle_query(
                     sender_jid=payload.senderJid,
@@ -217,6 +254,13 @@ class WhatsAppOrchestrator:
                 )
                 await session.commit()
                 return {"status": "student_query_answered"}
+
+        # 3b. A follow-up to what this person just sent ("SEN 301 questions", then "submission today"):
+        # add it to that assignment instead of creating another one with another reply.
+        if text_content and not payload.media:
+            merged = await self._merge_followup(payload, session, assignment_repo, notification_repo, source_ts)
+            if merged is not None:
+                return merged
 
         # 4. Process Media if present
         saved_file_url = None
@@ -318,8 +362,18 @@ class WhatsAppOrchestrator:
             f"confidence={classification.confidence}, candidate={classification.is_assignment_candidate}"
         )
 
+        # An admin who DMs Chirp a course code (or a file) is handing it something to track: don't second-guess them.
+        if (not classification.is_assignment_candidate and can_command
+                and (find_course_codes(text_content) or payload.media)):
+            classification = AssignmentClassification(
+                is_assignment_candidate=True, classification_type="new_assignment", confidence=0.6,
+                reasoning="Sent privately by an admin with a course code or file")
+
         if not classification.is_assignment_candidate:
-            # Ordinary conversation -> ignore
+            # Ordinary conversation -> ignore. An admin talking to Chirp in private should not be left guessing.
+            if can_command and not payload.media:
+                await self.gateway_client.send_text(
+                    to=payload.chatJid, text=chat_format.not_an_assignment(), quoted_message_id=payload.messageId)
             await session.commit()
             return {"status": "ignored", "reason": "ordinary_conversation"}
 
@@ -425,20 +479,11 @@ class WhatsAppOrchestrator:
                     extracted_doc_text=extracted_doc_text,
                 )
         except Exception as e:
-            logger.error(f"Extraction failed for message {payload.messageId}: {str(e)}. Surfacing for manual admin review.")
-            extracted_info = ExtractedAssignmentInfo(
-                course_code="MANUAL_REVIEW",
-                course_title="AI Extraction Error",
-                assignment_title=f"Unparsed Assignment from {payload.senderName or payload.senderJid}",
-                description=f"Automated AI extraction failed ({type(e).__name__}: {str(e)}).\n\nOriginal Text:\n{text_content}",
-                questions=[],
-                submission_instructions="Please edit or verify this assignment manually via /edit or the admin panel.",
-                deadline_iso=None,
-                deadline_clarification_needed=True,
-                confidence=0.0,
-            )
-            deadline_utc = None
-            needs_clarif = True
+            logger.error(f"AI extraction failed for message {payload.messageId}: {type(e).__name__}: {e}. Falling back to reading the text directly.")
+            source_text = text_content or (extracted_doc_text or "")[:2000]
+            extracted_info = heuristic_extract(source_text, self.deadline_service)
+            deadline_utc, _ = self.deadline_service.parse_deadline(extracted_info.deadline_iso)
+            needs_clarif = deadline_utc is None
 
         assignment = await assignment_repo.create_assignment(
             course_code=extracted_info.course_code,
@@ -487,54 +532,217 @@ class WhatsAppOrchestrator:
             new_state={"confidence": extracted_info.confidence},
         )
 
+        # Prepare the reminder now; it is held (never sent) until the assignment is approved.
+        if deadline_utc and not needs_clarif:
+            reminder_time = self.deadline_service.calculate_reminder_time(deadline_utc)
+            if reminder_time and assignment.target_group_jid:
+                await notification_repo.replace_reminder(assignment.id, assignment.target_group_jid, reminder_time)
+
         await session.commit()
-
-        # An admin who hands Chirp an assignment in private has already reviewed it: save, publish and schedule the reminder.
-        known_groups = {g.get('jid') for g in (await group_directory.groups(self.gateway_client) or [])} if not payload.isGroup else set()
-        if not payload.isGroup and assignment.target_group_jid in known_groups and not needs_clarif:
-            sender_is_admin = await admin_repo.is_admin(payload.senderJid, settings.admin_jid_list)
-            if not sender_is_admin:
-                sender_is_admin = assignment.target_group_jid in await group_directory.admin_groups(
-                    self.gateway_client, payload.senderJid, {assignment.target_group_jid})
-            if sender_is_admin:
-                ok, note = await self.review_service.approve_assignment(
-                    identifier=assignment.short_code, admin_jid=payload.senderJid,
-                    assignment_repo=assignment_repo, notification_repo=notification_repo)
-                await session.commit()
-                await self.gateway_client.send_text(
-                    to=payload.chatJid,
-                    text=f"{note}\n\nI'll remind the class a day before it's due. To change something: `/edit {assignment.short_code} title=... deadline=YYYY-MM-DD`",
-                    quoted_message_id=payload.messageId)
-                return {"status": "published_for_admin" if ok else "queued_for_review", "assignment_id": assignment.id,
-                        "short_code": assignment.short_code, "course": assignment.course_code}
-
-        # Send private review notification to administrators
-        await self.review_service.notify_admins_for_review(
-            assignment=assignment,
-            admin_repo=admin_repo,
-        )
-
-        # If forwarded privately by a student, send receipt acknowledgement
-        if not payload.isGroup:
-            is_admin = await admin_repo.is_admin(payload.senderJid, settings.admin_jid_list)
-            if not is_admin:
-                ack_msg = (
-                    f"📥 *Assignment Received*\n\n"
-                    f"Thanks for forwarding! The assignment for *{assignment.course_code}* "
-                    f"has been queued for review by the class administrator."
-                )
-                try:
-                    await self.gateway_client.send_text(
-                        to=payload.chatJid,
-                        text=ack_msg,
-                        quoted_message_id=payload.messageId,
-                    )
-                except Exception as e:
-                    logger.warning(f"Failed to send acknowledgement to private sender {payload.senderJid}: {str(e)}")
-
+        # The reply is sent by handle_incoming_message once the sender's burst of messages has settled.
         return {
+            "_reply_pending": True,
             "status": "queued_for_review",
             "assignment_id": assignment.id,
             "short_code": assignment.short_code,
             "course": assignment.course_code,
         }
+
+    # ------------------------------------------------------------------------------------------------------
+
+    def _card_already_sent(self, assignment) -> bool:
+        created = assignment.created_at
+        if created is None:
+            return True
+        if created.tzinfo is None:
+            created = created.replace(tzinfo=timezone.utc)
+        return (datetime.now(timezone.utc) - created).total_seconds() > settings.REPLY_DEBOUNCE_SECONDS + 2
+
+    async def _is_assignment_admin(self, payload: IncomingWhatsAppWebhook, admin_repo: AdminRepository, group_jid: Optional[str]) -> bool:
+        if await admin_repo.is_admin(payload.senderJid, settings.admin_jid_list):
+            return True
+        if not group_jid:
+            return False
+        return group_jid in await group_directory.admin_groups(self.gateway_client, payload.senderJid, {group_jid})
+
+    async def _reply_for_new_assignment(self, payload: IncomingWhatsAppWebhook, session: AsyncSession, result: dict) -> dict:
+        """Exactly one reply per submission: publish it, ask for the missing deadline, or hand the admins a card."""
+        assignment_repo = AssignmentRepository(session)
+        admin_repo = AdminRepository(session)
+        notification_repo = NotificationRepository(session)
+        assignment = await assignment_repo.get_by_id(result["assignment_id"])
+        if assignment is None or assignment.status != AssignmentStatus.PENDING_REVIEW:
+            return result
+        needs_deadline = assignment.deadline_at is None or assignment.deadline_clarification_needed
+        number = await bot_number()
+
+        if not payload.isGroup:
+            known_groups = {g.get("jid") for g in (await group_directory.groups(self.gateway_client) or [])}
+            group_known = assignment.target_group_jid in known_groups
+            if group_known and await self._is_assignment_admin(payload, admin_repo, assignment.target_group_jid):
+                # An admin who hands Chirp an assignment in private has already reviewed it.
+                if needs_deadline:
+                    await self.gateway_client.send_text(
+                        to=payload.chatJid, text=chat_format.ask_deadline(assignment), quoted_message_id=payload.messageId)
+                    return {**result, "status": "awaiting_deadline"}
+                ok, note = await self.review_service.approve_assignment(
+                    identifier=assignment.short_code, admin_jid=payload.senderJid,
+                    assignment_repo=assignment_repo, notification_repo=notification_repo)
+                await session.commit()
+                await self.gateway_client.send_text(to=payload.chatJid, text=note, quoted_message_id=payload.messageId)
+                return {**result, "status": "published_for_admin" if ok else "queued_for_review"}
+
+            if await admin_repo.is_admin(payload.senderJid, settings.admin_jid_list):
+                # An admin whose class group can't be determined: show the card to them, they know where it belongs.
+                await self.gateway_client.send_text(
+                    to=payload.chatJid,
+                    text=chat_format.review_card(assignment, self.deadline_service, number),
+                    quoted_message_id=payload.messageId)
+                return result
+
+        sender_label = payload.senderName or payload.senderJid.partition("@")[0]
+        await self.review_service.notify_admins_for_review(
+            assignment=assignment, admin_repo=admin_repo, submitter=sender_label, exclude_jids=[payload.senderJid])
+
+        # A student forwarding privately gets a single receipt.
+        if not payload.isGroup and not await admin_repo.is_admin(payload.senderJid, settings.admin_jid_list):
+            try:
+                await self.gateway_client.send_text(
+                    to=payload.chatJid, text=chat_format.student_receipt(assignment), quoted_message_id=payload.messageId)
+            except Exception as e:
+                logger.warning(f"Failed to send acknowledgement to private sender {payload.senderJid}: {str(e)}")
+        return result
+
+    async def _merge_followup(
+        self, payload, session, assignment_repo: AssignmentRepository, notification_repo: NotificationRepository, source_ts,
+    ) -> Optional[dict]:
+        """Fold a follow-up message from the same sender into the assignment they just sent. None = not a follow-up."""
+        pending = await assignment_repo.find_recent_pending_from_sender(
+            sender_jid=payload.senderJid, chat_jid=payload.chatJid, window_seconds=settings.FOLLOWUP_MERGE_SECONDS)
+        text = (payload.full_text or "").strip()
+        if pending is None or not text or len(text) > 600 or payload.isForwarded:
+            return None
+        codes = find_course_codes(text)
+        known = normalise_course(pending.course_code)
+        if codes and known != UNKNOWN_COURSE and any(c != known for c in codes):
+            return None  # a different course: a different assignment
+        deadline_utc, _ = self.deadline_service.parse_deadline(text)
+        if not (codes or deadline_utc or self._ASSIGNMENT_WORDS.search(text)):
+            return None  # ordinary chat, not part of the assignment
+
+        card_sent = self._card_already_sent(pending)
+        if text not in (pending.description or ""):
+            pending.description = f"{pending.description}\n\n{text}".strip()
+        if codes and known == UNKNOWN_COURSE:
+            pending.course_code = f"{re.match(r'[A-Za-z]+', codes[0]).group(0)} {codes[0][len(re.match(r'[A-Za-z]+', codes[0]).group(0)):]}"
+        deadline_changed = False
+        if deadline_utc:
+            pending.deadline_at = deadline_utc
+            pending.deadline_clarification_needed = False
+            deadline_changed = True
+            reminder_time = self.deadline_service.calculate_reminder_time(deadline_utc)
+            if reminder_time and pending.target_group_jid:
+                await notification_repo.replace_reminder(pending.id, pending.target_group_jid, reminder_time)
+
+        await assignment_repo.create_source(
+            message_id=payload.messageId, chat_jid=payload.chatJid, sender_jid=payload.senderJid, sender_name=payload.senderName,
+            is_group=payload.isGroup, is_forwarded=False, raw_text=payload.text, raw_caption=payload.caption,
+            source_timestamp=source_ts, assignment_id=pending.id)
+        await assignment_repo.log_audit(
+            assignment_id=pending.id, action="followup_merged", actor_jid=payload.senderJid,
+            new_state={"source_message_id": payload.messageId, "deadline_set": deadline_changed})
+        await session.commit()
+
+        if card_sent:
+            # The card already went out, so say what changed, briefly, to whoever needs to know.
+            if deadline_changed:
+                notice = chat_format.deadline_set(pending, self.deadline_service, "Reply *yes* to publish it, or *no* to reject.")
+            else:
+                notice = chat_format.follow_up_added(pending)
+            if not payload.isGroup:
+                await self.gateway_client.send_text(to=payload.chatJid, text=notice, quoted_message_id=payload.messageId)
+            else:
+                admin_repo = AdminRepository(session)
+                for jid in await admin_repo.get_all_active_admin_jids(settings.admin_jid_list):
+                    try:
+                        await self.gateway_client.send_text(to=jid, text=notice)
+                    except Exception as e:
+                        logger.warning(f"Could not tell admin {jid} about the follow-up: {e}")
+        return {"status": "merged_followup", "assignment_id": pending.id, "short_code": pending.short_code}
+
+    async def _admin_quick_reply(
+        self, payload, session, assignment_repo: AssignmentRepository, notification_repo: NotificationRepository,
+        class_scope: Optional[set], source_ts,
+    ) -> Optional[dict]:
+        """"yes" / "no" on a card, or the deadline Chirp asked for. None = this message is something else."""
+        text = (payload.full_text or "").strip()
+        lowered = text.lower().strip(" .!")
+        quoted_ref = chat_format.ref_from_quoted(payload.quotedMessage.text if payload.quotedMessage else None)
+
+        def in_scope(a) -> bool:
+            return class_scope is None or a.target_group_jid in class_scope
+
+        async def reply(message: str, status: str, **extra) -> dict:
+            await self.gateway_client.send_text(to=payload.chatJid, text=message, quoted_message_id=payload.messageId)
+            await assignment_repo.create_source(
+                message_id=payload.messageId, chat_jid=payload.chatJid, sender_jid=payload.senderJid,
+                sender_name=payload.senderName, is_group=False, is_forwarded=False, raw_text=payload.text,
+                raw_caption=payload.caption, source_timestamp=source_ts)
+            await session.commit()
+            return {"status": status, **extra}
+
+        if lowered in self._YES or lowered in self._NO:
+            target = await assignment_repo.get_by_short_code(quoted_ref) if quoted_ref else None
+            if target is not None and not in_scope(target):
+                target = None
+            if target is None:
+                pending = [a for a in await assignment_repo.list_pending_reviews() if in_scope(a)]
+                if not pending:
+                    return None  # nothing to approve: let the message be handled normally
+                if len(pending) > 1:
+                    return await reply(
+                        f"You have {len(pending)} assignments waiting, so I need to know which one.\n"
+                        "Reply directly to the card, or use `/pending`.", "ambiguous_quick_reply")
+                target = pending[0]
+            if lowered in self._YES:
+                needs_deadline = target.deadline_at is None or target.deadline_clarification_needed
+                if needs_deadline:
+                    return await reply(chat_format.ask_deadline(target), "awaiting_deadline", assignment_id=target.id)
+                ok, note = await self.review_service.approve_assignment(
+                    identifier=target.short_code, admin_jid=payload.senderJid,
+                    assignment_repo=assignment_repo, notification_repo=notification_repo)
+            else:
+                ok, note = await self.review_service.reject_assignment(
+                    identifier=target.short_code, admin_jid=payload.senderJid,
+                    assignment_repo=assignment_repo, reason="Rejected by admin", notification_repo=notification_repo)
+            return await reply(note, "quick_approved" if ok and lowered in self._YES else "quick_rejected", assignment_id=target.id)
+
+        # A deadline for something still waiting on one.
+        if len(text) <= 60 and not find_course_codes(text):
+            deadline_utc, _ = self.deadline_service.parse_deadline(text)
+            if deadline_utc is None:
+                return None
+            awaiting = [a for a in await assignment_repo.list_awaiting_deadline(class_scope)]
+            target = next((a for a in awaiting if a.short_code == quoted_ref), None) if quoted_ref else None
+            target = target or (awaiting[0] if awaiting else None)
+            if target is None:
+                return None
+            target.deadline_at = deadline_utc
+            target.deadline_clarification_needed = False
+            reminder_time = self.deadline_service.calculate_reminder_time(deadline_utc)
+            if reminder_time and target.target_group_jid:
+                await notification_repo.replace_reminder(target.id, target.target_group_jid, reminder_time)
+            await assignment_repo.log_audit(
+                assignment_id=target.id, action="deadline_set", actor_jid=payload.senderJid, new_state={"deadline": str(deadline_utc)})
+            await session.flush()
+            # Their own private submission is already reviewed: publish. Someone else's still needs a yes.
+            own = any(src.sender_jid == payload.senderJid and not src.is_group for src in (target.sources or []))
+            if own and target.target_group_jid:
+                ok, note = await self.review_service.approve_assignment(
+                    identifier=target.short_code, admin_jid=payload.senderJid,
+                    assignment_repo=assignment_repo, notification_repo=notification_repo)
+                return await reply(note, "published_for_admin" if ok else "queued_for_review", assignment_id=target.id)
+            return await reply(
+                chat_format.deadline_set(target, self.deadline_service, "Reply *yes* to publish it, or *no* to reject."),
+                "deadline_set", assignment_id=target.id)
+        return None

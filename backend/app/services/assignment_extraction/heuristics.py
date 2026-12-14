@@ -1,0 +1,70 @@
+"""Best-effort assignment extraction that needs no AI: used when every AI provider fails.
+
+It reads the course code, a short title and any deadline phrase straight from the message, so the admin still gets a
+useful card (and a question about the deadline when there isn't one) instead of an error.
+"""
+import re
+from typing import List, Optional
+
+from backend.app.schemas.assignment import ExtractedAssignmentInfo
+from backend.app.services.deadline_management.deadline_service import DeadlineService
+
+UNKNOWN_COURSE = "UNKNOWN"
+
+_COURSE_RE = re.compile(r"\b([A-Za-z]{2,4})\s?-?(\d{3,4})\b")
+_NOT_COURSES = {
+    "jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "sept", "oct", "nov", "dec", "page", "pages",
+    "fig", "figure", "year", "week", "day", "from", "with", "room", "hall", "pdf", "mb", "kb", "item", "part",
+}
+_DEADLINE_WORDS = re.compile(
+    r"\b(submission|submit|submitted|due|deadline|by|before|on|is|for|today|tonight|tomorrow|tmrw|tmr|eod|"
+    r"this evening|end of (?:the )?day|midnight|noon|monday|tuesday|wednesday|thursday|friday|saturday|sunday|"
+    r"\d{1,2}(?::\d{2})?\s*(?:am|pm))\b",
+    re.I,
+)
+
+
+def find_course_codes(text: str) -> List[str]:
+    """Course codes mentioned in the text, normalised like "SEN301"."""
+    found = []
+    for prefix, number in _COURSE_RE.findall(text or ""):
+        if prefix.lower() not in _NOT_COURSES:
+            found.append(f"{prefix.upper()}{number}")
+    return found
+
+
+def normalise_course(code: Optional[str]) -> str:
+    return re.sub(r"[\s-]+", "", (code or "")).upper()
+
+
+def _title_from(text: str, code_match: Optional[re.Match]) -> str:
+    first_line = next((ln.strip() for ln in text.splitlines() if ln.strip()), "")
+    if code_match:
+        first_line = first_line.replace(code_match.group(0), " ")
+    cleaned = re.sub(r"^[\W_]+", "", first_line)
+    cleaned = re.sub(r"\b(assignment|homework)\b\s*[:\-–]?\s*", "", cleaned, count=1, flags=re.I) if len(cleaned.split()) > 3 else cleaned
+    cleaned = _DEADLINE_WORDS.sub(" ", cleaned) if len(cleaned.split()) > 4 else cleaned
+    cleaned = re.sub(r"\s+", " ", cleaned).strip(" .,:;-–!?")
+    if not cleaned:
+        return "Assignment"
+    cleaned = cleaned[:80].rstrip()
+    return cleaned[0].upper() + cleaned[1:]
+
+
+def heuristic_extract(text: str, deadline_service: DeadlineService) -> ExtractedAssignmentInfo:
+    text = (text or "").strip()
+    match = next((m for m in _COURSE_RE.finditer(text) if m.group(1).lower() not in _NOT_COURSES), None)
+    course = f"{match.group(1).upper()} {match.group(2)}" if match else UNKNOWN_COURSE
+    deadline_utc, _ = deadline_service.parse_deadline(text)
+    return ExtractedAssignmentInfo(
+        course_code=course,
+        course_title=None,
+        assignment_title=_title_from(text, match),
+        description=text or "No text was sent with this assignment.",
+        questions=[],
+        submission_instructions=None,
+        deadline_iso=deadline_utc.astimezone(deadline_service.tz).strftime("%Y-%m-%d %H:%M") if deadline_utc else None,
+        deadline_clarification_needed=deadline_utc is None,
+        confidence=0.4,
+        notes_or_warnings="Read without AI (providers unavailable).",
+    )

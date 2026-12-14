@@ -160,6 +160,33 @@ class NotificationRepository:
         )
         await self.session.execute(stmt)
 
+    async def replace_reminder(self, assignment_id: str, target_jid: str, scheduled_for: datetime) -> ScheduledNotification:
+        """Make exactly one waiting 24h reminder exist for the assignment, at the given time.
+
+        A reminder can be prepared while the assignment still awaits approval; it only goes out once approved.
+        """
+        existing = (await self.session.execute(
+            select(ScheduledNotification).where(
+                ScheduledNotification.assignment_id == assignment_id,
+                ScheduledNotification.notification_type == NotificationType.REMINDER_24H,
+                ScheduledNotification.status == NotificationStatus.PENDING,
+            ).order_by(ScheduledNotification.created_at.desc())
+        )).scalars().all()
+        if existing:
+            keep, *extra = existing
+            keep.scheduled_for = scheduled_for
+            keep.target_jid = target_jid
+            for dup in extra:
+                dup.status = NotificationStatus.CANCELLED
+            await self.session.flush()
+            return keep
+        return await self.create_notification(
+            notification_type=NotificationType.REMINDER_24H,
+            target_jid=target_jid,
+            scheduled_for=scheduled_for,
+            assignment_id=assignment_id,
+        )
+
     async def retry(self, notification_id: str) -> Optional[ScheduledNotification]:
         notification = await self.session.get(ScheduledNotification, notification_id)
         if not notification or notification.status != NotificationStatus.FAILED:

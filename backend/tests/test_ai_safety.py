@@ -87,8 +87,9 @@ async def test_orchestrator_surfaces_extraction_failure_for_admin_review(test_se
     result = await orchestrator.handle_incoming_message(payload, test_session)
 
     assert result["status"] == "queued_for_review"
-    assert result["course"] == "MANUAL_REVIEW"
+    # The AI failed, so Chirp read the message itself: a usable card, never an exception or a placeholder course.
+    assert result["course"] == "CSC 401"
     assert gateway_mock.send_text.called
-    admin_call_args = gateway_mock.send_text.call_args[1]
-    assert "MANUAL_REVIEW" in admin_call_args["text"]
-    assert "clarification" in admin_call_args["text"].lower()
+    card = gateway_mock.send_text.call_args[1]["text"]
+    assert "CSC 401" in card
+    assert "AIExtractionException" not in card and "MANUAL_REVIEW" not in card and "Rate limited" not in card

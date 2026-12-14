@@ -254,4 +254,4 @@ async def test_student_private_assignment_forwarding(test_session, mock_gateway_
 
     student_call = next((c for c in calls if c["to"] == student_jid), None)
     assert student_call is not None
-    assert "Assignment Received" in student_call["text"]
+    assert "Got it" in student_call["text"]

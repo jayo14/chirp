@@ -1,6 +1,6 @@
 import logging
-from datetime import datetime, timezone
-from typing import List, Optional, Tuple
+from datetime import datetime, timedelta, timezone
+from typing import List, Optional, Sequence, Tuple
 from sqlalchemy import update, and_
 from backend.app.core.config import settings
 from backend.app.models.assignment import Assignment, AssignmentStatus
@@ -13,6 +13,7 @@ from backend.app.repositories.notification_repo import NotificationRepository
 from backend.app.services.assignment_publishing.publishing_service import PublishingService
 from backend.app.services.notifications.notification_service import NotificationService
 from backend.app.services.deadline_management.deadline_service import DeadlineService
+from backend.app.services import chat_format
 from backend.app.services.command_links import bot_number, link
 
 logger = logging.getLogger(__name__)
@@ -38,45 +39,34 @@ class ReviewService:
             publishing_service=self.publishing_service,
         )
 
-    def format_admin_review_notification(self, assignment: Assignment, number: Optional[str] = None) -> str:
-        deadline_str = self.deadline_service.format_deadline_for_display(assignment.deadline_at)
-        warning_str = "⚠️ *Warning: Deadline needs clarification!*" if assignment.deadline_clarification_needed else ""
-
-        q_lines = ""
-        if assignment.questions:
-            q_lines = "\n*Questions:*\n" + "\n".join(f"- {q}" for q in assignment.questions)
-
-        msg = (
-            f"🔍 *NEW ASSIGNMENT DETECTED FOR REVIEW*\n\n"
-            f"*ID / Code:* `{assignment.short_code}`\n"
-            f"*Course:* {assignment.course_code}"
-            + (f" – {assignment.course_title}" if assignment.course_title else "")
-            + f"\n*Title:* {assignment.title}\n"
-            f"*Deadline:* {deadline_str}\n"
-            f"{warning_str}\n"
-            f"*Description:*\n{assignment.description}\n"
-            f"{q_lines}\n\n"
-            f"━━━━━━━━━━━━━━━━━━━\n"
-            f"⚙️ *Admin Actions:*\n"
-            f"👉 Tap to approve: {link(number, f'/approve {assignment.short_code}')}\n"
-            f"👉 Tap to reject: {link(number, f'/reject {assignment.short_code}')}\n"
-            f"✏️ Edit: `/edit {assignment.short_code} title=... deadline=YYYY-MM-DD`\n"
-        )
-        return msg.strip()
+    def format_admin_review_notification(
+        self, assignment: Assignment, number: Optional[str] = None, submitter: Optional[str] = None
+    ) -> str:
+        return chat_format.review_card(assignment, self.deadline_service, number, submitter=submitter)
 
     async def notify_admins_for_review(
         self,
         assignment: Assignment,
         admin_repo: AdminRepository,
-    ) -> None:
+        submitter: Optional[str] = None,
+        exclude_jids: Sequence[str] = (),
+    ) -> int:
+        """One review card per admin. Skips whoever sent the assignment (they get their reply instead) and repeats."""
         admin_jids = await admin_repo.get_all_active_admin_jids(settings.admin_jid_list)
-        review_text = self.format_admin_review_notification(assignment, await bot_number())
-
+        review_text = self.format_admin_review_notification(assignment, await bot_number(), submitter)
+        skip = {admin_repo.normalize_jid(j) for j in exclude_jids}
+        sent = 0
         for admin_jid in admin_jids:
+            key = admin_repo.normalize_jid(admin_jid)
+            if key in skip:
+                continue
+            skip.add(key)
             try:
                 await self.gateway_client.send_text(to=admin_jid, text=review_text)
+                sent += 1
             except Exception as e:
                 logger.error(f"Failed to send review prompt to admin {admin_jid}: {str(e)}")
+        return sent
 
     async def approve_assignment(
         self,
@@ -143,12 +133,23 @@ class ReviewService:
                 assignment_repo=assignment_repo,
             )
             if executed:
-                return True, f"✅ Assignment {assignment.course_code} ({assignment.short_code}) approved and published to class group!"
-            else:
-                return True, f"✅ Assignment {assignment.course_code} ({assignment.short_code}) approved and queued for publication!"
+                return True, chat_format.published(assignment, self.deadline_service, self._reminder_note(assignment))
+            return True, chat_format.queued(assignment)
         except Exception as e:
             logger.warning(f"Immediate publication outbox dispatch deferred: {str(e)}")
-            return True, f"✅ Assignment {assignment.course_code} ({assignment.short_code}) approved and queued for publication!"
+            return True, chat_format.queued(assignment)
+
+    def _reminder_note(self, assignment: Assignment) -> Optional[str]:
+        if not assignment.deadline_at or assignment.deadline_clarification_needed:
+            return "⏰ No reminder yet. Reply with a deadline to set one."
+        deadline = assignment.deadline_at if assignment.deadline_at.tzinfo else assignment.deadline_at.replace(tzinfo=timezone.utc)
+        now = datetime.now(timezone.utc)
+        if deadline <= now:
+            return "⏰ The deadline has already passed, so no reminder will be sent."
+        window = timedelta(hours=settings.DEFAULT_REMINDER_HOURS)
+        if deadline - now <= window:
+            return "📣 Due within 24h, so this announcement is the reminder."
+        return f"⏰ Reminder set for {self.deadline_service.format_deadline_friendly(deadline - window)}"
 
     async def reject_assignment(
         self,
@@ -156,6 +157,7 @@ class ReviewService:
         admin_jid: str,
         assignment_repo: AssignmentRepository,
         reason: Optional[str] = None,
+        notification_repo: Optional[NotificationRepository] = None,
     ) -> Tuple[bool, str]:
         assignment = await assignment_repo.get_by_id_or_short_code(identifier)
         if not assignment:
@@ -192,4 +194,6 @@ class ReviewService:
             new_state={"reason": reason},
         )
 
-        return True, f"❌ Candidate {assignment.course_code} ({assignment.short_code}) rejected."
+        # The reminder prepared for this assignment must never go out.
+        await (notification_repo or NotificationRepository(assignment_repo.session)).cancel_for_assignment(assignment.id)
+        return True, chat_format.rejected(assignment)

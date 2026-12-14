@@ -77,6 +77,10 @@ class Settings(BaseSettings):
 
     # Reminder & Digests
     DEFAULT_REMINDER_HOURS: int = 24
+    # Wait this long after a new assignment before replying, so a burst of messages ("CSC 301 questions", then
+    # "submission today") becomes one assignment and one reply instead of one reply per message.
+    REPLY_DEBOUNCE_SECONDS: float = 6.0
+    FOLLOWUP_MERGE_SECONDS: int = 180
     WEEKLY_DIGEST_DAY: str = "sunday"
     WEEKLY_DIGEST_TIME: str = "17:00"
     SCHEDULER_INTERVAL_SECONDS: int = 60

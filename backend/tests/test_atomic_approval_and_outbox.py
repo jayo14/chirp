@@ -42,7 +42,7 @@ async def test_atomic_approval_and_outbox_event_creation(test_session):
     await test_session.commit()
 
     assert success is True
-    assert "approved and published" in message
+    assert "Published" in message
 
     # Verify assignment is published
     await test_session.refresh(assignment)
@@ -104,7 +104,7 @@ async def test_approval_resilience_when_gateway_fails_immediately(test_session):
 
     # The assignment approval succeeds and is queued in the outbox
     assert success is True
-    assert "queued for publication" in message
+    assert "queued" in message.lower()
 
     # Verify assignment is in APPROVED state
     await test_session.refresh(assignment)

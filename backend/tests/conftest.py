@@ -20,6 +20,11 @@ from unittest.mock import AsyncMock
 
 
 @pytest.fixture(autouse=True)
+def no_reply_debounce(monkeypatch):
+    monkeypatch.setattr(settings, "REPLY_DEBOUNCE_SECONDS", 0)
+
+
+@pytest.fixture(autouse=True)
 def isolate_ai_settings(monkeypatch):
     """Ensure tests always use the mock AI provider and never call external APIs."""
     monkeypatch.setattr(settings, "AI_PROVIDER", "mock")

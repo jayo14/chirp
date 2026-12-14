@@ -1,0 +1,226 @@
+"""How Chirp behaves in a chat: one tidy reply per submission, questions when unsure, nothing sent before approval."""
+import asyncio
+from datetime import datetime, timedelta, timezone
+from unittest.mock import AsyncMock
+
+import pytest
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+
+from backend.app.core.config import settings
+from backend.app.models.assignment import Assignment, AssignmentStatus
+from backend.app.models.notification import NotificationStatus, NotificationType, ScheduledNotification
+from backend.app.scheduler.job_runner import SchedulerService
+from backend.app.schemas.webhook import IncomingWhatsAppWebhook
+from backend.app.services.assignment_extraction.heuristics import heuristic_extract
+from backend.app.services.assignment_publishing.publishing_service import PublishingService
+from backend.app.services.assignment_review.review_service import ReviewService
+from backend.app.services.deadline_management.deadline_service import DeadlineService
+from backend.app.services.group_directory import group_directory
+from backend.app.services.notifications.notification_service import NotificationService
+from backend.app.services.orchestrator import WhatsAppOrchestrator
+
+GROUP = settings.CLASS_GROUP_JID
+ADMIN = "2348000000000@s.whatsapp.net"
+STUDENT = "2348099999999@s.whatsapp.net"
+_counter = iter(range(10_000))
+
+
+def msg(text, *, sender=ADMIN, group=False, quoted=None):
+    return IncomingWhatsAppWebhook(
+        messageId=f"chat-{next(_counter)}", chatJid=GROUP if group else sender, senderJid=sender, senderName="CodeGallantX",
+        isGroup=group, timestamp=int(datetime.now(timezone.utc).timestamp()), text=text, quotedMessage=quoted,
+    )
+
+
+@pytest.fixture
+def chirp(mock_gateway_client, monkeypatch):
+    async def fake_groups(self, gateway, force=False):
+        return [{"jid": GROUP, "subject": "Class", "admins": []}]
+
+    monkeypatch.setattr(type(group_directory), "groups", fake_groups)
+    publishing = PublishingService(gateway_client=mock_gateway_client)
+    review = ReviewService(gateway_client=mock_gateway_client, publishing_service=publishing)
+    return WhatsAppOrchestrator(review_service=review, publishing_service=publishing, gateway_client=mock_gateway_client)
+
+
+def sent_to(gateway, jid):
+    return [c[1]["text"] for c in gateway.send_text.call_args_list if c[1]["to"] == jid]
+
+
+async def assignments(session):
+    session.expire_all()
+    return (await session.execute(select(Assignment))).scalars().all()
+
+
+# ---- the transcript that started this ---------------------------------------------------------------------------
+
+@pytest.mark.asyncio
+async def test_burst_of_three_messages_becomes_one_assignment_and_one_reply(chirp, test_engine, mock_gateway_client, monkeypatch):
+    monkeypatch.setattr(settings, "REPLY_DEBOUNCE_SECONDS", 0.6)
+    factory = async_sessionmaker(test_engine, class_=AsyncSession, expire_on_commit=False)
+
+    async def send(text, delay):
+        await asyncio.sleep(delay)
+        async with factory() as session:
+            return await chirp.handle_incoming_message(msg(text), session)
+
+    results = await asyncio.gather(
+        send("SEN 301 assignment questions.", 0),
+        send("SEN 301 Problem Statement.", 0.15),
+        send("Submission today", 0.3),
+    )
+
+    async with factory() as session:
+        rows = await assignments(session)
+    assert len(rows) == 1, "three messages about the same course are one assignment"
+    assert "merged_followup" in [r["status"] for r in results]
+    replies = sent_to(mock_gateway_client, ADMIN)
+    assert len(replies) == 1, replies
+    assert "Published" in replies[0] and "SEN 301" in replies[0] and "Today" in replies[0]
+    assert "AIExtraction" not in replies[0] and "MANUAL_REVIEW" not in replies[0]
+    assert len(sent_to(mock_gateway_client, GROUP)) == 1
+
+
+@pytest.mark.asyncio
+async def test_hi_gets_a_greeting_but_a_short_assignment_message_does_not(chirp, test_session, mock_gateway_client):
+    await chirp.handle_incoming_message(msg("Yo"), test_session)
+    greeting = sent_to(mock_gateway_client, ADMIN)
+    assert len(greeting) == 1 and "recognised" in greeting[0]
+
+    mock_gateway_client.send_text.reset_mock()
+    res = await chirp.handle_incoming_message(msg("SEN 301 assignment."), test_session)
+    assert res["status"] != "command_handled"
+    replies = sent_to(mock_gateway_client, ADMIN)
+    assert len(replies) == 1 and "recognised" not in replies[0]
+
+
+# ---- asking instead of guessing -----------------------------------------------------------------------------------
+
+@pytest.mark.asyncio
+async def test_unknown_deadline_is_asked_once_then_answered_in_plain_words(chirp, test_session, mock_gateway_client):
+    res = await chirp.handle_incoming_message(msg("SEN 301 assignment questions."), test_session)
+    assert res["status"] == "awaiting_deadline"
+    asked = sent_to(mock_gateway_client, ADMIN)
+    assert len(asked) == 1 and "When is it due" in asked[0] and res["short_code"] in asked[0]
+    assert not sent_to(mock_gateway_client, GROUP), "nothing reaches the class before the deadline is known"
+
+    mock_gateway_client.send_text.reset_mock()
+    answer = await chirp.handle_incoming_message(msg("friday 5pm"), test_session)
+    assert answer["status"] == "published_for_admin"
+    done = sent_to(mock_gateway_client, ADMIN)
+    assert len(done) == 1 and "Published" in done[0] and "Friday, 5:00 PM" in done[0]
+    assert len(sent_to(mock_gateway_client, GROUP)) == 1
+
+    (assignment,) = await assignments(test_session)
+    assert assignment.status == AssignmentStatus.PUBLISHED and not assignment.deadline_clarification_needed
+    live = (await test_session.execute(select(ScheduledNotification).where(
+        ScheduledNotification.assignment_id == assignment.id,
+        ScheduledNotification.notification_type == NotificationType.REMINDER_24H,
+        ScheduledNotification.status == NotificationStatus.PENDING))).scalars().all()
+    assert len(live) == 1
+
+
+@pytest.mark.asyncio
+async def test_a_deadline_chat_message_is_not_mistaken_for_an_answer_when_nothing_waits(chirp, test_session, mock_gateway_client):
+    res = await chirp.handle_incoming_message(msg("friday 5pm"), test_session)
+    assert res["status"] == "ignored"
+    assert "didn't spot an assignment" in sent_to(mock_gateway_client, ADMIN)[0]
+
+
+# ---- anyone in the group: saved, reminder prepared, held until approved ------------------------------------------
+
+@pytest.mark.asyncio
+async def test_group_submission_is_saved_with_a_prepared_reminder_that_waits_for_approval(chirp, test_engine, test_session, mock_gateway_client):
+    res = await chirp.handle_incoming_message(
+        msg("Assignment for CSC 301: write a stack in C. Due tomorrow 5pm", sender=STUDENT, group=True), test_session)
+    assert res["status"] == "queued_for_review"
+
+    card = sent_to(mock_gateway_client, ADMIN)
+    assert len(card) == 1, "one card per admin"
+    assert "Tomorrow, 5:00 PM" in card[0] and "Reminder is prepared" in card[0] and f"Ref: `{res['short_code']}`" in card[0]
+    assert not sent_to(mock_gateway_client, GROUP) and not sent_to(mock_gateway_client, STUDENT)
+
+    reminder = (await test_session.execute(select(ScheduledNotification).where(
+        ScheduledNotification.assignment_id == res["assignment_id"],
+        ScheduledNotification.notification_type == NotificationType.REMINDER_24H))).scalar_one()
+    assert reminder.status == NotificationStatus.PENDING
+
+    # The reminder comes due before anyone approves: it must stay unsent.
+    reminder.scheduled_for = datetime.now(timezone.utc) - timedelta(minutes=1)
+    await test_session.commit()
+    factory = async_sessionmaker(test_engine, class_=AsyncSession, expire_on_commit=False)
+    scheduler = SchedulerService(
+        notification_service=NotificationService(gateway_client=mock_gateway_client), session_maker=factory)
+    await scheduler.tick()
+    assert not sent_to(mock_gateway_client, GROUP)
+    await test_session.refresh(reminder)
+    assert reminder.status == NotificationStatus.PENDING
+
+    # Approve with a plain "yes": now it is published and the reminder is live.
+    mock_gateway_client.send_text.reset_mock()
+    ok = await chirp.handle_incoming_message(msg("yes"), test_session)
+    assert ok["status"] == "quick_approved"
+    assert len(sent_to(mock_gateway_client, GROUP)) == 1
+    assert "Published" in sent_to(mock_gateway_client, ADMIN)[0]
+
+
+@pytest.mark.asyncio
+async def test_rejected_group_submission_never_reminds(chirp, test_session, mock_gateway_client):
+    res = await chirp.handle_incoming_message(msg("Assignment CSC 301 due tomorrow", sender=STUDENT, group=True), test_session)
+    await chirp.handle_incoming_message(msg("no"), test_session)
+    (assignment,) = await assignments(test_session)
+    assert assignment.status == AssignmentStatus.REJECTED
+    waiting = (await test_session.execute(select(ScheduledNotification).where(
+        ScheduledNotification.assignment_id == res["assignment_id"], ScheduledNotification.status == NotificationStatus.PENDING))).scalars().all()
+    assert waiting == []
+
+
+@pytest.mark.asyncio
+async def test_group_submission_without_deadline_asks_the_admin_and_keeps_waiting_for_a_yes(chirp, test_session, mock_gateway_client):
+    res = await chirp.handle_incoming_message(msg("Assignment CSC 301: stacks", sender=STUDENT, group=True), test_session)
+    card = sent_to(mock_gateway_client, ADMIN)[0]
+    assert "not stated" in card and "Reply with the deadline" in card
+
+    mock_gateway_client.send_text.reset_mock()
+    ans = await chirp.handle_incoming_message(msg("tomorrow 9am"), test_session)
+    assert ans["status"] == "deadline_set"
+    assert "Reply *yes* to publish" in sent_to(mock_gateway_client, ADMIN)[0]
+    (assignment,) = await assignments(test_session)
+    assert assignment.status == AssignmentStatus.PENDING_REVIEW and assignment.deadline_at is not None
+    assert not sent_to(mock_gateway_client, GROUP)
+
+
+@pytest.mark.asyncio
+async def test_yes_is_not_guessed_when_several_assignments_wait(chirp, test_session, mock_gateway_client):
+    await chirp.handle_incoming_message(msg("Assignment CSC 301 due tomorrow", sender=STUDENT, group=True), test_session)
+    await chirp.handle_incoming_message(msg("Assignment MTH 201 due friday", sender="2348077777777@s.whatsapp.net", group=True), test_session)
+    mock_gateway_client.send_text.reset_mock()
+    res = await chirp.handle_incoming_message(msg("yes"), test_session)
+    assert res["status"] == "ambiguous_quick_reply"
+    assert not sent_to(mock_gateway_client, GROUP)
+
+
+# ---- no AI: still useful ------------------------------------------------------------------------------------------
+
+def test_fallback_reads_course_title_and_deadline_without_ai():
+    info = heuristic_extract("SEN 301 Problem Statement. Submission today", DeadlineService())
+    assert info.course_code == "SEN 301" and info.assignment_title.startswith("Problem Statement")
+    assert info.deadline_iso and not info.deadline_clarification_needed
+    unknown = heuristic_extract("please check the board", DeadlineService())
+    assert unknown.course_code == "UNKNOWN" and unknown.deadline_clarification_needed
+
+
+@pytest.mark.parametrize("text,expected", [
+    ("today", "Today, 11:59 PM"), ("tonight", "Today, 11:59 PM"), ("tomorrow 9am", "Tomorrow, 9:00 AM"),
+    ("submit by friday at 3pm", "Friday, 3:00 PM"), ("midnight tomorrow", "Tomorrow, 11:59 PM"),
+])
+def test_deadline_phrases(text, expected):
+    service = DeadlineService()
+    when, unsure = service.parse_deadline(text)
+    assert not unsure and service.format_deadline_friendly(when) == expected
+
+
+@pytest.mark.parametrize("text", ["soon", "by 5pm", "", "whenever", "next week"])
+def test_vague_deadlines_are_flagged_for_a_question(text):
+    assert DeadlineService().parse_deadline(text) == (None, True)

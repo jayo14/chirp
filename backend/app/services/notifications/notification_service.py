@@ -1,5 +1,5 @@
 import logging
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import List, Optional
 from backend.app.core.config import settings
 from backend.app.models.assignment import Assignment, AssignmentStatus
@@ -104,6 +104,13 @@ class NotificationService:
                 assignment = await assignment_repo.get_by_id(notification.assignment_id)
                 if not assignment or assignment.status in [AssignmentStatus.CANCELLED, AssignmentStatus.REJECTED]:
                     await notification_repo.cancel_for_assignment(notification.assignment_id)
+                    return False
+
+                if assignment.status in [AssignmentStatus.PENDING_REVIEW, AssignmentStatus.DETECTED, AssignmentStatus.APPROVED]:
+                    # Prepared, but nobody has approved it yet: never remind the class about an unconfirmed assignment.
+                    notification.status = NotificationStatus.PENDING
+                    notification.scheduled_for = datetime.now(timezone.utc) + timedelta(minutes=10)
+                    await notification_repo.session.flush()
                     return False
 
                 try:
