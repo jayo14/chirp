@@ -24,6 +24,7 @@ from backend.app.services.student_commands.student_command_service import Studen
 from backend.app.integrations.whatsapp_gateway import WhatsAppGatewayClient
 from backend.app.services.ai_usage_context import ai_usage_scope, feature_is_enabled
 from backend.app.services import class_signup_service
+from backend.app.services.group_directory import group_directory
 from backend.app.services.class_routing import class_group_for_course
 
 logger = logging.getLogger(__name__)
@@ -96,6 +97,13 @@ class WhatsAppOrchestrator:
         if payload.isGroup and payload.chatJid not in monitored_groups:
             code = class_signup_service.match_link_code(payload.full_text)
             if code:  # a course rep linking a new group with their sign-up code
+                if await group_directory.is_group_admin(self.gateway_client, payload.chatJid, payload.senderJid) is False:
+                    await self.gateway_client.send_text(
+                        to=payload.chatJid,
+                        text="Only a group admin can link Chirp to this group. Please ask an admin to send the code.",
+                        quoted_message_id=payload.messageId,
+                    )
+                    return {"status": "link_rejected", "reason": "not_group_admin"}
                 signup, reply = await class_signup_service.link_group(session, code, payload.chatJid)
                 if signup is not None:
                     await session.commit()
@@ -114,19 +122,33 @@ class WhatsAppOrchestrator:
         text_content = payload.full_text
         if not payload.isGroup:
             is_admin = await admin_repo.is_admin(payload.senderJid, settings.admin_jid_list)
-            if not is_admin and payload.senderJid.endswith("@lid"):
-                logger.warning(
-                    f"Private message from WhatsApp privacy id {payload.senderJid}, which matches no administrator. "
-                    "If this is an admin, add this id under Users & Classes."
-                )
-            if is_admin and self.admin_command_service.is_command(text_content):
-                reply_text = await self.admin_command_service.handle_command(
-                    sender_jid=payload.senderJid,
-                    text=text_content,
-                    assignment_repo=assignment_repo,
-                    admin_repo=admin_repo,
-                    notification_repo=notification_repo,
-                )
+            # Admins of a class group Chirp is in are recognised too, but only for that class.
+            class_scope: set = set()
+            if not is_admin:
+                class_scope = await group_directory.admin_groups(self.gateway_client, payload.senderJid, monitored_groups)
+                if not class_scope and payload.senderJid.endswith("@lid"):
+                    logger.warning(
+                        f"Private message from WhatsApp privacy id {payload.senderJid}, which matches no administrator. "
+                        "If this is an admin, add this id under Users & Classes."
+                    )
+            can_command = is_admin or bool(class_scope)
+            if can_command and (self.admin_command_service.is_command(text_content) or (0 < len(text_content.strip()) <= 40 and not payload.media and not payload.isForwarded and not self.student_command_service.is_student_query(text_content, is_forwarded=payload.isForwarded))):
+                if self.admin_command_service.is_command(text_content):
+                    reply_text = await self.admin_command_service.handle_command(
+                        sender_jid=payload.senderJid,
+                        text=text_content,
+                        assignment_repo=assignment_repo,
+                        admin_repo=admin_repo,
+                        notification_repo=notification_repo,
+                        class_scope=None if is_admin else class_scope,
+                    )
+                else:
+                    where = "Chirp admin" if is_admin else "group admin of a class Chirp serves"
+                    reply_text = (
+                        f"👋 Hi! I'm Chirp. You're recognised as a {where}.\n\n"
+                        "I track assignments posted in your class group. Send `/help` to see what you can do here, "
+                        "or `/pending` to review assignments waiting for approval."
+                    )
                 await self.gateway_client.send_text(
                     to=payload.senderJid,
                     text=reply_text,

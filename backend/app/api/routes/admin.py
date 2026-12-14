@@ -206,6 +206,22 @@ async def get_whatsapp_pairing():
     return {"qr_data_url": qr}
 
 
+@router.get("/whatsapp/groups", dependencies=[Depends(require_role("admin"))])
+async def whatsapp_groups(refresh: bool = False, db: AsyncSession = Depends(get_db)):
+    """Groups Chirp is in, with their admins and whether Chirp already serves them as a class."""
+    from backend.app.models.admin_resource import AdminResource
+    from backend.app.services.group_directory import group_directory
+
+    groups = await group_directory.groups(WhatsAppGatewayClient(), force=refresh)
+    if groups is None:
+        raise HTTPException(status_code=502, detail="The WhatsApp gateway could not list groups")
+    rows = (await db.execute(select(AdminResource).where(AdminResource.kind == "classes", AdminResource.status == "active"))).scalars().all()
+    monitored = {str((r.data or {}).get("group_jid", "")).strip(): r.name for r in rows}
+    if settings.CLASS_GROUP_JID:
+        monitored.setdefault(settings.CLASS_GROUP_JID, "Configured class group")
+    return {"items": [{**g, "monitored": g["jid"] in monitored, "class_name": monitored.get(g["jid"])} for g in groups]}
+
+
 @router.post("/whatsapp/reconnect", dependencies=[Depends(require_role("admin"))])
 async def reconnect_whatsapp(request: Request, db: AsyncSession = Depends(get_db)):
     if not await WhatsAppGatewayClient().restart_session():

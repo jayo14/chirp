@@ -81,6 +81,17 @@ class WhatsAppGatewayClient:
         except Exception as e:
             return {"status": "unreachable", "error": str(e)}
 
+    async def list_groups(self) -> Optional[list]:
+        """Groups the linked number is in, with their admins. None when the gateway cannot say."""
+        try:
+            async with httpx.AsyncClient(timeout=15.0) as client:
+                resp = await client.get(f"{self.base_url}/groups", headers=self.headers)
+                resp.raise_for_status()
+                return resp.json().get("groups", [])
+        except Exception as e:
+            logger.warning(f"Could not list WhatsApp groups: {e}")
+            return None
+
     async def get_qr_image(self) -> Optional[str]:
         """Return a short-lived pairing QR image for the authenticated admin UI."""
         try:

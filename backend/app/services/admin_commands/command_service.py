@@ -59,15 +59,24 @@ class AdminCommandService:
         assignment_repo: AssignmentRepository,
         admin_repo: AdminRepository,
         notification_repo: NotificationRepository,
+        class_scope: Optional[set] = None,
     ) -> str:
-        # Check authorization
-        is_authorized = await admin_repo.is_admin(sender_jid, settings.admin_jid_list)
+        # Check authorization. A class_scope means the sender is only an admin of those WhatsApp groups.
+        is_authorized = bool(class_scope) or await admin_repo.is_admin(sender_jid, settings.admin_jid_list)
         if not is_authorized:
             return "⛔ You are not authorized to execute administrator commands."
 
         clean = text.strip()
         parts = clean.split()
         cmd = parts[0].lower().lstrip("/").lstrip("!")
+
+        if class_scope is not None:
+            if cmd not in {"help", "pending", "approve", "reject", "cancel", "edit"}:
+                return "⛔ That command is for Chirp super admins. Class admins can use /pending, /approve, /reject, /cancel and /edit."
+            if cmd in {"approve", "reject", "cancel", "edit"} and len(parts) >= 2:
+                target = await assignment_repo.get_by_id_or_short_code(parts[1])
+                if target is not None and target.target_group_jid not in class_scope:
+                    return "⛔ That assignment belongs to a class you are not an admin of."
 
         if cmd == "help":
             return (
@@ -84,6 +93,8 @@ class AdminCommandService:
 
         elif cmd == "pending":
             pending = await assignment_repo.list_pending_reviews()
+            if class_scope is not None:
+                pending = [a for a in pending if a.target_group_jid in class_scope]
             if not pending:
                 return "✅ No assignments currently pending review."
 

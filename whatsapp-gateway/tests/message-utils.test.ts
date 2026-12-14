@@ -74,3 +74,15 @@ test('resolveSenderJid prefers the phone number over a LID', () => {
   assert.equal(resolveSenderJid({ remoteJid: 'g@g.us', participant: '1@lid', participantPn: '234801@s.whatsapp.net' }, true), '234801@s.whatsapp.net');
   assert.equal(resolveSenderJid({ remoteJid: '234801@s.whatsapp.net' }, false), '234801@s.whatsapp.net');
 });
+
+import { summariseGroups } from '../src/message-utils.js';
+test('summariseGroups lists only administrators, preferring phone numbers', () => {
+  const out = summariseGroups({
+    'g1@g.us': { id: 'g1@g.us', subject: 'CSC 101', participants: [
+      { id: '1@lid', phoneNumber: '234801@s.whatsapp.net', admin: 'superadmin' },
+      { id: '234802@s.whatsapp.net', admin: null },
+      { id: '234803@s.whatsapp.net', admin: 'admin' },
+    ] },
+  });
+  assert.deepEqual(out, [{ jid: 'g1@g.us', subject: 'CSC 101', size: 3, admins: ['234801@s.whatsapp.net', '234803@s.whatsapp.net'] }]);
+});

@@ -1,3 +1,4 @@
+import { summariseGroups } from './message-utils.js';
 import crypto from 'crypto';
 import express, { Request, Response, NextFunction } from 'express';
 import cors from 'cors';
@@ -215,6 +216,22 @@ app.post('/send/media', authMiddleware, async (req: Request, res: Response) => {
     return;
   }
   res.json(result);
+});
+
+// Groups the linked number is in, with their administrators (lets the backend recognise class admins)
+app.get('/groups', authMiddleware, async (_req: Request, res: Response) => {
+  const socket = connection.getSocket();
+  if (!socket || connection.getStatus().status !== 'connected') {
+    res.status(503).json({ error: 'WhatsApp is not connected' });
+    return;
+  }
+  try {
+    res.set('Cache-Control', 'no-store');
+    res.json({ groups: summariseGroups(await socket.groupFetchAllParticipating()) });
+  } catch (err: any) {
+    logger.warn({ error: err.message }, 'Could not list groups');
+    res.status(502).json({ error: 'Could not list groups' });
+  }
 });
 
 // Session control (used by the backend for the dashboard's reconnect / unlink buttons)

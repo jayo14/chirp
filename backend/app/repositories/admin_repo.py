@@ -15,6 +15,8 @@ class AdminRepository:
         local = local.split(":", 1)[0]
         if re.fullmatch(r"[+0-9\s().-]+", local):
             local = re.sub(r"\D", "", local)
+            if local.startswith("0") and len(local) == 11:  # Nigerian local format 080... is 234 80...
+                local = "234" + local[1:]
         if not separator:
             return local
         return f"{local}@{domain}"
