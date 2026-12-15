@@ -2,7 +2,8 @@ import type { NextRequest } from 'next/server';
 import { serverBackend } from '@/lib/backend-server';
 
 export const SESSION_COOKIE = 'chirp_admin_session';
-export const SESSION_TTL_SECONDS = 8 * 60 * 60;
+// The cookie only carries an opaque token; the backend decides when a session ends (8 hours idle, 30 days at most).
+export const SESSION_TTL_SECONDS = 30 * 24 * 60 * 60;
 
 export interface DashboardUser { id: string; email: string; name: string | null; role: string }
 
@@ -24,7 +25,10 @@ export const backendSessions: SessionBackend = {
   },
   async user(token) {
     const res = await serverBackend('/api/v1/auth/session', {}, { token });
-    return res.ok ? (await res.json()).user : null;
+    if (res.ok) return (await res.json()).user;
+    // Only a 401 means the session is gone. A 5xx (backend restarting, database busy) says nothing about it.
+    if (res.status === 401) return null;
+    throw new Error(`session check failed (${res.status})`);
   },
   async logout(token) {
     const res = await serverBackend('/api/v1/auth/logout', { method: 'POST' }, { token });
@@ -33,17 +37,30 @@ export const backendSessions: SessionBackend = {
 };
 
 let sessions: SessionBackend = backendSessions;
-export function setSessionBackend(next: SessionBackend) { sessions = next; cache.clear(); }
+export function setSessionBackend(next: SessionBackend) { sessions = next; cache.clear(); lastKnownUser.clear(); }
 
-// Brief cache so one page view does not hit the database for every request. Sign-out clears it at once.
+// Short cache so one page view does not hit the database for every request. Sign-out clears it at once.
 const CACHE_MS = 30_000;
 const inflight = new Map<string, Promise<DashboardUser | null>>();
 const cache = new Map<string, { user: DashboardUser | null; at: number }>();
 
-export async function sessionUser(token: string | undefined): Promise<DashboardUser | null> {
-  if (!token || !/^[A-Za-z0-9_-]{20,200}$/.test(token)) return null;
+// Last known good user per token: survives a backend blip so the user is not signed out
+// just because the VPS was slow for a few seconds. Cleared on sign-out.
+const lastKnownUser = new Map<string, DashboardUser>();
+
+export type SessionStatus = { state: 'valid'; user: DashboardUser } | { state: 'invalid' } | { state: 'unavailable' };
+
+/** A session last confirmed this recently is still trusted when the backend cannot be reached to confirm it again. */
+const STALE_IF_ERROR_MS = 60 * 60 * 1000;
+
+/**
+ * Whether a session cookie is good. "unavailable" is kept apart from "invalid": a backend that is restarting or slow
+ * must not sign everyone out, so callers show a retry message instead of sending people to the sign-in page.
+ */
+export async function sessionStatus(token: string | undefined): Promise<SessionStatus> {
+  if (!token || !/^[A-Za-z0-9_-]{20,200}$/.test(token)) return { state: 'invalid' };
   const hit = cache.get(token);
-  if (hit && Date.now() - hit.at < CACHE_MS) return hit.user;
+  if (hit && Date.now() - hit.at < CACHE_MS) return hit.user ? { state: 'valid', user: hit.user } : { state: 'invalid' };
   // Concurrent checks for the same token (proxy, layout and data calls of one page view) share one request.
   let pending = inflight.get(token);
   if (!pending) {
@@ -54,11 +71,23 @@ export async function sessionUser(token: string | undefined): Promise<DashboardU
   try {
     user = await pending;
   } catch {
-    return null; // cannot confirm the session: fail closed
+    if (hit?.user && Date.now() - hit.at < STALE_IF_ERROR_MS) return { state: 'valid', user: hit.user };
+    return { state: 'unavailable' };
   }
   if (cache.size > 2000) cache.clear();
   cache.set(token, { user, at: Date.now() });
-  return user;
+  if (user) lastKnownUser.set(token, user);
+  return user ? { state: 'valid', user } : { state: 'invalid' };
+}
+
+export async function sessionUser(token: string | undefined): Promise<DashboardUser | null> {
+  const status = await sessionStatus(token);
+  if (status.state === 'valid') return status.user;
+  // Backend temporarily unavailable: fall back to the last known good user so a slow VPS
+  // does not sign the admin out mid-task. A genuinely expired session still returns null
+  // because lastKnownUser is only populated on successful checks.
+  if (status.state === 'unavailable' && token) return lastKnownUser.get(token) ?? null;
+  return null;
 }
 
 export const isAuthenticatedToken = async (token: string | undefined) => (await sessionUser(token)) !== null;
