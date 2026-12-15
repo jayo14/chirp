@@ -57,7 +57,7 @@ def review_card(
     submitter: Optional[str] = None,
     attachments: Optional[int] = None,
 ) -> str:
-    """The one message an admin gets for a new assignment."""
+    """The one message an admin gets for a new assignment (text-only, with wa.me links as fallback)."""
     lines: List[str] = [f"📥 *New assignment* · {_headline(assignment)}"]
     if submitter:
         lines.append(f"👤 From {submitter}")
@@ -85,6 +85,16 @@ def review_card(
         lines.append("Reply *yes* to publish or *no* to reject.")
     lines.append(f"Ref: `{assignment.short_code}`")
     return "\n".join(lines)
+
+
+def review_card_buttons(assignment: Assignment) -> list[dict[str, str]]:
+    """Interactive reply buttons for a review card. Tapping sends the button id as a message."""
+    code = assignment.short_code
+    return [
+        {"id": f"/approve {code}", "text": "✅ Approve"},
+        {"id": f"/reject {code}", "text": "❌ Reject"},
+        {"id": f"/edit {code}", "text": "✏️ Edit"},
+    ]
 
 
 def ask_deadline(assignment: Assignment) -> str:
