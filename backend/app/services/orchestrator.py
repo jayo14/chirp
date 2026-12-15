@@ -572,6 +572,46 @@ class WhatsAppOrchestrator:
                 await session.commit()
                 return {"status": "ignored", "reason": "ai_unavailable_and_no_assignment_signals"}
 
+        # Duplicate prevention: if this sender just created a pending assignment with the same text,
+        # don't duplicate it (WhatsApp redelivers, and admins sometimes re-send the same message).
+        duplicate = await assignment_repo.find_recent_pending_from_sender(
+            sender_jid=payload.senderJid,
+            chat_jid=payload.chatJid,
+            window_seconds=60,
+        )
+        if duplicate is not None:
+            existing_text = (duplicate.description or "")
+            same_text = existing_text.strip() == (text_content or "").strip()
+            same_course = duplicate.course_code == extracted_info.course_code
+            if same_text or (same_course and duplicate.course_code not in (None, "", UNKNOWN_COURSE)):
+                # Merge this message into the existing pending assignment instead of duplicating.
+                if text_content and text_content not in existing_text:
+                    duplicate.description = f"{existing_text}\n\n[Added]: {text_content}".strip()
+                await assignment_repo.log_audit(
+                    assignment_id=duplicate.id,
+                    action="duplicate_merged",
+                    actor_jid=payload.senderJid,
+                    new_state={"source_message_id": payload.messageId},
+                )
+                await session.commit()
+                return {
+                    "status": "duplicate_merged",
+                    "assignment_id": duplicate.id,
+                    "short_code": duplicate.short_code,
+                }
+
+        # Post-extraction validation: even when the AI answers, a result with no course, no deadline,
+        # no questions and no media is not an assignment — it's banter the AI over-matched.
+        # Don't turn "Assignment Submission" or "Thank you" into a card.
+        if (not payload.media and not payload.isForwarded
+                and extracted_info.course_code == UNKNOWN_COURSE
+                and deadline_utc is None
+                and not extracted_info.questions
+                and not extracted_info.description.strip()):
+            await self._say_not_an_assignment(payload, can_command)
+            await session.commit()
+            return {"status": "ignored", "reason": "extraction_empty_assignment"}
+
         assignment = await assignment_repo.create_assignment(
             course_code=extracted_info.course_code,
             course_title=extracted_info.course_title,
