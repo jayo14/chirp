@@ -49,7 +49,8 @@ async def set_password(db: AsyncSession, email: str, password: str) -> Dashboard
     return user
 
 
-SESSION_TTL = timedelta(hours=8)
+SESSION_TTL = timedelta(hours=8)  # idle limit: every use of the dashboard pushes the end of the session out again
+SESSION_MAX_AGE = timedelta(days=30)  # however active, sign in again after this long
 
 
 def _hash_token(token: str) -> str:
@@ -75,10 +76,21 @@ async def resolve_session(db: AsyncSession, token: str) -> Optional[DashboardUse
     if row is None or row.revoked_at is not None:
         return None
     expires = row.expires_at if row.expires_at.tzinfo else row.expires_at.replace(tzinfo=utc_now().tzinfo)
-    if expires <= utc_now():
+    now = utc_now()
+    if expires <= now:
         return None
     user = await db.get(DashboardUser, row.user_id)
-    return user if user and user.is_active else None
+    if not (user and user.is_active):
+        return None
+    # Sliding expiry: someone who keeps using the dashboard is not signed out at a fixed time. Renewed only once
+    # less than half the idle window is left, so ordinary requests do not write to the database.
+    if expires - now < SESSION_TTL / 2:
+        created = row.created_at if row.created_at.tzinfo else row.created_at.replace(tzinfo=now.tzinfo)
+        renewed = min(now + SESSION_TTL, created + SESSION_MAX_AGE)
+        if renewed > expires:
+            row.expires_at = renewed
+            await db.commit()
+    return user
 
 
 async def revoke_session(db: AsyncSession, token: str) -> None:
