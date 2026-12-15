@@ -3,7 +3,7 @@ import pino from 'pino';
 import axios from 'axios';
 import { CONFIG } from './config.js';
 import { recall, remember, resolveRecipient } from './chat-memory.js';
-import { SendMediaMessageRequest, SendMessageResponse, SendTextMessageRequest } from './types.js';
+import { SendButtonsMessageRequest, SendMediaMessageRequest, SendMessageResponse, SendTextMessageRequest } from './types.js';
 
 const logger = pino({ level: CONFIG.logLevel });
 
@@ -49,6 +49,39 @@ export class MessageSender {
       return { success: true, messageId: messageId || undefined };
     } catch (err: any) {
       logger.error({ to: req.to, error: err.message }, 'Failed to send text message');
+      return { success: false, error: err.message };
+    }
+  }
+
+  public async sendButtons(req: SendButtonsMessageRequest): Promise<SendMessageResponse> {
+    const socket = this.getSocket();
+    if (!socket) {
+      return { success: false, error: 'WhatsApp socket not connected' };
+    }
+
+    try {
+      const to = resolveRecipient(req.to);
+      const options: any = {};
+      const quoted = this.quotedMessage(socket, to, req.quotedMessageId);
+      if (quoted) options.quoted = quoted;
+
+      const buttons = req.buttons.slice(0, 3).map((b) => ({
+        buttonId: b.id,
+        buttonText: { displayText: b.text },
+        type: 1, // reply button
+      }));
+
+      const sent = await socket.sendMessage(to, {
+        text: req.text,
+        buttons,
+      }, options);
+      remember(sent);
+      const messageId = sent?.key?.id;
+
+      logger.info({ to, messageId, buttonCount: buttons.length }, 'Sent interactive buttons');
+      return { success: true, messageId: messageId || undefined };
+    } catch (err: any) {
+      logger.error({ to: req.to, error: err.message }, 'Failed to send interactive buttons');
       return { success: false, error: err.message };
     }
   }

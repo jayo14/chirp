@@ -43,6 +43,14 @@ export interface SendTextMessageRequest {
   mentions?: string[];
 }
 
+export interface SendButtonsMessageRequest {
+  to: string;
+  text: string;
+  /** Up to 3 reply buttons. Each button has an id (sent back when tapped) and display text. */
+  buttons: Array<{ id: string; text: string }>;
+  quotedMessageId?: string;
+}
+
 export interface SendMediaMessageRequest {
   to: string;
   mediaUrl?: string;

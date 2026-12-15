@@ -9,7 +9,7 @@ import { WebhookClient } from './webhook-client.js';
 import { MessageHandler } from './message-handler.js';
 import { WhatsAppConnection } from './connection.js';
 import { MessageSender } from './sender.js';
-import { SendMediaMessageRequest, SendTextMessageRequest } from './types.js';
+import { SendButtonsMessageRequest, SendMediaMessageRequest, SendTextMessageRequest } from './types.js';
 
 const logger = pino({ level: CONFIG.logLevel });
 const app = express();
@@ -196,6 +196,21 @@ app.post('/send/text', authMiddleware, async (req: Request, res: Response) => {
   }
 
   const result = await sender.sendText(body);
+  if (!result.success) {
+    res.status(500).json(result);
+    return;
+  }
+  res.json(result);
+});
+
+app.post('/send/buttons', authMiddleware, async (req: Request, res: Response) => {
+  const body = req.body as SendButtonsMessageRequest;
+  if (!body.to || !body.text || !body.buttons || body.buttons.length === 0) {
+    res.status(400).json({ error: 'Missing required fields: to, text, buttons' });
+    return;
+  }
+
+  const result = await sender.sendButtons(body);
   if (!result.success) {
     res.status(500).json(result);
     return;
