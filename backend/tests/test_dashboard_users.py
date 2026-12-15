@@ -139,3 +139,33 @@ async def test_whatsapp_reconnect_and_unlink_are_audited(client, test_session, m
     assert (await client.post("/api/v1/admin/whatsapp/unlink", headers=auth)).status_code == 502
     actions = (await test_session.execute(select(AdminAuditEvent.action))).scalars().all()
     assert "whatsapp.reconnect" in actions and actions.count("whatsapp.unlink") == 1
+
+
+@pytest.mark.asyncio
+async def test_a_session_in_use_is_extended_and_an_idle_one_is_not(test_session):
+    from datetime import timedelta
+    from sqlalchemy import select
+    from backend.app.models.base import utc_now
+    from backend.app.models.dashboard_user import DashboardSession
+
+    user = await users.create_user(test_session, "busy@example.edu", PW, "Busy")
+    token, _ = await users.create_session(test_session, user)
+    await test_session.commit()
+    row = (await test_session.execute(select(DashboardSession))).scalars().first()
+
+    row.expires_at = utc_now() + timedelta(hours=1)  # under half the idle window left
+    await test_session.commit()
+    assert await users.resolve_session(test_session, token) is not None
+    test_session.expire_all()
+    assert row.expires_at - utc_now() > timedelta(hours=7), "use renews the session"
+
+    row.created_at = utc_now() - timedelta(days=31)  # past the absolute limit: renewal is capped, not endless
+    row.expires_at = utc_now() + timedelta(minutes=30)
+    await test_session.commit()
+    assert await users.resolve_session(test_session, token) is not None
+    test_session.expire_all()
+    assert row.expires_at - utc_now() <= timedelta(minutes=30)
+
+    row.expires_at = utc_now() - timedelta(seconds=1)  # an expired session stays expired
+    await test_session.commit()
+    assert await users.resolve_session(test_session, token) is None
