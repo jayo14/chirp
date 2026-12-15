@@ -49,10 +49,26 @@ test('lookups are cached briefly and sign-out takes effect immediately', async (
   assert.equal(await auth.isAuthenticatedToken(TOKEN_B), false);
 });
 
-test('if the backend cannot confirm a session, access is denied', async () => {
+test('if the backend cannot confirm a session, access is denied but it is reported as unavailable, not invalid', async () => {
   down = true;
   assert.equal(await auth.isAuthenticatedToken('d'.repeat(43)), false);
+  assert.deepEqual(await auth.sessionStatus('d'.repeat(43)), { state: 'unavailable' });
   down = false;
+});
+
+test('a session confirmed earlier survives a backend outage instead of signing the person out', async () => {
+  const token = 'e'.repeat(43);
+  live.add(token);
+  assert.equal((await auth.sessionStatus(token)).state, 'valid');
+  down = true;
+  const realNow = Date.now;
+  Date.now = () => realNow() + 5 * 60 * 1000; // past the short cache, within the outage grace
+  try {
+    assert.equal((await auth.sessionStatus(token)).state, 'valid');
+  } finally {
+    Date.now = realNow;
+    down = false;
+  }
 });
 
 test('redirect targets stay inside the dashboard', () => {
