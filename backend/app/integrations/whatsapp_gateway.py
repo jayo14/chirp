@@ -46,6 +46,34 @@ class WhatsAppGatewayClient:
             logger.error(f"Failed to send WhatsApp text to {to}: {str(e)}")
             return {"success": False, "error": str(e)}
 
+    async def send_buttons(
+        self,
+        to: str,
+        text: str,
+        buttons: list[dict[str, str]],
+        quoted_message_id: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        """Send an interactive WhatsApp message with up to 3 reply buttons.
+
+        Each button dict has ``id`` (payload sent back when tapped) and ``text`` (label shown to the user).
+        """
+        url = f"{self.base_url}/send/buttons"
+        payload = {
+            "to": to,
+            "text": text,
+            "buttons": buttons,
+            "quotedMessageId": quoted_message_id,
+        }
+
+        try:
+            async with httpx.AsyncClient(timeout=15.0) as client:
+                resp = await client.post(url, json=payload, headers=self.headers)
+                resp.raise_for_status()
+                return resp.json()
+        except Exception as e:
+            logger.error(f"Failed to send WhatsApp buttons to {to}: {str(e)}")
+            return {"success": False, "error": str(e)}
+
     async def send_media(
         self,
         to: str,
