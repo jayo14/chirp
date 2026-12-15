@@ -379,6 +379,9 @@ class WhatsAppOrchestrator:
         except Exception as e:
             logger.error(f"Classification failed for message {payload.messageId}: {type(e).__name__}: {e}")
             await self._alert_ai_problems(usage, admin_repo)
+            # AI is completely down (every provider rate-limited or unreachable). Never leave the sender in
+            # silence: tell them to try again shortly, and only treat it as an assignment candidate if there
+            # is a real signal (media or strong keywords).
             lower_text = text_content.lower() if text_content else ""
             keywords = ["assignment", "homework", "due date", "submission", "deadline", "submit", "project"]
             is_candidate = bool(payload.media) or any(k in lower_text for k in keywords)
@@ -388,11 +391,38 @@ class WhatsAppOrchestrator:
                 confidence=0.0,
                 reasoning=f"AI classification failed; heuristic fallback applied: {str(e)}",
             )
+            if not payload.isGroup and not is_candidate:
+                # AI is down and this looks like ordinary chat: say so instead of silence.
+                await self.gateway_client.send_text(
+                    to=payload.chatJid,
+                    text="🤖 I'm having trouble understanding messages right now. Please try again in a moment.",
+                    quoted_message_id=payload.messageId,
+                )
+                await session.commit()
+                return {"status": "ignored", "reason": "ai_down_unavailable"}
 
         logger.info(
             f"Classification for message {payload.messageId}: type={classification.classification_type}, "
             f"confidence={classification.confidence}, candidate={classification.is_assignment_candidate}"
         )
+
+        # Low-confidence "new_assignment" calls without a real signal (course code, media, deadline) are
+        # probably chatter, not assignments. The AI sometimes over-matches banter like "Omooor ogaa oo".
+        # Don't turn those into assignment cards.
+        _MIN_ASSIGNMENT_CONFIDENCE = 0.7
+        if (classification.is_assignment_candidate
+                and classification.classification_type == "new_assignment"
+                and classification.confidence < _MIN_ASSIGNMENT_CONFIDENCE
+                and not payload.media
+                and not payload.isForwarded
+                and not find_course_codes(text_content)
+                and not self.deadline_service.parse_deadline(text_content or "")[0]):
+            classification = AssignmentClassification(
+                is_assignment_candidate=False,
+                classification_type="ordinary_conversation",
+                confidence=classification.confidence,
+                reasoning=f"Low-confidence assignment call ({classification.confidence}) with no course, media or deadline signal",
+            )
 
         # An admin who DMs Chirp a course code (or a file) is handing it something to track: don't second-guess them.
         if (not classification.is_assignment_candidate and can_command
@@ -402,9 +432,19 @@ class WhatsAppOrchestrator:
                 reasoning="Sent privately by an admin with a course code or file")
 
         if not classification.is_assignment_candidate:
-            # Ordinary conversation -> ignore. An admin talking to Chirp in private should not be left guessing.
-            await self._say_not_an_assignment(payload, can_command)
-            await session.commit()
+            # Ordinary conversation -> don't create an assignment. In a private chat, always reply so the
+            # sender isn't left wondering whether Chirp saw their message. Admins get the detailed hint;
+            # everyone else gets a short greeting with /help.
+            if not payload.isGroup:
+                if can_command:
+                    await self._say_not_an_assignment(payload, True)
+                else:
+                    await self.gateway_client.send_text(
+                        to=payload.chatJid,
+                        text=chat_format.greeting(await bot_number(), is_super_admin=False),
+                        quoted_message_id=payload.messageId,
+                    )
+                await session.commit()
             return {"status": "ignored", "reason": "ordinary_conversation"}
 
         # A text with no course, no deadline and no body is a remark about assignments, whatever the AI called it.
@@ -724,11 +764,23 @@ class WhatsAppOrchestrator:
                 return {**result, "status": "published_for_admin" if ok else "queued_for_review"}
 
             if await admin_repo.is_admin(payload.senderJid, settings.admin_jid_list):
-                # An admin whose class group can't be determined: show the card to them, they know where it belongs.
-                await self.gateway_client.send_text(
+                # An admin whose class group can't be determined: show the card with interactive buttons,
+                # so they can tap Approve / Reject / Edit instead of typing commands.
+                buttons = chat_format.review_card_buttons(assignment)
+                card_text = chat_format.review_card(assignment, self.deadline_service, number)
+                res = await self.gateway_client.send_buttons(
                     to=payload.chatJid,
-                    text=chat_format.review_card(assignment, self.deadline_service, number),
-                    quoted_message_id=payload.messageId)
+                    text=card_text,
+                    buttons=buttons,
+                    quoted_message_id=payload.messageId,
+                )
+                if not res.get("success"):
+                    # Fall back to wa.me links if buttons aren't supported.
+                    await self.gateway_client.send_text(
+                        to=payload.chatJid,
+                        text=card_text,
+                        quoted_message_id=payload.messageId,
+                    )
                 return result
 
         sender_label = payload.senderName or payload.senderJid.partition("@")[0]
