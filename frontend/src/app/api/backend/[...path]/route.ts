@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createHash } from 'node:crypto';
-import { isAuthenticatedRequest, isSameOrigin, SESSION_COOKIE } from '@/lib/server-auth';
+import { isSameOrigin, SESSION_COOKIE, sessionStatus } from '@/lib/server-auth';
 
 const MAX_BODY_BYTES = 12 * 1024 * 1024;
 const UPSTREAM_TIMEOUT_MS = 60_000;
@@ -9,7 +9,12 @@ export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
 async function proxy(request: NextRequest, context: { params: Promise<{ path: string[] }> }) {
-  if (!(await isAuthenticatedRequest(request))) {
+  const session = await sessionStatus(request.cookies.get(SESSION_COOKIE)?.value);
+  if (session.state === 'unavailable') {
+    // Not a sign-out: the browser only goes to the sign-in page on a 401.
+    return NextResponse.json({ detail: 'Backend unavailable' }, { status: 503 });
+  }
+  if (session.state !== 'valid') {
     return NextResponse.json({ detail: 'Authentication required' }, { status: 401 });
   }
 
