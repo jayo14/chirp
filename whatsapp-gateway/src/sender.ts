@@ -74,7 +74,7 @@ export class MessageSender {
       const sent = await socket.sendMessage(to, {
         text: req.text,
         buttons,
-      }, options);
+      } as any, options);
       remember(sent);
       const messageId = sent?.key?.id;
 
