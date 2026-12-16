@@ -42,11 +42,14 @@ async function request(
   }
 
   if (!res.ok) {
+    // Read the body once as text, then try to parse as JSON. Calling res.json() first
+    // can consume the stream and make a subsequent res.text() throw "body stream already read".
+    const text = await res.text();
     let data: any;
     try {
-      data = await res.json();
+      data = JSON.parse(text);
     } catch {
-      data = await res.text();
+      data = text;
     }
     const message = typeof data?.detail === 'string' ? data.detail : `Request failed (${res.status})`;
     const err: ApiError = new Error(message);
