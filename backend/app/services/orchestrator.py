@@ -31,7 +31,7 @@ from backend.app.services.group_directory import group_directory
 from backend.app.services.command_links import bot_number, link
 from backend.app.services.class_routing import class_group_for_course
 from backend.app.services import chat_format
-from backend.app.services.assignment_extraction.splitter import split_by_course
+from backend.app.services.assignment_extraction.splitter import split_message
 from backend.app.services.course_resolution import CourseDecision, display_code, known_courses, resolve_course
 from backend.app.services.assignment_extraction.heuristics import (
     find_course_codes, has_assignment_substance, heuristic_extract, is_request_for_assignment, looks_like_question,
@@ -540,10 +540,10 @@ class WhatsAppOrchestrator:
 
         # 6b. One message, several courses ("ICT 305: ... - For CSC 311: ..."): one assignment per course.
         if (classification.classification_type == "new_assignment" and text_content and not payload.media):
-            segments = split_by_course(text_content)
-            if segments:
+            split = split_message(text_content)
+            if split.segments:
                 return await self._create_split(
-                    payload, session, segments, text_content=text_content, source_ts=source_ts, can_command=can_command,
+                    payload, session, split, text_content=text_content, source_ts=source_ts, can_command=can_command,
                     assignment_repo=assignment_repo, admin_repo=admin_repo, notification_repo=notification_repo)
 
         # 7. New Assignment Flow
@@ -566,21 +566,20 @@ class WhatsAppOrchestrator:
             can_command=can_command, assignment_repo=assignment_repo, admin_repo=admin_repo, notification_repo=notification_repo)
 
     async def _create_split(
-        self, payload, session, segments, *, text_content, source_ts, can_command, assignment_repo, admin_repo, notification_repo,
+        self, payload, session, split, *, text_content, source_ts, can_command, assignment_repo, admin_repo, notification_repo,
     ) -> dict:
         """Save one assignment per course piece. The message-wide deadline fills in for pieces that state none."""
-        # A deadline that belongs to the whole message ("all due tomorrow") fills in for every piece. Once any piece
-        # states its own, the others are not guessed from it: they ask, so one course's date never lands on another.
-        whole_deadline, _ = self.deadline_service.parse_deadline(text_content)
-        if any(self.deadline_service.parse_deadline(seg.text)[0] is not None for seg in segments):
-            whole_deadline = None
+        # A deadline said once for the whole message ("Both due tomorrow") fills in for every piece that states none.
+        # Without such a sentence nothing is borrowed, so one course's date never lands on another.
+        segments = split.segments
+        shared_deadline = self.deadline_service.parse_deadline(split.shared)[0] if split.shared else None
         made = []
         for n, seg in enumerate(segments, 1):
             res = await self._new_assignment_from(
                 payload, session, text_content=seg.text, source_ts=source_ts, media_b64=None, mime=None,
                 extracted_doc_text=None, saved_file_url=None, saved_storage_path=None, can_command=can_command,
                 assignment_repo=assignment_repo, admin_repo=admin_repo, notification_repo=notification_repo,
-                forced_course=seg.code, source_text=None if n == 1 else seg.text, fallback_deadline=whole_deadline)
+                forced_course=seg.code, source_text=None if n == 1 else seg.text, fallback_deadline=shared_deadline)
             if res.get("_reply_pending"):
                 made.append(res)
         logger.info(f"Message {payload.messageId} covered {len(segments)} courses; saved {len(made)} assignments")

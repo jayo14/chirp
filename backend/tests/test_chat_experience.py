@@ -490,3 +490,15 @@ async def test_every_piece_links_to_the_real_message_and_a_redelivery_is_skipped
     again = await chirp.handle_incoming_message(first, test_session)
     assert again == {"status": "skipped", "reason": "already_processed"}
     assert not mock_gateway_client.send_text.called
+
+
+@pytest.mark.asyncio
+async def test_a_shared_deadline_sentence_gives_every_piece_its_date(chirp, test_session, mock_gateway_client):
+    text = ("CSC 301 assignment week 1-3 to be submitted. ICT 305 assignment workbook tasks 1-4 to be submitted. "
+            "Both due tomorrow.")
+    res = await chirp.handle_incoming_message(msg(text), test_session)
+    assert res["status"] == "split_for_admin"
+    found = await assignments(test_session)
+    assert len(found) == 2 and all(a.deadline_at is not None for a in found)
+    assert {a.status for a in found} == {AssignmentStatus.PUBLISHED}
+    assert len(sent_to(mock_gateway_client, ADMIN)) == 1

@@ -39,6 +39,28 @@ class CourseSegment:
     text: str
 
 
+@dataclass
+class CourseSplit:
+    segments: List[CourseSegment]
+    shared: str = ""  # a deadline sentence that belongs to every piece ("Both due tomorrow", "Due friday:")
+
+
+_WHEN = re.compile(
+    r"\b(today|tonight|tomorrow|tmrw|tmr|monday|tuesday|wednesday|thursday|friday|saturday|sunday|midnight|noon|eod|"
+    r"next week|this week|end of (?:the )?day|\d{1,2}(?::\d{2})?\s*(?:am|pm)|"
+    r"\d{1,2}(?:st|nd|rd|th)?\s+(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*)\b", re.I)
+_SENTENCES = re.compile(r"(?<=[.!?])\s+|\n+")
+MAX_SHARED_WORDS = 10
+
+
+def _shared_deadline(sentence: str) -> bool:
+    """A sentence that gives one deadline for everything: a bare date ("Tomorrow") or "both due tomorrow"."""
+    words = sentence.split()
+    if not words or len(words) > MAX_SHARED_WORDS or course_mentions(sentence) or not _WHEN.search(sentence):
+        return False
+    return bool(_SUBMIT_WORD.search(sentence)) or len(words) <= 3
+
+
 def _piece_start(text: str, floor: int, mention_start: int) -> tuple:
     """(start, via_comma) of the sentence, bullet or list entry that holds the course code at `mention_start`."""
     last, via_comma = floor, False
@@ -49,10 +71,15 @@ def _piece_start(text: str, floor: int, mention_start: int) -> tuple:
 
 def split_by_course(text: str) -> List[CourseSegment]:
     """One segment per course, or [] when the message should stay a single assignment."""
+    return split_message(text).segments
+
+
+def split_message(text: str) -> CourseSplit:
+    """The pieces of a multi-course message plus any deadline sentence that applies to all of them."""
     text = (text or "").strip()
     mentions = course_mentions(text)
     if len({m[0] for m in mentions}) < MIN_COURSES:
-        return []
+        return CourseSplit([])
 
     # Group neighbouring codes that are only separated by "/", "&", "and" ...
     groups: List[List[tuple]] = [[mentions[0]]]
@@ -79,6 +106,22 @@ def split_by_course(text: str) -> List[CourseSegment]:
         carries = bool(_SUBMIT_WORD.search(lead)) or (commas[i] and carries)
         pieces.append(([c for c, _, _ in g], piece, bool(_SUBMIT_WORD.search(piece)) or carries))
 
+    # A deadline said once for the whole message sits in front of the first piece ("Due friday: ...") or behind the
+    # last ("... Both due tomorrow"). Take it out of the piece it landed in so it can apply to all of them.
+    shared = []
+    lead = text[:groups[0][0][1]]
+    if lead.rstrip().endswith(":") and _shared_deadline(lead.rstrip(" :")):
+        starts[0] = groups[0][0][1]  # "Due friday 5pm: CSC 301 ..." the part before the colon is for everyone
+        pieces[0] = (pieces[0][0], text[starts[0]:starts[1] if len(starts) > 1 else len(text)].strip(" \n-–•*,;"), pieces[0][2])
+    opening = text[:starts[0]].strip(" :")
+    if opening and _shared_deadline(opening):
+        shared.append(opening)
+    codes, last, asks = pieces[-1]
+    sentences = [x for x in _SENTENCES.split(last) if x.strip()]
+    if len(sentences) >= 2 and _shared_deadline(sentences[-1]):
+        shared.append(sentences[-1].strip())
+        pieces[-1] = (codes, " ".join(sentences[:-1]).strip(), asks)
+
     # Each course gets every piece that mentions it; two pieces for one course become one card.
     per_course: Dict[str, List[str]] = {}
     for codes, piece, asks in pieces:
@@ -88,5 +131,6 @@ def split_by_course(text: str) -> List[CourseSegment]:
             if piece not in per_course.setdefault(code, []):
                 per_course[code].append(piece)
     if not (MIN_COURSES <= len(per_course) <= MAX_COURSES):
-        return []
-    return [CourseSegment(display_code(code), "\n\n".join(parts)) for code, parts in per_course.items()]
+        return CourseSplit([])
+    return CourseSplit([CourseSegment(display_code(code), "\n\n".join(parts)) for code, parts in per_course.items()],
+                       " ".join(shared))

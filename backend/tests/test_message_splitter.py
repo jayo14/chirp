@@ -63,3 +63,34 @@ def test_lines_without_any_work_do_not_become_courses():
 def test_separate_lines_split_too():
     got = by_course("CSC 301 assignment week 2 due monday\nICT 305 workbook tasks 1-4 due tuesday")
     assert list(got) == ["CSC 301", "ICT 305"] and "monday" in got["CSC 301"] and "tuesday" in got["ICT 305"]
+
+
+def test_a_trailing_deadline_sentence_is_shared_not_glued_to_the_last_course():
+    from backend.app.services.assignment_extraction.splitter import split_message
+    got = split_message("CSC 301 assignment week 1-3 to be submitted. ICT 305 workbook tasks 1-4 to be submitted. Both due tomorrow.")
+    assert got.shared == "Both due tomorrow." and len(got.segments) == 2
+    assert all("tomorrow" not in s.text for s in got.segments)
+
+
+def test_a_bare_trailing_date_is_shared():
+    from backend.app.services.assignment_extraction.splitter import split_message
+    got = split_message("- ICT 305: work on week 1-3, submit thursday. - For CSC 311: attempt week 1-7, submit friday. Tomorrow")
+    assert got.shared == "Tomorrow"
+
+
+def test_a_leading_deadline_is_shared():
+    from backend.app.services.assignment_extraction.splitter import split_message
+    got = split_message("Due friday 5pm: CSC 301 assignment week 1-3. ICT 305 workbook tasks 1-4 to be submitted.")
+    assert got.shared.startswith("Due friday") and len(got.segments) == 2
+
+
+def test_a_greeting_with_the_word_today_is_not_a_shared_deadline():
+    from backend.app.services.assignment_extraction.splitter import split_message
+    got = split_message("Good morning, classes today. CSC 301 assignment to be submitted. ICT 305 workbook to be submitted.")
+    assert got.shared == ""
+
+
+def test_an_instruction_sentence_stays_with_its_course():
+    from backend.app.services.assignment_extraction.splitter import split_message
+    got = split_message("CSC 301 assignment to be submitted. ICT 305 workbook to be submitted. Submit via the portal.")
+    assert got.shared == "" and "portal" in got.segments[-1].text
