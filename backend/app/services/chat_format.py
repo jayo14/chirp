@@ -205,7 +205,7 @@ def admin_help() -> str:
         "Just send or forward an assignment (text, photo or file). I'll handle the rest and ask if I'm unsure about the deadline.\n\n"
         "💬 *Quick replies*\n"
         "• *yes* / *no*: approve or reject\n"
-        "• *reject all*: clear every waiting card\n"
+        "• *yes all* / *reject all*: approve every ready card, or clear them all\n"
         "• a date such as `friday 5pm`: set a missing deadline\n\n"
         "⌨️ *Commands*\n"
         "• `/pending`: waiting for approval\n"
@@ -255,6 +255,15 @@ def bulk_rejected(count: int) -> str:
     if count == 0:
         return "✅ *All clear.* Nothing was waiting for approval."
     return f"❌ *Rejected {count}* waiting assignment{'s' if count != 1 else ''}. Nothing was sent to the class."
+
+
+def bulk_approved(published: int, left: int) -> str:
+    if published == 0 and left == 0:
+        return "✅ *All clear.* Nothing is waiting for approval."
+    line = f"✅ *Published {published}* ready assignment{'s' if published != 1 else ''}." if published else "Nothing was ready to publish."
+    if left:
+        line += f"\n⏳ {left} still need a course or a deadline: `/pending`."
+    return line
 
 
 def expired_summary(assignments: list, hours: float) -> str:

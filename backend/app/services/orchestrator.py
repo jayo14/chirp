@@ -86,6 +86,7 @@ class WhatsAppOrchestrator:
     _GREETING = re.compile(r"^\s*(hi+|hello+|hey+|yo+|hola|sup|good (morning|afternoon|evening)|start|menu|help)\b[\s!.?]*$", re.I)
     _YES = {"yes", "y", "yep", "yeah", "approve", "approved", "ok", "okay", "publish", "confirm", "go ahead", "👍"}
     _NO = {"no", "n", "nope", "reject", "discard", "👎"}
+    _APPROVE_ALL = {"yes all", "approve all", "ok all", "okay all", "publish all", "confirm all"}
     _REJECT_ALL = {"reject all", "no all", "clear all", "clear pending", "reject everything", "discard all", "delete all"}
     _ASSIGNMENT_WORDS = re.compile(
         r"assignment|question|problem|project|quiz|test|exercise|homework|submit|submission|deadline|due|attach|take.?home", re.I)
@@ -1116,6 +1117,18 @@ class WhatsAppOrchestrator:
             await session.commit()
             return {"status": status, **extra}
 
+        if lowered in self._APPROVE_ALL:
+            waiting = [a for a in await assignment_repo.list_pending_reviews() if in_scope(a)]
+            ready = [a for a in waiting if not chat_format.needs_course(a) and a.deadline_at is not None
+                     and not a.deadline_clarification_needed]
+            codes = [a.short_code for a in ready]
+            published = 0
+            for code in codes:
+                ok, _ = await self.review_service.approve_assignment(
+                    identifier=code, admin_jid=payload.senderJid, assignment_repo=assignment_repo, notification_repo=notification_repo)
+                published += 1 if ok else 0
+            return await reply(chat_format.bulk_approved(published, len(waiting) - len(ready)), "quick_approved_all")
+
         if lowered in self._REJECT_ALL:
             reply_text = await self.admin_command_service.reject_all_waiting(
                 payload.senderJid, assignment_repo, notification_repo, class_scope)
@@ -1170,7 +1183,8 @@ class WhatsAppOrchestrator:
             if deadline_utc is None:
                 return None
             awaiting = [a for a in await assignment_repo.list_awaiting_deadline(class_scope)]
-            target = next((a for a in awaiting if a.short_code == quoted_ref), None) if quoted_ref else None
+            typed = next((a for a in awaiting if a.short_code in text.upper().replace(",", " ").split()), None)
+            target = typed or (next((a for a in awaiting if a.short_code == quoted_ref), None) if quoted_ref else None)
             target = target or (awaiting[0] if awaiting else None)
             if target is None:
                 return None
