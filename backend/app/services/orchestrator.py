@@ -539,12 +539,15 @@ class WhatsAppOrchestrator:
                 return {"status": "updated_existing_assignment", "assignment_id": matched_assignment.id}
 
         # 6b. One message, several courses ("ICT 305: ... - For CSC 311: ..."): one assignment per course.
-        if (classification.classification_type == "new_assignment" and text_content and not payload.media):
-            split = split_message(text_content)
+        # A file's own text (PDF text, OCR) counts too; the file is attached to every assignment made from it.
+        split_text = "\n".join(t for t in (text_content, extracted_doc_text) if t)
+        if classification.classification_type == "new_assignment" and split_text:
+            split = split_message(split_text)
             if split.segments:
                 return await self._create_split(
-                    payload, session, split, text_content=text_content, source_ts=source_ts, can_command=can_command,
-                    assignment_repo=assignment_repo, admin_repo=admin_repo, notification_repo=notification_repo)
+                    payload, session, split, source_ts=source_ts, can_command=can_command,
+                    assignment_repo=assignment_repo, admin_repo=admin_repo, notification_repo=notification_repo,
+                    saved_file_url=saved_file_url, saved_storage_path=saved_storage_path)
 
         # 7. New Assignment Flow
         media_b64 = payload.media.dataBase64 if payload.media else None
@@ -560,13 +563,22 @@ class WhatsAppOrchestrator:
             media_b64 = None
             mime = None
 
-        return await self._new_assignment_from(
+        result = await self._new_assignment_from(
             payload, session, text_content=text_content, source_ts=source_ts, media_b64=media_b64, mime=mime,
             extracted_doc_text=extracted_doc_text, saved_file_url=saved_file_url, saved_storage_path=saved_storage_path,
-            can_command=can_command, assignment_repo=assignment_repo, admin_repo=admin_repo, notification_repo=notification_repo)
+            can_command=can_command, assignment_repo=assignment_repo, admin_repo=admin_repo,
+            notification_repo=notification_repo, allow_resplit=bool(payload.media))
+        if "_resplit" in result:
+            # A photo whose AI reading lists several courses' work: one assignment per course, photo on each.
+            return await self._create_split(
+                payload, session, result["_resplit"], source_ts=source_ts, can_command=can_command,
+                assignment_repo=assignment_repo, admin_repo=admin_repo, notification_repo=notification_repo,
+                saved_file_url=saved_file_url, saved_storage_path=saved_storage_path)
+        return result
 
     async def _create_split(
-        self, payload, session, split, *, text_content, source_ts, can_command, assignment_repo, admin_repo, notification_repo,
+        self, payload, session, split, *, source_ts, can_command, assignment_repo, admin_repo, notification_repo,
+        saved_file_url=None, saved_storage_path=None,
     ) -> dict:
         """Save one assignment per course piece. The message-wide deadline fills in for pieces that state none."""
         # A deadline said once for the whole message ("Both due tomorrow") fills in for every piece that states none.
@@ -577,7 +589,8 @@ class WhatsAppOrchestrator:
         for n, seg in enumerate(segments, 1):
             res = await self._new_assignment_from(
                 payload, session, text_content=seg.text, source_ts=source_ts, media_b64=None, mime=None,
-                extracted_doc_text=None, saved_file_url=None, saved_storage_path=None, can_command=can_command,
+                extracted_doc_text=None, saved_file_url=saved_file_url,
+                saved_storage_path=saved_storage_path, can_command=can_command,
                 assignment_repo=assignment_repo, admin_repo=admin_repo, notification_repo=notification_repo,
                 forced_course=seg.code, source_text=None if n == 1 else seg.text, fallback_deadline=shared_deadline)
             if res.get("_reply_pending"):
@@ -591,7 +604,7 @@ class WhatsAppOrchestrator:
         self, payload, session, *, text_content, source_ts, media_b64, mime, extracted_doc_text, saved_file_url,
         saved_storage_path, can_command, assignment_repo, admin_repo, notification_repo,
         forced_course: Optional[str] = None,
-        source_text: Optional[str] = None, fallback_deadline: Optional[datetime] = None,
+        source_text: Optional[str] = None, fallback_deadline: Optional[datetime] = None, allow_resplit: bool = False,
     ) -> dict:
         """Read one assignment out of `text_content` (and any file) and save it for review.
 
@@ -620,6 +633,13 @@ class WhatsAppOrchestrator:
                 await self._say_not_an_assignment(payload, can_command)
                 await session.commit()
                 return {"status": "ignored", "reason": "ai_unavailable_and_no_assignment_signals"}
+
+        if forced_course:
+            extracted_info.course_code = forced_course  # the piece's own course, whatever the AI called it
+        if allow_resplit and not forced_course:
+            again = split_message(extracted_info.description or "")
+            if again.segments:
+                return {"_resplit": again}
 
         if deadline_utc is None and fallback_deadline is not None:
             deadline_utc, needs_clarif = fallback_deadline, False
