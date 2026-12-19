@@ -285,3 +285,23 @@ def ask_course(assignment: Assignment, hint: Optional[dict], known: Optional[Lis
         lines.append("I'll ask for the deadline next.")
     lines += ["", f"Ref: `{assignment.short_code}`"]
     return "\n".join(lines)
+
+
+def split_summary(rows: list, deadlines: DeadlineService) -> str:
+    """One message for a submission that covered several courses: what became of each piece. rows = (assignment, state)."""
+    out = [f"✂️ *That covered {len(rows)} courses*, so I saved {len(rows)} assignments:"]
+    todo = False
+    for a, state in rows:
+        due = "due date needed" if _needs_deadline(a) else deadlines.format_deadline_friendly(a.deadline_at)
+        icon = {"published": "✅", "waiting": "⏳"}.get(state, "❓")
+        out.append(f"{icon} *{course_name(a)}* · {due} · `{a.short_code}`")
+        todo = todo or state == "needs_deadline"
+    if todo:
+        out += ["", "Reply with a deadline and the code, e.g. `friday 5pm " + next(a.short_code for a, st in rows if st == "needs_deadline") + "`."]
+    if any(st == "waiting" for _, st in rows):
+        out += ["", "Reply *yes all* to approve every one that's ready."]
+    return "\n".join(out)
+
+
+def split_receipt(count: int) -> str:
+    return f"📥 *Got it* · {count} courses in that message\nA class admin will check each one before it goes to the group."

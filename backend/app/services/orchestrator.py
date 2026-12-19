@@ -31,6 +31,7 @@ from backend.app.services.group_directory import group_directory
 from backend.app.services.command_links import bot_number, link
 from backend.app.services.class_routing import class_group_for_course
 from backend.app.services import chat_format
+from backend.app.services.assignment_extraction.splitter import split_by_course
 from backend.app.services.course_resolution import CourseDecision, display_code, known_courses, resolve_course
 from backend.app.services.assignment_extraction.heuristics import (
     find_course_codes, has_assignment_substance, heuristic_extract, is_request_for_assignment, looks_like_question,
@@ -536,6 +537,14 @@ class WhatsAppOrchestrator:
                 await session.commit()
                 return {"status": "updated_existing_assignment", "assignment_id": matched_assignment.id}
 
+        # 6b. One message, several courses ("ICT 305: ... - For CSC 311: ..."): one assignment per course.
+        if (classification.classification_type == "new_assignment" and text_content and not payload.media):
+            segments = split_by_course(text_content)
+            if segments:
+                return await self._create_split(
+                    payload, session, segments, text_content=text_content, source_ts=source_ts, can_command=can_command,
+                    assignment_repo=assignment_repo, admin_repo=admin_repo, notification_repo=notification_repo)
+
         # 7. New Assignment Flow
         media_b64 = payload.media.dataBase64 if payload.media else None
         mime = payload.media.mimeType if payload.media else None
@@ -554,6 +563,26 @@ class WhatsAppOrchestrator:
             payload, session, text_content=text_content, source_ts=source_ts, media_b64=media_b64, mime=mime,
             extracted_doc_text=extracted_doc_text, saved_file_url=saved_file_url, saved_storage_path=saved_storage_path,
             can_command=can_command, assignment_repo=assignment_repo, admin_repo=admin_repo, notification_repo=notification_repo)
+
+    async def _create_split(
+        self, payload, session, segments, *, text_content, source_ts, can_command, assignment_repo, admin_repo, notification_repo,
+    ) -> dict:
+        """Save one assignment per course piece. The message-wide deadline fills in for pieces that state none."""
+        whole_deadline, _ = self.deadline_service.parse_deadline(text_content)
+        made = []
+        for n, seg in enumerate(segments, 1):
+            res = await self._new_assignment_from(
+                payload, session, text_content=seg.text, source_ts=source_ts, media_b64=None, mime=None,
+                extracted_doc_text=None, saved_file_url=None, saved_storage_path=None, can_command=can_command,
+                assignment_repo=assignment_repo, admin_repo=admin_repo, notification_repo=notification_repo,
+                forced_course=seg.code, source_message_id=payload.messageId if n == 1 else f"{payload.messageId}#{n}",
+                source_text=None if n == 1 else seg.text, fallback_deadline=whole_deadline)
+            if res.get("_reply_pending"):
+                made.append(res)
+        logger.info(f"Message {payload.messageId} covered {len(segments)} courses; saved {len(made)} assignments")
+        if len(made) <= 1:
+            return made[0] if made else {"status": "ignored", "reason": "split_pieces_unusable"}
+        return {**made[0], "_split": [m["assignment_id"] for m in made], "status": "queued_for_review_split"}
 
     async def _new_assignment_from(
         self, payload, session, *, text_content, source_ts, media_b64, mime, extracted_doc_text, saved_file_url,
@@ -822,6 +851,8 @@ class WhatsAppOrchestrator:
         assignment_repo = AssignmentRepository(session)
         admin_repo = AdminRepository(session)
         notification_repo = NotificationRepository(session)
+        if result.get("_split"):
+            return await self._reply_for_split(payload, session, result, assignment_repo, admin_repo, notification_repo)
         assignment = await assignment_repo.get_by_id(result["assignment_id"])
         if assignment is None or assignment.status != AssignmentStatus.PENDING_REVIEW:
             return result
@@ -885,6 +916,42 @@ class WhatsAppOrchestrator:
             except Exception as e:
                 logger.warning(f"Failed to send acknowledgement to private sender {payload.senderJid}: {str(e)}")
         return result
+
+    async def _reply_for_split(self, payload, session, result, assignment_repo, admin_repo, notification_repo) -> dict:
+        """One reply for a message that held several assignments; admins still get one card per assignment."""
+        pieces = [a for a in [await assignment_repo.get_by_id(i) for i in result["_split"]]
+                  if a is not None and a.status == AssignmentStatus.PENDING_REVIEW]
+        result = {k: v for k, v in result.items() if k != "_split"}
+        if not pieces:
+            return result
+        if not payload.isGroup:
+            known_groups = {g.get("jid") for g in (await group_directory.groups(self.gateway_client) or [])}
+            rows, handled = [], 0
+            for a in pieces:
+                mine = a.target_group_jid in known_groups and await self._is_assignment_admin(payload, admin_repo, a.target_group_jid)
+                if not mine:
+                    break
+                handled += 1
+                if a.deadline_at is None or a.deadline_clarification_needed:
+                    rows.append((a, "needs_deadline"))
+                    continue
+                ok, _ = await self.review_service.approve_assignment(
+                    identifier=a.short_code, admin_jid=payload.senderJid,
+                    assignment_repo=assignment_repo, notification_repo=notification_repo)
+                rows.append((a, "published" if ok else "waiting"))
+            if handled == len(pieces):  # an admin's own private submission is already reviewed
+                await session.commit()
+                await self.gateway_client.send_text(
+                    to=payload.chatJid, text=chat_format.split_summary(rows, self.deadline_service), quoted_message_id=payload.messageId)
+                return {**result, "status": "split_for_admin", "assignments": [a.id for a, _ in rows]}
+        sender_label = payload.senderName or payload.senderJid.partition("@")[0]
+        for a in pieces:
+            await self.review_service.notify_admins_for_review(
+                assignment=a, admin_repo=admin_repo, submitter=sender_label, exclude_jids=[payload.senderJid])
+        if not payload.isGroup and not await admin_repo.is_admin(payload.senderJid, settings.admin_jid_list):
+            await self.gateway_client.send_text(
+                to=payload.chatJid, text=chat_format.split_receipt(len(pieces)), quoted_message_id=payload.messageId)
+        return {**result, "status": "split_queued_for_review", "assignments": [a.id for a in pieces]}
 
     async def _merge_followup(
         self, payload, session, assignment_repo: AssignmentRepository, notification_repo: NotificationRepository, source_ts,
