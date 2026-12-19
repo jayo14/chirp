@@ -82,7 +82,7 @@ class MockAIProvider(AIProvider):
 
         # Find course code
         match = re.search(r"\b([A-Za-z]{3})\s*(\d{3})\b", combined_text, re.IGNORECASE)
-        course_code = f"{match.group(1).upper()} {match.group(2)}" if match else "GEN 101"
+        course_code = f"{match.group(1).upper()} {match.group(2)}" if match else "UNKNOWN"
 
         # Guess course title
         course_titles = {

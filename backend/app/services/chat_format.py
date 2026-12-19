@@ -46,6 +46,20 @@ def _needs_deadline(assignment: Assignment) -> bool:
     return assignment.deadline_at is None or bool(assignment.deadline_clarification_needed)
 
 
+def _needs_course(assignment: Assignment) -> bool:
+    return (assignment.course_code or "").strip().upper() in _UNKNOWN_COURSES
+
+
+needs_course = _needs_course
+
+
+def course_question(hint: Optional[dict]) -> str:
+    """One line on a card whose course is not certain: the best guess and how sure Chirp is, or just the question."""
+    if hint and hint.get("code"):
+        return f"❓ *Course:* probably {hint['code']} ({hint['percent']}% sure). Reply with the right code if not."
+    return "❓ *Course:* not stated. Reply with the code, e.g. `CSC 301`."
+
+
 def deadline_hint() -> str:
     return "Reply with the deadline, e.g. `today 5pm`, `tomorrow`, `friday` or `20 Dec`."
 
@@ -56,11 +70,14 @@ def review_card(
     number: Optional[str],
     submitter: Optional[str] = None,
     attachments: Optional[int] = None,
+    course_hint: Optional[dict] = None,
 ) -> str:
     """The one message an admin gets for a new assignment (text-only, with wa.me links as fallback)."""
     lines: List[str] = [f"📥 *New assignment* · {_headline(assignment)}"]
     if submitter:
         lines.append(f"👤 From {submitter}")
+    if _needs_course(assignment):
+        lines.append(course_question(course_hint))
     if _needs_deadline(assignment):
         lines.append("❓ *Due:* not stated")
     else:
@@ -188,11 +205,12 @@ def admin_help() -> str:
         "Just send or forward an assignment (text, photo or file). I'll handle the rest and ask if I'm unsure about the deadline.\n\n"
         "💬 *Quick replies*\n"
         "• *yes* / *no*: approve or reject\n"
+        "• *yes all* / *reject all*: approve every ready card, or clear them all\n"
         "• a date such as `friday 5pm`: set a missing deadline\n\n"
         "⌨️ *Commands*\n"
         "• `/pending`: waiting for approval\n"
         "• `/upcoming`: what's coming up\n"
-        "• `/approve ID` · `/reject ID [reason]`\n"
+        "• `/approve ID` · `/reject ID [reason]` · `/reject all`\n"
         "• `/edit ID title=… deadline=…`\n"
         "• `/cancel ID [reason]`"
     )
@@ -211,4 +229,88 @@ def greeting(number: Optional[str], is_super_admin: bool) -> str:
 
 
 def not_an_assignment() -> str:
-    return "🤔 I didn't spot an assignment in that. Send it as text, a photo or a file, or type `/help`."
+    return ("🤔 I didn't spot an assignment in that. Send it as text, a photo or a file, or type `/help`.\n"
+            "To change a card, reply to it with a deadline, `rename it to …`, `yes` or `no`.")
+
+
+def admin_edit_help() -> str:
+    return ("🤔 I'm not sure what to change. Reply to a card with a deadline (`friday 5pm`), "
+            "`rename it to …`, `course CSC 301`, `yes` or `no`.")
+
+
+def edited(assignment: Assignment, what: str, deadlines: DeadlineService) -> str:
+    due = "not set" if _needs_deadline(assignment) else deadlines.format_deadline_friendly(assignment.deadline_at)
+    return (f"✏️ {what}\n*{course_name(assignment)}* · {assignment.title}\n📅 Due: {due}\n"
+            f"Reply *yes* to publish it, or *no* to reject.\nRef: `{assignment.short_code}`")
+
+
+def pick_one(pending: list, limit: int = 5) -> str:
+    rows = [f"• `{a.short_code}` {course_name(a)} · {(a.title or '')[:40]}" for a in pending[:limit]]
+    more = f"\n…and {len(pending) - limit} more (`/pending`)" if len(pending) > limit else ""
+    return (f"You have {len(pending)} assignments waiting, so I need to know which one.\n" + "\n".join(rows) + more +
+            "\nReply directly to its card, or send e.g. `yes KYIKS4`.")
+
+
+def bulk_rejected(count: int) -> str:
+    if count == 0:
+        return "✅ *All clear.* Nothing was waiting for approval."
+    return f"❌ *Rejected {count}* waiting assignment{'s' if count != 1 else ''}. Nothing was sent to the class."
+
+
+def bulk_approved(published: int, left: int) -> str:
+    if published == 0 and left == 0:
+        return "✅ *All clear.* Nothing is waiting for approval."
+    line = f"✅ *Published {published}* ready assignment{'s' if published != 1 else ''}." if published else "Nothing was ready to publish."
+    if left:
+        line += f"\n⏳ {left} still need a course or a deadline: `/pending`."
+    return line
+
+
+def expired_summary(assignments: list, hours: float) -> str:
+    rows = [f"• {course_name(a)} · {(a.title or '')[:40]}" for a in assignments[:8]]
+    more = f"\n…and {len(assignments) - 8} more" if len(assignments) > 8 else ""
+    return (f"🧹 *Cleared {len(assignments)} old card{'s' if len(assignments) != 1 else ''}* nobody reviewed within {hours:g}h.\n"
+            + "\n".join(rows) + more + "\nNothing was sent to the class. Send it again if one was real.")
+
+
+def ask_course(assignment: Assignment, hint: Optional[dict], known: Optional[List[str]] = None, needs_deadline: bool = False) -> str:
+    """To the admin who just sent an assignment Chirp cannot place: one question, with the likeliest answers."""
+    snippet = _snippet(assignment, limit=160)
+    options = []
+    if hint and hint.get("code"):
+        options.append(hint["code"])
+        options += [c for c, _ in (hint.get("alternatives") or [])]
+    options += [c for c in (known or []) if c not in options]
+    lines = [f"📝 *Saved* · {_headline(assignment)}", ""] + ([snippet, ""] if snippet else [])
+    if hint and hint.get("code"):
+        lines.append(f"❓ *Which course?* It looks like {hint['code']} ({hint['percent']}% sure), but I won't guess.")
+    else:
+        lines.append("❓ *Which course is this for?*")
+    if options:
+        lines.append("Reply with the code: " + " · ".join(f"`{c}`" for c in options[:5]))
+    else:
+        lines.append("Reply with the code, e.g. `CSC 301`.")
+    if needs_deadline:
+        lines.append("I'll ask for the deadline next.")
+    lines += ["", f"Ref: `{assignment.short_code}`"]
+    return "\n".join(lines)
+
+
+def split_summary(rows: list, deadlines: DeadlineService) -> str:
+    """One message for a submission that covered several courses: what became of each piece. rows = (assignment, state)."""
+    out = [f"✂️ *That covered {len(rows)} courses*, so I saved {len(rows)} assignments:"]
+    todo = False
+    for a, state in rows:
+        due = "due date needed" if _needs_deadline(a) else deadlines.format_deadline_friendly(a.deadline_at)
+        icon = {"published": "✅", "waiting": "⏳"}.get(state, "❓")
+        out.append(f"{icon} *{course_name(a)}* · {due} · `{a.short_code}`")
+        todo = todo or state == "needs_deadline"
+    if todo:
+        out += ["", "Reply with a deadline and the code, e.g. `friday 5pm " + next(a.short_code for a, st in rows if st == "needs_deadline") + "`."]
+    if any(st == "waiting" for _, st in rows):
+        out += ["", "Reply *yes all* to approve every one that's ready."]
+    return "\n".join(out)
+
+
+def split_receipt(count: int) -> str:
+    return f"📥 *Got it* · {count} courses in that message\nA class admin will check each one before it goes to the group."

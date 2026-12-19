@@ -83,6 +83,8 @@ class Settings(BaseSettings):
     FOLLOWUP_MERGE_SECONDS: int = 180
     # Longest one message may wait on the AI (across every provider) before Chirp reads it without AI.
     AI_CALL_BUDGET_SECONDS: float = 45.0
+    # Cards still waiting for a yes/no after this many hours are rejected automatically (0 = never).
+    PENDING_EXPIRY_HOURS: float = 48.0
     # Minimum hours between WhatsApp alerts to admins about the same AI problem.
     AI_ALERT_COOLDOWN_HOURS: float = 3.0
     WEEKLY_DIGEST_DAY: str = "sunday"

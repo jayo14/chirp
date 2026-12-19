@@ -54,6 +54,18 @@ class AdminCommandService:
         clean = text.strip()
         return clean.startswith("/") or clean.startswith("!")
 
+    async def reject_all_waiting(
+        self, sender_jid: str, assignment_repo: AssignmentRepository, notification_repo: NotificationRepository,
+        class_scope: Optional[set] = None, reason: str = "Rejected by admin",
+    ) -> str:
+        """Reject every card still waiting for approval (a class admin: only their own classes' cards)."""
+        waiting = await assignment_repo.list_pending_reviews()
+        if class_scope is not None:
+            waiting = [a for a in waiting if a.target_group_jid in class_scope]
+        count = await self.review_service.reject_many(
+            waiting, sender_jid, assignment_repo, notification_repo, reason=reason or "Rejected by admin")
+        return chat_format.bulk_rejected(count)
+
     async def handle_command(
         self,
         sender_jid: str,
@@ -106,6 +118,8 @@ class AdminCommandService:
                 return "⚠️ Please specify assignment code or ID. Example: `/reject A1B2 Not valid`"
             code = parts[1]
             reason = " ".join(parts[2:]) if len(parts) > 2 else "Rejected by admin"
+            if code.lower() == "all":
+                return await self.reject_all_waiting(sender_jid, assignment_repo, notification_repo, class_scope, reason)
             success, msg = await self.review_service.reject_assignment(
                 identifier=code,
                 admin_jid=sender_jid,

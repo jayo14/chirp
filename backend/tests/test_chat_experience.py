@@ -356,3 +356,149 @@ async def test_messages_with_a_cue_still_reach_the_ai(chirp, test_session, text)
     chirp.detection_service = spy
     await chirp.handle_incoming_message(msg(text, sender=STUDENT, group=True), test_session)
     spy.detect_assignment_intent.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_admin_can_rename_a_waiting_card_and_set_its_deadline_in_one_sentence(chirp, test_session, mock_gateway_client):
+    await chirp.handle_incoming_message(msg("SEN 301 practical group 14"), test_session)
+    mock_gateway_client.send_text.reset_mock()
+    res = await chirp.handle_incoming_message(msg("Rename it to SEN301 practical workbook submission, tomorrow"), test_session)
+    assert res["status"] == "edited"
+    (assignment,) = await assignments(test_session)
+    assert assignment.title == "SEN301 practical workbook submission"
+    assert assignment.deadline_at is not None and not assignment.deadline_clarification_needed
+    assert "Renamed" in sent_to(mock_gateway_client, ADMIN)[0]
+
+
+
+@pytest.mark.asyncio
+async def test_reject_all_command_clears_every_waiting_card(chirp, test_session, mock_gateway_client):
+    await chirp.handle_incoming_message(msg("SEN 301 assignment questions."), test_session)
+    await chirp.handle_incoming_message(msg("CSC 301 practical questions."), test_session)
+    mock_gateway_client.send_text.reset_mock()
+    res = await chirp.handle_incoming_message(msg("/reject all"), test_session)
+    assert res["status"] == "command_handled"
+    assert "Rejected 2" in sent_to(mock_gateway_client, ADMIN)[0]
+    assert {a.status for a in await assignments(test_session)} == {AssignmentStatus.REJECTED}
+
+
+@pytest.mark.asyncio
+async def test_plain_reject_all_clears_waiting_cards(chirp, test_session, mock_gateway_client):
+    await chirp.handle_incoming_message(msg("SEN 301 assignment questions."), test_session)
+    await chirp.handle_incoming_message(msg("CSC 301 practical questions."), test_session)
+    res = await chirp.handle_incoming_message(msg("Reject all"), test_session)
+    assert res["status"] == "quick_rejected_all"
+    assert {a.status for a in await assignments(test_session)} == {AssignmentStatus.REJECTED}
+
+
+# ---- which course? ------------------------------------------------------------------------------------------------
+
+@pytest.mark.asyncio
+async def test_admin_is_asked_which_course_then_the_code_publishes_it(chirp, test_session, mock_gateway_client):
+    res = await chirp.handle_incoming_message(msg("Submit the assignment friday 5pm"), test_session)
+    assert res["status"] == "awaiting_course"
+    asked = sent_to(mock_gateway_client, ADMIN)
+    assert len(asked) == 1 and "Which course" in asked[0] and res["short_code"] in asked[0]
+    assert not sent_to(mock_gateway_client, GROUP), "nothing reaches the class before the course is known"
+
+    mock_gateway_client.send_text.reset_mock()
+    done = await chirp.handle_incoming_message(msg("csc301"), test_session)
+    assert done["status"] == "published_for_admin"
+    (assignment,) = await assignments(test_session)
+    assert assignment.course_code == "CSC 301" and assignment.status == AssignmentStatus.PUBLISHED
+
+
+@pytest.mark.asyncio
+async def test_a_groups_only_course_is_used_without_asking(chirp, test_session, mock_gateway_client):
+    from backend.app.models.admin_resource import AdminResource
+    test_session.add(AdminResource(kind="classes", name="CSC 301", status="active",
+                                   data={"course_code": "CSC 301", "group_jid": GROUP}))
+    await test_session.commit()
+    res = await chirp.handle_incoming_message(msg("Submit the assignment friday 5pm", sender=STUDENT, group=True), test_session)
+    assert res["course"] == "CSC 301" and not res["course_hint"]
+
+
+@pytest.mark.asyncio
+async def test_a_doubtful_guess_is_suggested_on_the_card_not_saved(chirp, test_session, mock_gateway_client):
+    res = await chirp.handle_incoming_message(msg("Submit the assignment friday 5pm", sender=STUDENT, group=True), test_session)
+    assert res["course"] == "UNKNOWN"
+    cards = sent_to(mock_gateway_client, ADMIN)
+    assert cards and "Course:" in cards[0] and "not stated" in cards[0]
+
+
+# ---- one message, several courses --------------------------------------------------------------------------------
+
+TWO_COURSES = ("CSC 301 assignment: solve week 1-3 questions, submit on Thursday. "
+               "ICT 305 assignment: finish the workbook tasks 1-4 and submit.")
+
+
+@pytest.mark.asyncio
+async def test_admin_private_message_about_two_courses_becomes_two_assignments_and_one_reply(chirp, test_session, mock_gateway_client):
+    res = await chirp.handle_incoming_message(msg(TWO_COURSES), test_session)
+    assert res["status"] == "split_for_admin"
+    found = {a.course_code: a for a in await assignments(test_session)}
+    assert set(found) == {"CSC 301", "ICT 305"}
+    assert "week 1-3" in found["CSC 301"].description and "workbook" not in found["CSC 301"].description
+    assert "workbook" in found["ICT 305"].description
+    replies = sent_to(mock_gateway_client, ADMIN)
+    assert len(replies) == 1 and "covered 2 courses" in replies[0]
+    # the piece with a stated deadline is published, the other one waits for a date
+    assert found["CSC 301"].status == AssignmentStatus.PUBLISHED
+    assert found["ICT 305"].status == AssignmentStatus.PENDING_REVIEW
+    assert found["ICT 305"].short_code in replies[0]
+
+
+@pytest.mark.asyncio
+async def test_a_deadline_with_a_code_finishes_the_right_piece(chirp, test_session, mock_gateway_client):
+    await chirp.handle_incoming_message(msg(TWO_COURSES), test_session)
+    waiting = [a for a in await assignments(test_session) if a.status == AssignmentStatus.PENDING_REVIEW]
+    code = waiting[0].short_code
+    res = await chirp.handle_incoming_message(msg(f"friday 5pm {code}"), test_session)
+    assert res["status"] == "published_for_admin"
+    assert {a.status for a in await assignments(test_session)} == {AssignmentStatus.PUBLISHED}
+
+
+@pytest.mark.asyncio
+async def test_students_two_course_message_gives_admins_one_card_per_course(chirp, test_session, mock_gateway_client):
+    res = await chirp.handle_incoming_message(msg(TWO_COURSES, sender=STUDENT, group=True), test_session)
+    assert res["status"] == "split_queued_for_review"
+    cards = sent_to(mock_gateway_client, ADMIN)
+    assert len(cards) == 2 and any("CSC 301" in c for c in cards) and any("ICT 305" in c for c in cards)
+    assert not sent_to(mock_gateway_client, GROUP)
+
+
+@pytest.mark.asyncio
+async def test_yes_all_publishes_only_the_ready_cards(chirp, test_session, mock_gateway_client):
+    await chirp.handle_incoming_message(msg(TWO_COURSES, sender=STUDENT, group=True), test_session)
+    mock_gateway_client.send_text.reset_mock()
+    res = await chirp.handle_incoming_message(msg("yes all"), test_session)
+    assert res["status"] == "quick_approved_all"
+    by_course = {a.course_code: a.status for a in await assignments(test_session)}
+    assert by_course["CSC 301"] == AssignmentStatus.PUBLISHED and by_course["ICT 305"] == AssignmentStatus.PENDING_REVIEW
+    assert "still need" in sent_to(mock_gateway_client, ADMIN)[-1]
+
+
+@pytest.mark.asyncio
+async def test_every_piece_links_to_the_real_message_and_a_redelivery_is_skipped(chirp, test_session, mock_gateway_client):
+    from backend.app.models.source import AssignmentSource
+    first = msg(TWO_COURSES)
+    await chirp.handle_incoming_message(first, test_session)
+    test_session.expire_all()
+    rows = (await test_session.execute(select(AssignmentSource).where(AssignmentSource.message_id == first.messageId))).scalars().all()
+    assert len(rows) == 2 and len({r.assignment_id for r in rows}) == 2
+    mock_gateway_client.send_text.reset_mock()
+    again = await chirp.handle_incoming_message(first, test_session)
+    assert again == {"status": "skipped", "reason": "already_processed"}
+    assert not mock_gateway_client.send_text.called
+
+
+@pytest.mark.asyncio
+async def test_a_shared_deadline_sentence_gives_every_piece_its_date(chirp, test_session, mock_gateway_client):
+    text = ("CSC 301 assignment week 1-3 to be submitted. ICT 305 assignment workbook tasks 1-4 to be submitted. "
+            "Both due tomorrow.")
+    res = await chirp.handle_incoming_message(msg(text), test_session)
+    assert res["status"] == "split_for_admin"
+    found = await assignments(test_session)
+    assert len(found) == 2 and all(a.deadline_at is not None for a in found)
+    assert {a.status for a in found} == {AssignmentStatus.PUBLISHED}
+    assert len(sent_to(mock_gateway_client, ADMIN)) == 1

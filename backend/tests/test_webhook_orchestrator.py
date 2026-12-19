@@ -292,3 +292,50 @@ async def test_a_photo_that_joins_an_assignment_is_read_for_questions_and_deadli
     assert "1. Define a stack" in assign.questions and "2. Explain overflow" in assign.questions
     assert assign.deadline_at is not None and assign.deadline_clarification_needed is False
     orchestrator.extraction_service.extract.assert_awaited_once()
+
+
+def _photo(message_id, text=""):
+    import base64
+    from backend.app.core.config import settings
+    from backend.app.schemas.webhook import IncomingMediaInfo
+    data = base64.b64encode(b"fake image bytes " + message_id.encode()).decode("ascii")
+    return IncomingWhatsAppWebhook(
+        messageId=message_id, chatJid=settings.CLASS_GROUP_JID, senderJid="2348011112222@s.whatsapp.net", isGroup=True,
+        timestamp=int(datetime.now(timezone.utc).timestamp()), text=text,
+        media=IncomingMediaInfo(mimeType="image/jpeg", fileName="list.jpg", fileSize=len(data), dataBase64=data))
+
+
+@pytest.mark.asyncio
+async def test_a_photo_with_a_two_course_caption_becomes_two_assignments_sharing_the_photo(test_session, mock_gateway_client):
+    from sqlalchemy import select
+    from backend.app.models.assignment import Assignment
+    from backend.app.models.attachment import Attachment
+    orchestrator = WhatsAppOrchestrator(gateway_client=mock_gateway_client)
+    caption = "CSC 301 assignment week 1-3 to be submitted thursday. ICT 305 assignment workbook to be submitted friday."
+    res = await orchestrator.handle_incoming_message(_photo("photo_split_1", caption), test_session)
+    assert res["status"] == "split_queued_for_review"
+    test_session.expire_all()
+    found = (await test_session.execute(select(Assignment))).scalars().all()
+    assert {a.course_code for a in found} == {"CSC 301", "ICT 305"}
+    files = (await test_session.execute(select(Attachment))).scalars().all()
+    assert len(files) == 2 and len({f.assignment_id for f in files}) == 2
+
+
+@pytest.mark.asyncio
+async def test_a_photo_the_ai_reads_as_two_courses_is_split_too(test_session, mock_gateway_client):
+    from unittest.mock import AsyncMock
+    from sqlalchemy import select
+    from backend.app.models.assignment import Assignment
+    from backend.app.schemas.assignment import ExtractedAssignmentInfo
+    orchestrator = WhatsAppOrchestrator(gateway_client=mock_gateway_client)
+    reading = ("CSC 301 assignment week 1-3 to be submitted thursday. "
+               "ICT 305 assignment workbook to be submitted friday.")
+    orchestrator.extraction_service = AsyncMock()
+    orchestrator.extraction_service.extract.return_value = (
+        ExtractedAssignmentInfo(course_code="CSC 301", assignment_title="List", description=reading, questions=[]),
+        datetime.now(timezone.utc) + timedelta(days=2), False)
+    res = await orchestrator.handle_incoming_message(_photo("photo_split_2", "Assignment list attached."), test_session)
+    assert res["status"] == "split_queued_for_review", res
+    test_session.expire_all()
+    found = (await test_session.execute(select(Assignment))).scalars().all()
+    assert {a.course_code for a in found} == {"CSC 301", "ICT 305"}

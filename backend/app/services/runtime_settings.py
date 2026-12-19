@@ -59,6 +59,9 @@ TUNABLES = {
         Tunable("FOLLOWUP_MERGE_SECONDS", "Follow-up merge window",
                 "A follow-up from the same person within this time (a deadline, a note) is added to their assignment instead of becoming a new one.",
                 "seconds", 0, 3600, integer=True),
+        Tunable("PENDING_EXPIRY_HOURS", "Card expiry",
+                "A card nobody approved or rejected within this time is rejected automatically, so old junk never piles up. 0 keeps cards forever.",
+                "hours", 0, 720),
     ]
 }
 

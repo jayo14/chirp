@@ -57,7 +57,7 @@ class AssignmentRepository:
             )
         )
         result = await self.session.execute(stmt)
-        return result.scalar_one_or_none() is not None
+        return result.first() is not None  # a message can link to several assignments
 
     async def find_recent_pending_from_sender(
         self,
@@ -233,6 +233,19 @@ class AssignmentRepository:
         )
         result = await self.session.execute(stmt)
         return list(result.scalars().all())
+
+    async def list_stale_pending(self, cutoff: datetime) -> List[Assignment]:
+        """Cards nobody has touched since `cutoff` and that still wait for a yes or no."""
+        rows = (await self.session.execute(
+            select(Assignment)
+            .where(Assignment.status == AssignmentStatus.PENDING_REVIEW)
+            .options(selectinload(Assignment.review_records))
+        )).scalars().all()
+
+        def last_touched(a: Assignment) -> datetime:
+            stamp = a.updated_at or a.created_at
+            return stamp if stamp.tzinfo else stamp.replace(tzinfo=timezone.utc)
+        return [a for a in rows if last_touched(a) <= cutoff]
 
     async def list_awaiting_deadline(self, class_scope: Optional[set] = None) -> List[Assignment]:
         """Assignments saved for review that still have no usable deadline, newest first."""
