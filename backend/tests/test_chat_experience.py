@@ -369,3 +369,14 @@ async def test_admin_can_rename_a_waiting_card_and_set_its_deadline_in_one_sente
     assert assignment.deadline_at is not None and not assignment.deadline_clarification_needed
     assert "Renamed" in sent_to(mock_gateway_client, ADMIN)[0]
 
+
+
+@pytest.mark.asyncio
+async def test_reject_all_command_clears_every_waiting_card(chirp, test_session, mock_gateway_client):
+    await chirp.handle_incoming_message(msg("SEN 301 assignment questions."), test_session)
+    await chirp.handle_incoming_message(msg("CSC 301 practical questions."), test_session)
+    mock_gateway_client.send_text.reset_mock()
+    res = await chirp.handle_incoming_message(msg("/reject all"), test_session)
+    assert res["status"] == "command_handled"
+    assert "Rejected 2" in sent_to(mock_gateway_client, ADMIN)[0]
+    assert {a.status for a in await assignments(test_session)} == {AssignmentStatus.REJECTED}
