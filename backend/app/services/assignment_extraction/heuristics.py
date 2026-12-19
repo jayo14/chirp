@@ -33,6 +33,14 @@ def find_course_codes(text: str) -> List[str]:
     return found
 
 
+def course_mentions(text: str) -> List[tuple]:
+    """Every course code in the text with where it sits: (normalised code, start, end), in order."""
+    return [
+        (f"{m.group(1).upper()}{m.group(2)}", m.start(), m.end())
+        for m in _COURSE_RE.finditer(text or "") if m.group(1).lower() not in _NOT_COURSES
+    ]
+
+
 _QUESTION_START = re.compile(
     r"^\s*(?:(?:thank(?:s| you)|ok(?:ay)?|please|pls|hello|hi|hey|good \w+)[\s,.!-]*)*"
     r"(do|does|did|is|are|was|were|will|can|could|should|have|has|any|anyone|anybody|who|what|when|where|which|how|why)\b",
