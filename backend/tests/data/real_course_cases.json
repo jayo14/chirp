@@ -1,0 +1,18 @@
+{
+  "about": "Messages from the class chats, 14-19 Dec. Expected outcomes are labelled by hand from what was visible in the bot's log (not from the database). Add rows from real admin corrections; see backend/scripts/course_calibration.py.",
+  "cases": [
+    {"text": "Submit the assignment.", "ai_course": null, "ai_confidence": 0.0, "expect_action": "ask", "expect_code": null},
+    {"text": "SEN 301 PRACTICAL GROUP 14. Matric numbers 94 to 103. A document was referenced but not provided.", "ai_course": "SEN 301", "ai_confidence": 0.9, "expect_action": "use", "expect_code": "SEN 301"},
+    {"text": "The CSC course is no longer available; the woman said we will submit on Monday.", "ai_course": "CSC", "ai_confidence": 0.7, "expect_action": "ask", "expect_code": null,
+     "note": "the AI heard only the department; the admin had to ask what the card meant"},
+    {"text": "Attempt and submit Week 1-7 Logs for the new week You never package your work-book assignment yet?", "ai_course": "CSC 301", "ai_confidence": 0.85, "expect_action": "ask",
+     "note": "no code in the text; three days earlier the same sender said week 1-7 was for CSC 311, so the AI's CSC 301 was probably wrong"},
+    {"text": "Logs still dey move until 10am tommorow. You still never do your logbook assignment keh?", "ai_course": null, "ai_confidence": 0.0, "expect_action": "ask", "expect_code": null},
+    {"text": "Yes for today, according to our hoc", "ai_course": null, "ai_confidence": 0.0, "expect_action": "ask", "expect_code": null},
+    {"text": "Package your work today, Tommorow na for submission", "ai_course": null, "ai_confidence": 0.0, "expect_action": "ask", "expect_code": null},
+    {"text": "Friday me don move sha make Dem no vex", "ai_course": null, "ai_confidence": 0.0, "expect_action": "ask", "expect_code": null},
+    {"text": "ICT 305 workbook tasks 1-4 to be submitted friday", "ai_course": "ICT 305", "ai_confidence": 0.9, "expect_action": "use", "expect_code": "ICT 305"},
+    {"text": "see attached", "ai_course": "CSC 311", "ai_confidence": 0.9, "has_file": true, "expect_action": "use", "expect_code": "CSC 311",
+     "note": "the course was read from the photo itself"}
+  ]
+}
