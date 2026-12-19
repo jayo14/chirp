@@ -40,7 +40,7 @@ class ScheduledNotification(Base, UUIDMixin, TimestampMixin):
         index=True,
     )
     notification_type = Column(
-        Enum(NotificationType, native_enum=False),
+        Enum(NotificationType, native_enum=False, length=32),
         nullable=False,
         index=True,
     )
