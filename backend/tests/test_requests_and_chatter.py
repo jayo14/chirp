@@ -87,3 +87,10 @@ def test_a_bare_day_with_no_word_about_the_work_is_chatter():
     deadlines = DeadlineService()
     assert not has_assignment_substance("Friday me don move sha make Dem no vex", deadlines)
     assert has_assignment_substance("workbook due friday", deadlines)
+
+
+def test_years_and_small_words_are_not_course_codes():
+    from backend.app.services.assignment_extraction.heuristics import find_course_codes
+    assert find_course_codes("Submit by 2026-12-20 17:00") == []
+    assert find_course_codes("NYSC 2023 camp, at 1700 hrs") == []
+    assert find_course_codes("CSC 301 and ICT-305 due by 2026") == ["CSC301", "ICT305"]

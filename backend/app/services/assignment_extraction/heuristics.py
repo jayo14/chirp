@@ -15,7 +15,15 @@ _COURSE_RE = re.compile(r"\b([A-Za-z]{2,4})\s?-?(\d{3,4})\b")
 _NOT_COURSES = {
     "jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "sept", "oct", "nov", "dec", "page", "pages",
     "fig", "figure", "year", "week", "day", "from", "with", "room", "hall", "pdf", "mb", "kb", "item", "part",
+    # small words that sit before a number: "submit by 2026-12-20", "at 1700", "no 123"
+    "by", "at", "in", "on", "to", "of", "no", "is", "or", "an", "as", "if", "it", "us", "we", "he", "me", "my", "up",
+    "so", "do", "go", "be", "am", "pm", "id", "tel", "ph", "the", "for", "and", "not", "now", "due", "end", "set",
 }
+
+
+def _is_year(number: str) -> bool:
+    """A four-digit 19xx or 20xx is a year, never a course level ("NYSC 2023", "by 2026")."""
+    return len(number) == 4 and 1900 <= int(number) <= 2100
 _DEADLINE_WORDS = re.compile(
     r"\b(submission|submit|submitted|due|deadline|by|before|on|is|for|today|tonight|tomorrow|tmrw|tmr|eod|"
     r"this evening|end of (?:the )?day|midnight|noon|monday|tuesday|wednesday|thursday|friday|saturday|sunday|"
@@ -28,7 +36,7 @@ def find_course_codes(text: str) -> List[str]:
     """Course codes mentioned in the text, normalised like "SEN301"."""
     found = []
     for prefix, number in _COURSE_RE.findall(text or ""):
-        if prefix.lower() not in _NOT_COURSES:
+        if prefix.lower() not in _NOT_COURSES and not _is_year(number):
             found.append(f"{prefix.upper()}{number}")
     return found
 
@@ -37,7 +45,8 @@ def course_mentions(text: str) -> List[tuple]:
     """Every course code in the text with where it sits: (normalised code, start, end), in order."""
     return [
         (f"{m.group(1).upper()}{m.group(2)}", m.start(), m.end())
-        for m in _COURSE_RE.finditer(text or "") if m.group(1).lower() not in _NOT_COURSES
+        for m in _COURSE_RE.finditer(text or "")
+        if m.group(1).lower() not in _NOT_COURSES and not _is_year(m.group(2))
     ]
 
 
@@ -137,7 +146,8 @@ def _title_from(text: str, code_match: Optional[re.Match]) -> str:
 
 def heuristic_extract(text: str, deadline_service: DeadlineService) -> ExtractedAssignmentInfo:
     text = (text or "").strip()
-    match = next((m for m in _COURSE_RE.finditer(text) if m.group(1).lower() not in _NOT_COURSES), None)
+    match = next((m for m in _COURSE_RE.finditer(text)
+                  if m.group(1).lower() not in _NOT_COURSES and not _is_year(m.group(2))), None)
     course = f"{match.group(1).upper()} {match.group(2)}" if match else UNKNOWN_COURSE
     deadline_utc, _ = deadline_service.parse_deadline(text)
     return ExtractedAssignmentInfo(
