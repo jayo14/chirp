@@ -151,6 +151,45 @@ class ReviewService:
             return "📣 Due within 24h, so this announcement is the reminder."
         return f"⏰ Reminder set for {self.deadline_service.format_deadline_friendly(deadline - window)}"
 
+    async def reject_many(
+        self,
+        assignments: Sequence[Assignment],
+        admin_jid: str,
+        assignment_repo: AssignmentRepository,
+        notification_repo: NotificationRepository,
+        reason: str = "Rejected by admin",
+    ) -> int:
+        """Reject several waiting cards at once; returns how many really were rejected."""
+        done = 0
+        for assignment in list(assignments):
+            ok, _ = await self.reject_assignment(
+                identifier=assignment.short_code, admin_jid=admin_jid, assignment_repo=assignment_repo,
+                reason=reason, notification_repo=notification_repo)
+            done += 1 if ok else 0
+        return done
+
+    async def expire_stale(
+        self,
+        assignment_repo: AssignmentRepository,
+        notification_repo: NotificationRepository,
+        max_age_hours: float,
+        now: Optional[datetime] = None,
+    ) -> List[Assignment]:
+        """Reject cards nobody has acted on for `max_age_hours`. 0 or less turns expiry off."""
+        if max_age_hours <= 0:
+            return []
+        cutoff = (now or datetime.now(timezone.utc)) - timedelta(hours=max_age_hours)
+        stale = await assignment_repo.list_stale_pending(cutoff)
+        expired = []
+        for assignment in stale:
+            ok, _ = await self.reject_assignment(
+                identifier=assignment.short_code, admin_jid="system", assignment_repo=assignment_repo,
+                reason=f"Expired: nobody reviewed it within {max_age_hours:g}h", notification_repo=notification_repo)
+            if ok:
+                await assignment_repo.log_audit(assignment_id=assignment.id, action="expired", actor_jid="system")
+                expired.append(assignment)
+        return expired
+
     async def reject_assignment(
         self,
         identifier: str,
