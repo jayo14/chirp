@@ -88,6 +88,41 @@ class AssignmentRepository:
         res = await self.session.execute(stmt)
         return res.scalar_one_or_none()
 
+    async def find_same_message(
+        self, *, text: str, target_group_jid: Optional[str], deadline_at: Optional[datetime], days: int = 7,
+    ) -> Optional[Assignment]:
+        """A live assignment for the same class that was saved from these very words, whoever sent them.
+
+        A different deadline means new work ("due Monday" sent again a week later), and short texts are too
+        generic to match on.
+        """
+        def words(value: Optional[str]) -> str:
+            return " ".join((value or "").split()).casefold()
+
+        def instant(value: Optional[datetime]) -> Optional[datetime]:
+            return value.replace(tzinfo=None) if value else None  # SQLite hands back naive UTC
+
+        wanted = words(text)
+        if len(wanted) < 30:
+            return None
+        stmt = (
+            select(Assignment, AssignmentSource.raw_text)
+            .join(AssignmentSource, Assignment.id == AssignmentSource.assignment_id)
+            .where(
+                Assignment.target_group_jid == target_group_jid,
+                Assignment.status.in_([
+                    AssignmentStatus.PENDING_REVIEW, AssignmentStatus.APPROVED,
+                    AssignmentStatus.PUBLISHED, AssignmentStatus.UPDATED,
+                ]),
+                AssignmentSource.created_at >= datetime.now(timezone.utc) - timedelta(days=days),
+            )
+            .order_by(AssignmentSource.created_at.desc())
+        )
+        for assignment, raw_text in (await self.session.execute(stmt)).all():
+            if words(raw_text) == wanted and (deadline_at is None or instant(assignment.deadline_at) == instant(deadline_at)):
+                return assignment
+        return None
+
     async def mark_overdue_assignments(self, now: datetime) -> int:
         """
         Transitions assignments past their deadline from PUBLISHED or UPDATED to OVERDUE.

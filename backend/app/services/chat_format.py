@@ -6,7 +6,7 @@ WhatsApp bots on a personal number cannot send real buttons, so actions are eith
 import re
 from typing import Iterable, List, Optional
 
-from backend.app.models.assignment import Assignment
+from backend.app.models.assignment import Assignment, AssignmentStatus
 from backend.app.services.command_links import link
 from backend.app.services.deadline_management.deadline_service import DeadlineService
 
@@ -242,6 +242,12 @@ def edited(assignment: Assignment, what: str, deadlines: DeadlineService) -> str
     due = "not set" if _needs_deadline(assignment) else deadlines.format_deadline_friendly(assignment.deadline_at)
     return (f"✏️ {what}\n*{course_name(assignment)}* · {assignment.title}\n📅 Due: {due}\n"
             f"Reply *yes* to publish it, or *no* to reject.\nRef: `{assignment.short_code}`")
+
+
+def already_saved(assignment: Assignment) -> str:
+    waiting = assignment.status == AssignmentStatus.PENDING_REVIEW
+    state = "It is waiting for approval: reply *yes* or *no* to this message." if waiting else "It was already approved."
+    return f"📌 I already have this one.\n*{course_name(assignment)}* · {assignment.title}\n{state}\nRef: `{assignment.short_code}`"
 
 
 def pick_one(pending: list, limit: int = 5) -> str:

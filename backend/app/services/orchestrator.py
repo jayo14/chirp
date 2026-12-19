@@ -700,6 +700,22 @@ class WhatsAppOrchestrator:
         course_hint = None if decision.action == "use" or decision.code is None else {
             "code": decision.code, "percent": decision.percent, "alternatives": decision.alternatives}
 
+        target_group = payload.chatJid if payload.isGroup else await class_group_for_course(session, extracted_info.course_code)
+
+        # An admin forwarding the group's own message to Chirp must not make a second card for the same work.
+        if can_command and not payload.isGroup and not payload.media:
+            saved = await assignment_repo.find_same_message(
+                text=text_content if source_text is None else source_text, target_group_jid=target_group,
+                deadline_at=deadline_utc)
+            if saved is not None:
+                await assignment_repo.log_audit(
+                    assignment_id=saved.id, action="duplicate_merged", actor_jid=payload.senderJid,
+                    new_state={"source_message_id": payload.messageId})
+                await session.commit()
+                await self.gateway_client.send_text(
+                    to=payload.chatJid, text=chat_format.already_saved(saved), quoted_message_id=payload.messageId)
+                return {"status": "duplicate_merged", "assignment_id": saved.id, "short_code": saved.short_code}
+
         assignment = await assignment_repo.create_assignment(
             course_code=extracted_info.course_code,
             course_title=extracted_info.course_title,
@@ -709,7 +725,7 @@ class WhatsAppOrchestrator:
             deadline_at=deadline_utc,
             deadline_clarification_needed=needs_clarif,
             submission_instructions=extracted_info.submission_instructions,
-            target_group_jid=(payload.chatJid if payload.isGroup else await class_group_for_course(session, extracted_info.course_code)),
+            target_group_jid=target_group,
             status=AssignmentStatus.PENDING_REVIEW,
         )
 
