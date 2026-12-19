@@ -1036,12 +1036,14 @@ class WhatsAppOrchestrator:
 
     async def _apply_course(self, target, code: str, payload, session, assignment_repo, notification_repo, reply) -> dict:
         """Set a course the admin confirmed, route the card to that class, and carry on to the next missing step."""
+        was = target.course_code
         target.course_code = display_code(code)
         group = await class_group_for_course(session, target.course_code)
         if group:
             target.target_group_jid = group
         await assignment_repo.log_audit(
-            assignment_id=target.id, action="course_set", actor_jid=payload.senderJid, new_state={"course": target.course_code})
+            assignment_id=target.id, action="course_set", actor_jid=payload.senderJid,
+            previous_state={"course": was}, new_state={"course": target.course_code})
         needs_deadline = target.deadline_at is None or target.deadline_clarification_needed
         if not needs_deadline and target.target_group_jid:
             reminder_time = self.deadline_service.calculate_reminder_time(target.deadline_at)
