@@ -168,7 +168,7 @@ flowchart TD
 - **WhatsApp Group Monitoring & Private Forwarding:** Listens to class announcements and accepts student/rep private forwards.
 - **Multimodal AI Extraction:** Extracts course code, course title, assignment title, questions, instructions, and deadlines from text, photos of handwritten sheets, and PDFs.
 - **Diagram & Original File Preservation:** Retains source attachments; never discards original academic diagrams.
-- **Human-in-the-Loop Admin Review:** New assignments are queued for administrator verification. Admins approve/reject directly via WhatsApp private chat or REST API.
+- **Human-in-the-Loop Admin Review:** New assignments are queued for administrator verification. Admins approve/reject directly via WhatsApp private chat or REST API. Cards nobody reviews within `PENDING_EXPIRY_HOURS` (default 48, `0` = never; editable in Dashboard → Settings) are rejected automatically and the admins get a one-line summary.
 - **Africa/Lagos Timezone Awareness:** All deadlines and reminders are calculated and formatted in West Africa Time (`Africa/Lagos`).
 - **Automated 24h Deadline Reminders:** Schedules pre-deadline alerts 24 hours prior to submission.
 - **Sunday Weekly Assignment Digest:** Generates and publishes a consolidated summary of outstanding assignments every Sunday at 5:00 PM WAT.
@@ -315,6 +315,7 @@ Class representatives and administrators can manage assignments directly inside 
 | `/pending` | List all assignments awaiting administrator review | `/pending` |
 | `/approve <ID>` | Approve candidate and publish announcement to class group | `/approve A7B2` |
 | `/reject <ID> [reason]` | Reject candidate and prevent publication | `/reject A7B2 Invalid announcement` |
+| `/reject all [reason]` | Reject every card still waiting (plain `reject all` works too) | `/reject all` |
 | `/edit <ID> [fields]` | Correct or modify assignment title, deadline, or course | `/edit A7B2 title=Updated Title deadline=2026-11-25` |
 | `/upcoming` | List currently active upcoming deadlines | `/upcoming` |
 | `/assignments` | List recently tracked assignments | `/assignments` |
