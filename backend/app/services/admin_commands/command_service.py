@@ -265,10 +265,13 @@ class AdminCommandService:
                             )
 
                 # Format and dispatch update broadcast to class group via outbox
-                reason_str = ", ".join(updates_made)
                 update_msg = self.publishing_service.format_update_announcement(
                     assignment=assignment,
-                    update_reason=f"Admin modification: {reason_str}",
+                    changed={name for name, keys in {
+                        "title": ("title",), "course": ("course", "course_code", "course_title"),
+                        "description": ("desc", "description"), "instructions": ("instructions", "submission"),
+                        "deadline": ("deadline", "due"),
+                    }.items() if any(key in parsed_fields for key in keys)},
                 )
                 update_notif = await notification_repo.create_notification(
                     notification_type=NotificationType.ASSIGNMENT_UPDATE,

@@ -49,13 +49,13 @@ def test_update_announcement_format():
         status=AssignmentStatus.UPDATED,
     )
 
-    formatted = publishing_service.format_update_announcement(
-        assignment, "Submission deadline extended to Wednesday"
-    )
+    formatted = publishing_service.format_update_announcement(assignment, {"deadline"})
 
     assert "📢 *ASSIGNMENT UPDATE*" in formatted
-    assert "*Course:* CSC 301 – Data Structures" in formatted
-    assert "Wednesday, 25 November 2026" in formatted
+    assert "*CSC 301 – Data Structures*" in formatted
+    assert "The deadline is now *Wednesday, 25 November 2026" in formatted
+    assert formatted.count("25 November") == 1
+    assert "Admin" not in formatted and "->" not in formatted
 
 
 @pytest.mark.asyncio

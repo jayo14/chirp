@@ -487,10 +487,7 @@ class WhatsAppOrchestrator:
 
                         # The class only hears about changes to assignments it has already been told about.
                         if announced:
-                            update_msg = self.publishing_service.format_update_announcement(
-                                matched_assignment,
-                                f"Deadline extended/modified to: {self.deadline_service.format_deadline_for_display(new_dt)}"
-                            )
+                            update_msg = self.publishing_service.format_update_announcement(matched_assignment, {"deadline"})
                             await self.gateway_client.send_text(
                                 to=matched_assignment.target_group_jid or settings.CLASS_GROUP_JID,
                                 text=update_msg,

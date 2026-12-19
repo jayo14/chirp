@@ -146,22 +146,27 @@ class PublishingService:
                 logger.warning(f"Reminder attachment {att.file_name} for {assignment.short_code} was not sent: {exc}")
         return first_id
 
-    def format_update_announcement(self, assignment: Assignment, update_reason: str) -> str:
-        course_line = f"{assignment.course_code}"
+    def format_update_announcement(self, assignment: Assignment, changed: set) -> str:
+        """What the class reads when published work changes: the new facts in plain words, nothing about who edited.
+
+        `changed` names the fields that moved: title, course, description, instructions, deadline.
+        """
+        course = assignment.course_code
         if assignment.course_title:
-            course_line += f" – {assignment.course_title}"
+            course += f" – {assignment.course_title}"
+        deadline = assignment.deadline_at
+        due = self.deadline_service.format_deadline_for_display(deadline) if deadline else None
 
-        deadline_str = self.deadline_service.format_deadline_for_display(assignment.deadline_at)
-
-        message = (
-            f"📢 *ASSIGNMENT UPDATE*\n\n"
-            f"*Course:* {course_line}\n"
-            f"*Assignment:* {assignment.title}\n"
-            f"*Update:* {update_reason}\n\n"
-            f"*Current Deadline:* {deadline_str}\n\n"
-            f"Please take note of the change!"
-        )
-        return message.strip()
+        lines = ["📢 *ASSIGNMENT UPDATE*", "", f"*{course}*", assignment.title]
+        if "deadline" in changed:
+            lines += ["", f"The deadline is now *{due}*." if due else "The deadline will be announced."]
+        if "description" in changed:
+            lines += ["", "*What to do:*", assignment.description]
+        if "instructions" in changed and assignment.submission_instructions:
+            lines += ["", f"*How to submit:* {assignment.submission_instructions}"]
+        if "deadline" not in changed and due:
+            lines += ["", f"*Deadline:* {due}"]
+        return "\n".join(lines).strip()
 
     async def publish_assignment(
         self,
