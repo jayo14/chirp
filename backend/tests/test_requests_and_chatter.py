@@ -1,5 +1,5 @@
 """Real chat lines that used to become junk assignments, or got the same "not an assignment" reply four times."""
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, patch
 
 import pytest
 
@@ -94,3 +94,20 @@ def test_years_and_small_words_are_not_course_codes():
     assert find_course_codes("Submit by 2026-12-20 17:00") == []
     assert find_course_codes("NYSC 2023 camp, at 1700 hrs") == []
     assert find_course_codes("CSC 301 and ICT-305 due by 2026") == ["CSC301", "ICT305"]
+
+
+@pytest.mark.asyncio
+async def test_an_admin_forwarding_the_groups_message_does_not_make_a_second_card(chirp, test_session, mock_gateway_client):
+    text = "CSC 301 Week 1-7 assignment, submit by 21 December 2026 5pm"
+    first = await chirp.handle_incoming_message(msg(text, sender=STUDENT, group=True), test_session)
+    group = (await assignments(test_session))[0].target_group_jid
+    forwarded = msg(text, sender=ADMIN)
+
+    from backend.app.services import orchestrator
+    with patch.object(orchestrator, "class_group_for_course", AsyncMock(return_value=group)):
+        second = await chirp.handle_incoming_message(forwarded, test_session)
+
+    assert second["status"] == "duplicate_merged"
+    assert second["assignment_id"] == first["assignment_id"]
+    assert len(await assignments(test_session)) == 1
+    assert first["short_code"] in sent_to(mock_gateway_client, ADMIN)[-1]
