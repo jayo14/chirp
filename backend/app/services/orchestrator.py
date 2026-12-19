@@ -550,6 +550,16 @@ class WhatsAppOrchestrator:
             media_b64 = None
             mime = None
 
+        return await self._new_assignment_from(
+            payload, session, text_content=text_content, source_ts=source_ts, media_b64=media_b64, mime=mime,
+            extracted_doc_text=extracted_doc_text, saved_file_url=saved_file_url, saved_storage_path=saved_storage_path,
+            can_command=can_command, assignment_repo=assignment_repo, admin_repo=admin_repo, notification_repo=notification_repo)
+
+    async def _new_assignment_from(
+        self, payload, session, *, text_content, source_ts, media_b64, mime, extracted_doc_text, saved_file_url,
+        saved_storage_path, can_command, assignment_repo, admin_repo, notification_repo,
+    ) -> dict:
+        """Read one assignment out of `text_content` (and any file) and save it for review."""
         usage = None
         try:
             with ai_usage_scope(session, message_id=payload.messageId) as usage:
