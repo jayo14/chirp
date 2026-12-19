@@ -168,6 +168,7 @@ flowchart TD
 - **WhatsApp Group Monitoring & Private Forwarding:** Listens to class announcements and accepts student/rep private forwards.
 - **Multimodal AI Extraction:** Extracts course code, course title, assignment title, questions, instructions, and deadlines from text, photos of handwritten sheets, and PDFs.
 - **Diagram & Original File Preservation:** Retains source attachments; never discards original academic diagrams.
+- **Course certainty:** every clue (a code in the message, the AI's reading, the group's registered course, what the sender posted lately) carries a probability. Clues for the same course add up. At 80% or more Chirp uses the course; between 35% and 80% it saves the card with the course open and shows its best guess with a percentage; below that it asks. In a private chat the admin is asked "Which course?" and a bare reply such as `csc301` finishes the job. Course codes are matched in any spelling (`CSC 301`, `csc301`, `CSC-301`) when routing to a class.
 - **Human-in-the-Loop Admin Review:** New assignments are queued for administrator verification. Admins approve/reject directly via WhatsApp private chat or REST API. Cards nobody reviews within `PENDING_EXPIRY_HOURS` (default 48, `0` = never; editable in Dashboard → Settings) are rejected automatically and the admins get a one-line summary.
 - **Africa/Lagos Timezone Awareness:** All deadlines and reminders are calculated and formatted in West Africa Time (`Africa/Lagos`).
 - **Automated 24h Deadline Reminders:** Schedules pre-deadline alerts 24 hours prior to submission.
