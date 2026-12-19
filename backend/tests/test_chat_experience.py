@@ -429,7 +429,7 @@ async def test_a_doubtful_guess_is_suggested_on_the_card_not_saved(chirp, test_s
 # ---- one message, several courses --------------------------------------------------------------------------------
 
 TWO_COURSES = ("CSC 301 assignment: solve week 1-3 questions, submit on Thursday. "
-               "ICT 305 assignment: finish the workbook tasks 1-4.")
+               "ICT 305 assignment: finish the workbook tasks 1-4 and submit.")
 
 
 @pytest.mark.asyncio

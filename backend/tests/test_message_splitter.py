@@ -15,12 +15,29 @@ def test_the_bulleted_message_from_the_class_group_splits_in_two():
     assert got["CSC 311"].startswith("For CSC 311") and "Week 1-7" in got["CSC 311"]
 
 
+def test_a_joint_submission_goes_to_both_courses():
+    got = by_course("SEN 301/CSC 309 practical report to be submitted friday. ICT 305 workbook to be submitted monday.")
+    assert set(got) == {"SEN 301", "CSC 309", "ICT 305"} and got["SEN 301"] == got["CSC 309"]
+
+
+def test_only_the_submissions_in_a_timetable_message_become_assignments():
+    got = by_course(
+        "Good morning. Let's not forget that we are having these courses today: ICT 305 practical from 10 to 12 PM. "
+        "SEN 301/CSC 309 practical from 1 to 3 PM. CSC 301 practical from 3 to 5 PM. "
+        "Also, we are submitting ICT 305 practical task 1 to 3, CSC 309 practical task 1 to 7, CSC 301 practical task 1 to 5")
+    assert set(got) == {"ICT 305", "CSC 309", "CSC 301"}, "SEN 301 only has a class time, nothing to hand in"
+    assert "task 1 to 7" in got["CSC 309"] and "from 1 to 3" not in got["CSC 309"]
+
+
+def test_a_pure_timetable_is_not_split():
+    assert split_by_course("Today: ICT 305 practical from 10 to 12 PM. CSC 301 practical from 3 to 5 PM.") == []
+
+
 def test_a_joint_session_goes_to_both_courses_and_repeats_merge():
     got = by_course(
         "Today: ICT 305 practical from 10 to 12 PM. SEN 301/CSC 309 practical from 1 to 3 PM. "
         "Also, we are submitting ICT 305 practical task 1 to 3, CSC 309 practical task 1 to 7")
-    assert set(got) == {"ICT 305", "SEN 301", "CSC 309"}
-    assert "from 1 to 3 PM" in got["SEN 301"] and "from 1 to 3 PM" in got["CSC 309"]
+    assert set(got) == {"ICT 305", "CSC 309"}
     assert "task 1 to 7" in got["CSC 309"] and "task 1 to 3" in got["ICT 305"]
     assert not got["ICT 305"].rstrip().endswith("Also")
 

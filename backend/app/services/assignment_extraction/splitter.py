@@ -12,7 +12,7 @@ import re
 from dataclasses import dataclass
 from typing import Dict, List
 
-from backend.app.services.assignment_extraction.heuristics import _WORK_WORD, course_mentions
+from backend.app.services.assignment_extraction.heuristics import course_mentions
 from backend.app.services.course_resolution import display_code
 
 MIN_COURSES = 2
@@ -20,6 +20,10 @@ MAX_COURSES = 5  # beyond this it is a timetable or notice, not a set of assignm
 
 # Codes joined like "SEN 301/CSC 309", "ICT 305 & CSC 311" or "CSC 301, CSC 302" are one joint piece of work.
 _JOINER = re.compile(r"^\s*(?:/|&|\+|,|and|or)?\s*$", re.I)
+# A piece only counts as work to do when the wording asks for something to be handed in. A timetable line
+# ("ICT 305 practical from 10 to 12") or a notice does not.
+_SUBMIT_WORD = re.compile(r"submi|hand(?:ing)?[\s-]?in\b|turn(?:ing)?[\s-]?in\b|\bdue\b|deadline|upload|send(?:ing)? (?:it )?in\b", re.I)
+
 # Where a piece of text begins: after a line break, a sentence end, a comma, or a bullet dash (not a colon: "CSC 301: see ...").
 _BOUNDARY = re.compile(r"\n|[.!?;]\s+|,\s+|\s[-–•*]\s+|^\s*[-–•*]\s+")
 
@@ -35,12 +39,12 @@ class CourseSegment:
     text: str
 
 
-def _piece_start(text: str, floor: int, mention_start: int) -> int:
-    """Start of the sentence, bullet or list entry that holds the course code at `mention_start`."""
-    last = floor
+def _piece_start(text: str, floor: int, mention_start: int) -> tuple:
+    """(start, via_comma) of the sentence, bullet or list entry that holds the course code at `mention_start`."""
+    last, via_comma = floor, False
     for m in _BOUNDARY.finditer(text, floor, mention_start):
-        last = m.end()
-    return last
+        last, via_comma = m.end(), m.group(0).startswith(",")
+    return last, via_comma
 
 
 def split_by_course(text: str) -> List[CourseSegment]:
@@ -59,23 +63,27 @@ def split_by_course(text: str) -> List[CourseSegment]:
         else:
             groups.append([m])
 
-    starts = []
+    starts, commas = [], []
     floor = 0
     for g in groups:
-        start = _piece_start(text, floor, g[0][1])
+        start, via_comma = _piece_start(text, floor, g[0][1])
         starts.append(start)
+        commas.append(via_comma)
         floor = g[-1][2]
-    pieces = []
+    pieces = []  # (codes, text, asks_to_submit)
+    carries = False  # does the verb of the previous list entry ("we are submitting A, B, C") reach this one?
     for i, g in enumerate(groups):
         end = starts[i + 1] if i + 1 < len(groups) else len(text)
         piece = _TRAILING_CONNECTIVE.sub("", text[starts[i]:end].strip(" \n-–•*,;"))
-        pieces.append(([c for c, _, _ in g], piece))
+        lead = text[starts[i]:g[0][1]]
+        carries = bool(_SUBMIT_WORD.search(lead)) or (commas[i] and carries)
+        pieces.append(([c for c, _, _ in g], piece, bool(_SUBMIT_WORD.search(piece)) or carries))
 
     # Each course gets every piece that mentions it; two pieces for one course become one card.
     per_course: Dict[str, List[str]] = {}
-    for codes, piece in pieces:
-        if not _WORK_WORD.search(piece) or len(_CODE_WORDS.sub(" ", piece).split()) < MIN_WORDS:
-            continue  # a schedule line, a greeting or a bare label, not work
+    for codes, piece, asks in pieces:
+        if not asks or len(_CODE_WORDS.sub(" ", piece).split()) < MIN_WORDS:
+            continue  # a schedule line, a greeting or a bare label: nothing to hand in
         for code in codes:
             if piece not in per_course.setdefault(code, []):
                 per_course[code].append(piece)
