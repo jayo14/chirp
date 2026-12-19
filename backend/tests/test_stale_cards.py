@@ -65,3 +65,23 @@ async def test_reject_many_rejects_every_waiting_card(test_session):
     await test_session.commit()
     assert done == 3
     assert {await status_of(test_session, c) for c in cards} == {AssignmentStatus.REJECTED}
+
+
+@pytest.mark.asyncio
+async def test_scheduler_tick_clears_old_cards_and_tells_admins(test_engine, test_session, mock_gateway_client, monkeypatch):
+    from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+    from backend.app.core.config import settings
+    from backend.app.scheduler.job_runner import SchedulerService
+    from backend.app.services.notifications.notification_service import NotificationService
+
+    monkeypatch.setattr(settings, "INITIAL_ADMIN_JIDS", "2348000000000@s.whatsapp.net")
+    repo = AssignmentRepository(test_session)
+    old, fresh = await make(repo, "CSC301", age_hours=100), await make(repo, "ICT305", age_hours=1)
+    factory = async_sessionmaker(test_engine, class_=AsyncSession, expire_on_commit=False)
+    await SchedulerService(
+        notification_service=NotificationService(gateway_client=mock_gateway_client), session_maker=factory).tick()
+
+    assert await status_of(test_session, old) == AssignmentStatus.REJECTED
+    assert await status_of(test_session, fresh) == AssignmentStatus.PENDING_REVIEW
+    texts = [c[1]["text"] for c in mock_gateway_client.send_text.call_args_list]
+    assert any("Cleared 1 old card" in t for t in texts)
