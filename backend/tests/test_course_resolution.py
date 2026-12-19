@@ -45,3 +45,8 @@ def test_placeholder_courses_are_not_evidence():
 
 def test_display_code():
     assert display_code("csc-301") == "CSC 301"
+
+
+def test_a_department_without_a_number_is_not_a_course():
+    d = decide(text_evidence("The CSC course is no longer available", "CSC", 0.7, False))
+    assert d.code is None and d.action == "ask"

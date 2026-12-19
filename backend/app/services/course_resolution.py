@@ -9,6 +9,7 @@ Every clue is a piece of evidence with a probability that the course is right. C
 
 So a weak guess is never saved as fact, and a strong one never costs the admin a question.
 """
+import re
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 from typing import Dict, Iterable, List, Optional, Tuple
@@ -56,6 +57,14 @@ class CourseDecision:
         return round(self.score * 100)
 
 
+_FULL_CODE = re.compile(r"^[A-Z]{2,4}\d{3,4}$")
+
+
+def is_full_code(code: Optional[str]) -> bool:
+    """"CSC 301" is a course; "CSC" alone (the AI heard only the department) is not."""
+    return bool(_FULL_CODE.match(normalise_course(code)))
+
+
 def display_code(code: str) -> str:
     """"CSC301" -> "CSC 301"."""
     clean = normalise_course(code)
@@ -95,7 +104,7 @@ def text_evidence(text: str, ai_course: Optional[str], ai_confidence: float, has
     found = list(dict.fromkeys(normalise_course(c) for c in find_course_codes(text or "")))
     out = [Evidence(c, EXPLICIT_IN_TEXT if len(found) == 1 else EXPLICIT_AMONG_SEVERAL, "named in the message") for c in found]
     ai = normalise_course(ai_course)
-    if ai and ai != UNKNOWN_COURSE:
+    if ai and ai != UNKNOWN_COURSE and is_full_code(ai):
         if ai in found:
             out.append(Evidence(ai, AI_AGREES_WITH_TEXT, "the AI read the same course"))
         else:
