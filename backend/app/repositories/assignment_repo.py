@@ -57,7 +57,7 @@ class AssignmentRepository:
             )
         )
         result = await self.session.execute(stmt)
-        return result.scalar_one_or_none() is not None
+        return result.first() is not None  # a message can link to several assignments
 
     async def find_recent_pending_from_sender(
         self,

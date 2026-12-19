@@ -476,3 +476,17 @@ async def test_yes_all_publishes_only_the_ready_cards(chirp, test_session, mock_
     by_course = {a.course_code: a.status for a in await assignments(test_session)}
     assert by_course["CSC 301"] == AssignmentStatus.PUBLISHED and by_course["ICT 305"] == AssignmentStatus.PENDING_REVIEW
     assert "still need" in sent_to(mock_gateway_client, ADMIN)[-1]
+
+
+@pytest.mark.asyncio
+async def test_every_piece_links_to_the_real_message_and_a_redelivery_is_skipped(chirp, test_session, mock_gateway_client):
+    from backend.app.models.source import AssignmentSource
+    first = msg(TWO_COURSES)
+    await chirp.handle_incoming_message(first, test_session)
+    test_session.expire_all()
+    rows = (await test_session.execute(select(AssignmentSource).where(AssignmentSource.message_id == first.messageId))).scalars().all()
+    assert len(rows) == 2 and len({r.assignment_id for r in rows}) == 2
+    mock_gateway_client.send_text.reset_mock()
+    again = await chirp.handle_incoming_message(first, test_session)
+    assert again == {"status": "skipped", "reason": "already_processed"}
+    assert not mock_gateway_client.send_text.called

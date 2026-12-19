@@ -32,7 +32,8 @@ class AssignmentSource(Base, UUIDMixin, TimestampMixin):
     source_timestamp = Column(DateTime(timezone=True), nullable=True)
 
     __table_args__ = (
-        UniqueConstraint("message_id", "chat_jid", name="uq_source_message_chat"),
+        # One row per (message, assignment): a message that holds several assignments links to each of them.
+        UniqueConstraint("message_id", "chat_jid", "assignment_id", name="uq_source_message_chat_assignment"),
     )
 
     assignment = relationship("Assignment", back_populates="sources")

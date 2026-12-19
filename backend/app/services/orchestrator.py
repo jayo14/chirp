@@ -580,8 +580,7 @@ class WhatsAppOrchestrator:
                 payload, session, text_content=seg.text, source_ts=source_ts, media_b64=None, mime=None,
                 extracted_doc_text=None, saved_file_url=None, saved_storage_path=None, can_command=can_command,
                 assignment_repo=assignment_repo, admin_repo=admin_repo, notification_repo=notification_repo,
-                forced_course=seg.code, source_message_id=payload.messageId if n == 1 else f"{payload.messageId}#{n}",
-                source_text=None if n == 1 else seg.text, fallback_deadline=whole_deadline)
+                forced_course=seg.code, source_text=None if n == 1 else seg.text, fallback_deadline=whole_deadline)
             if res.get("_reply_pending"):
                 made.append(res)
         logger.info(f"Message {payload.messageId} covered {len(segments)} courses; saved {len(made)} assignments")
@@ -592,13 +591,12 @@ class WhatsAppOrchestrator:
     async def _new_assignment_from(
         self, payload, session, *, text_content, source_ts, media_b64, mime, extracted_doc_text, saved_file_url,
         saved_storage_path, can_command, assignment_repo, admin_repo, notification_repo,
-        forced_course: Optional[str] = None, source_message_id: Optional[str] = None,
+        forced_course: Optional[str] = None,
         source_text: Optional[str] = None, fallback_deadline: Optional[datetime] = None,
     ) -> dict:
         """Read one assignment out of `text_content` (and any file) and save it for review.
 
-        When a message is split by course, `forced_course` fixes the course, `source_message_id` keeps each source row
-        unique, and `fallback_deadline` is the message-wide deadline for a piece that states none.
+        When a message is split by course, `forced_course` fixes the course, `source_text` is that piece's own text, and `fallback_deadline` is the message-wide deadline for a piece that states none.
         """
         usage = None
         try:
@@ -698,7 +696,7 @@ class WhatsAppOrchestrator:
 
         # Record source
         source_record = await assignment_repo.create_source(
-            message_id=source_message_id or payload.messageId,
+            message_id=payload.messageId,
             chat_jid=payload.chatJid,
             sender_jid=payload.senderJid,
             sender_name=payload.senderName,
