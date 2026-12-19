@@ -31,6 +31,7 @@ from backend.app.services.group_directory import group_directory
 from backend.app.services.command_links import bot_number, link
 from backend.app.services.class_routing import class_group_for_course
 from backend.app.services import chat_format
+from backend.app.services.course_resolution import resolve_course
 from backend.app.services.assignment_extraction.heuristics import (
     find_course_codes, has_assignment_substance, heuristic_extract, is_request_for_assignment, looks_like_question,
     normalise_course, worth_classifying, UNKNOWN_COURSE,
@@ -613,6 +614,19 @@ class WhatsAppOrchestrator:
             await session.commit()
             return {"status": "ignored", "reason": "extraction_empty_assignment"}
 
+        # Which course? Weigh every clue (text, AI, the group, what this sender posted lately) by how sure it is.
+        # Sure enough: use it. Only a maybe: leave the course open and let the admin confirm a suggestion.
+        decision = await resolve_course(
+            session, text="\n".join(t for t in (text_content, extracted_doc_text) if t),
+            ai_course=extracted_info.course_code, ai_confidence=extracted_info.confidence,
+            has_file=bool(payload.media), chat_jid=payload.chatJid, is_group=payload.isGroup, sender_jid=payload.senderJid)
+        if decision.action == "use":
+            extracted_info.course_code = decision.code
+        else:
+            extracted_info.course_code = UNKNOWN_COURSE
+        course_hint = None if decision.action == "use" or decision.code is None else {
+            "code": decision.code, "percent": decision.percent, "alternatives": decision.alternatives}
+
         assignment = await assignment_repo.create_assignment(
             course_code=extracted_info.course_code,
             course_title=extracted_info.course_title,
@@ -657,7 +671,10 @@ class WhatsAppOrchestrator:
             assignment_id=assignment.id,
             action="detected",
             actor_jid=payload.senderJid,
-            new_state={"confidence": extracted_info.confidence},
+            new_state={
+                "confidence": extracted_info.confidence,
+                "course": {"action": decision.action, "code": decision.code, "score": decision.score, "why": decision.reasons},
+            },
         )
 
         # Prepare the reminder now; it is held (never sent) until the assignment is approved.
@@ -674,6 +691,7 @@ class WhatsAppOrchestrator:
             "assignment_id": assignment.id,
             "short_code": assignment.short_code,
             "course": assignment.course_code,
+            "course_hint": course_hint,
         }
 
     # ------------------------------------------------------------------------------------------------------
