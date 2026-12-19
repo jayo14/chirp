@@ -7,8 +7,24 @@ import { SendButtonsMessageRequest, SendMediaMessageRequest, SendMessageResponse
 
 const logger = pino({ level: CONFIG.logLevel });
 
+/** The same text to the same chat within this window is one message, however many addresses it was sent to. */
+const DUPLICATE_WINDOW_MS = 20_000;
+
 export class MessageSender {
   private getSocket: () => WASocket | null;
+  private recentSends = new Map<string, number>();
+
+  /**
+   * An admin can be registered under both a phone number and a privacy id (@lid); both resolve to one chat, so every
+   * card and alert arrived twice. True when this exact text already went to this chat a moment ago.
+   */
+  private isDuplicateSend(to: string, text: string, now = Date.now()): boolean {
+    for (const [key, at] of this.recentSends) if (now - at > DUPLICATE_WINDOW_MS) this.recentSends.delete(key);
+    const key = `${to}\u0000${text}`;
+    if (this.recentSends.has(key)) return true;
+    this.recentSends.set(key, now);
+    return false;
+  }
 
   constructor(socketGetter: () => WASocket | null) {
     this.getSocket = socketGetter;
@@ -35,6 +51,10 @@ export class MessageSender {
 
     try {
       const to = resolveRecipient(req.to);
+      if (this.isDuplicateSend(to, req.text)) {
+        logger.info({ to }, 'Skipped duplicate text message');
+        return { success: true };
+      }
       const options: any = {};
       const quoted = this.quotedMessage(socket, to, req.quotedMessageId, req.quotedText);
       if (quoted) options.quoted = quoted;

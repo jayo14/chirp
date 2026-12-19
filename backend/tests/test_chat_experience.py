@@ -356,3 +356,16 @@ async def test_messages_with_a_cue_still_reach_the_ai(chirp, test_session, text)
     chirp.detection_service = spy
     await chirp.handle_incoming_message(msg(text, sender=STUDENT, group=True), test_session)
     spy.detect_assignment_intent.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_admin_can_rename_a_waiting_card_and_set_its_deadline_in_one_sentence(chirp, test_session, mock_gateway_client):
+    await chirp.handle_incoming_message(msg("SEN 301 practical group 14"), test_session)
+    mock_gateway_client.send_text.reset_mock()
+    res = await chirp.handle_incoming_message(msg("Rename it to SEN301 practical workbook submission, tomorrow"), test_session)
+    assert res["status"] == "edited"
+    (assignment,) = await assignments(test_session)
+    assert assignment.title == "SEN301 practical workbook submission"
+    assert assignment.deadline_at is not None and not assignment.deadline_clarification_needed
+    assert "Renamed" in sent_to(mock_gateway_client, ADMIN)[0]
+

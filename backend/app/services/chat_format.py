@@ -211,4 +211,23 @@ def greeting(number: Optional[str], is_super_admin: bool) -> str:
 
 
 def not_an_assignment() -> str:
-    return "🤔 I didn't spot an assignment in that. Send it as text, a photo or a file, or type `/help`."
+    return ("🤔 I didn't spot an assignment in that. Send it as text, a photo or a file, or type `/help`.\n"
+            "To change a card, reply to it with a deadline, `rename it to …`, `yes` or `no`.")
+
+
+def admin_edit_help() -> str:
+    return ("🤔 I'm not sure what to change. Reply to a card with a deadline (`friday 5pm`), "
+            "`rename it to …`, `course CSC 301`, `yes` or `no`.")
+
+
+def edited(assignment: Assignment, what: str, deadlines: DeadlineService) -> str:
+    due = "not set" if _needs_deadline(assignment) else deadlines.format_deadline_friendly(assignment.deadline_at)
+    return (f"✏️ {what}\n*{course_name(assignment)}* · {assignment.title}\n📅 Due: {due}\n"
+            f"Reply *yes* to publish it, or *no* to reject.\nRef: `{assignment.short_code}`")
+
+
+def pick_one(pending: list, limit: int = 5) -> str:
+    rows = [f"• `{a.short_code}` {course_name(a)} · {(a.title or '')[:40]}" for a in pending[:limit]]
+    more = f"\n…and {len(pending) - limit} more (`/pending`)" if len(pending) > limit else ""
+    return (f"You have {len(pending)} assignments waiting, so I need to know which one.\n" + "\n".join(rows) + more +
+            "\nReply directly to its card, or send e.g. `yes KYIKS4`.")

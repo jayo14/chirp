@@ -893,6 +893,65 @@ class WhatsAppOrchestrator:
                         logger.warning(f"Could not tell admin {jid} about the follow-up: {e}")
         return {"status": "merged_followup", "assignment_id": pending.id, "short_code": pending.short_code}
 
+    _RENAME = re.compile(
+        r"^(?:no[,.\s]+)?(?:please\s+|pls\s+)?(?:rename|retitle|re-title|call|title|name)\s+(?:it\s+|this\s+)?(?:to\s+|as\s+)?(.+)$",
+        re.I | re.S)
+    _COURSE = re.compile(
+        r"^(?:no[,.\s]+)?(?:please\s+)?(?:(?:change|set|make)\s+)?(?:the\s+)?course\s+(?:code\s+)?(?:is\s+|to\s+|as\s+)?"
+        r"([A-Za-z]{2,4}\s?-?\d{3,4})\s*$", re.I)
+
+    async def _admin_edit(self, text, quoted_ref, assignment_repo, notification_repo, in_scope, reply, payload) -> Optional[dict]:
+        """"Rename it to ...", "course CSC 301": change the card the admin means. None = not an edit."""
+        rename = self._RENAME.match(text)
+        course = self._COURSE.match(text)
+        if not (rename or course):
+            return None
+        target = await assignment_repo.get_by_short_code(quoted_ref) if quoted_ref else None
+        if target is not None and not in_scope(target):
+            target = None
+        if target is None:
+            pending = [a for a in await assignment_repo.list_pending_reviews() if in_scope(a)]
+            if not pending:
+                return None
+            now = datetime.now(timezone.utc)
+
+            def age(a):
+                created = a.created_at if a.created_at.tzinfo else a.created_at.replace(tzinfo=timezone.utc)
+                return (now - created).total_seconds()
+            # The only card waiting, or the latest one if it is fresh; otherwise guessing could edit the wrong one.
+            if len(pending) == 1 or age(pending[0]) <= 30 * 60:
+                target = pending[0]
+            else:
+                return await reply(chat_format.pick_one(pending), "ambiguous_edit")
+        changes = []
+        if course:
+            code = normalise_course(course.group(1))
+            target.course_code = f"{re.match(r'[A-Z]+', code).group(0)} {code[len(re.match(r'[A-Z]+', code).group(0)):]}"
+            changes.append(f"Course is now {target.course_code}.")
+        else:
+            title = rename.group(1).strip()
+            # "SEN301 practical workbook submission, tomorrow": a trailing time phrase sets the deadline, not the name.
+            head, sep, tail = title.rpartition(",")
+            if sep and head.strip() and len(tail.strip()) <= 30:
+                deadline_utc, _ = self.deadline_service.parse_deadline(tail.strip())
+                if deadline_utc is not None:
+                    title = head.strip()
+                    target.deadline_at = deadline_utc
+                    target.deadline_clarification_needed = False
+                    changes.append("Deadline updated.")
+                    reminder_time = self.deadline_service.calculate_reminder_time(deadline_utc)
+                    if reminder_time and target.target_group_jid:
+                        await notification_repo.replace_reminder(target.id, target.target_group_jid, reminder_time)
+            title = re.sub(r"\s+", " ", title).strip(" .,:;-")[:120]
+            if not title:
+                return None
+            target.title = title
+            changes.insert(0, "Renamed.")
+        await assignment_repo.log_audit(
+            assignment_id=target.id, action="admin_edit", actor_jid=payload.senderJid, new_state={"title": target.title, "course": target.course_code})
+        await assignment_repo.session.flush()
+        return await reply(chat_format.edited(target, " ".join(changes), self.deadline_service), "edited", assignment_id=target.id)
+
     async def _admin_quick_reply(
         self, payload, session, assignment_repo: AssignmentRepository, notification_repo: NotificationRepository,
         class_scope: Optional[set], source_ts,
@@ -914,7 +973,12 @@ class WhatsAppOrchestrator:
             await session.commit()
             return {"status": status, **extra}
 
+        typed_ref = None
+        with_ref = re.fullmatch(r"(\w+)\s+`?([A-Za-z0-9]{6})`?", lowered)
+        if with_ref and (with_ref.group(1) in self._YES or with_ref.group(1) in self._NO):
+            lowered, typed_ref = with_ref.group(1), with_ref.group(2).upper()
         if lowered in self._YES or lowered in self._NO:
+            quoted_ref = typed_ref or quoted_ref
             target = await assignment_repo.get_by_short_code(quoted_ref) if quoted_ref else None
             if target is not None and not in_scope(target):
                 target = None
@@ -923,9 +987,7 @@ class WhatsAppOrchestrator:
                 if not pending:
                     return None  # nothing to approve: let the message be handled normally
                 if len(pending) > 1:
-                    return await reply(
-                        f"You have {len(pending)} assignments waiting, so I need to know which one.\n"
-                        "Reply directly to the card, or use `/pending`.", "ambiguous_quick_reply")
+                    return await reply(chat_format.pick_one(pending), "ambiguous_quick_reply")
                 target = pending[0]
             if lowered in self._YES:
                 needs_deadline = target.deadline_at is None or target.deadline_clarification_needed
@@ -939,6 +1001,10 @@ class WhatsAppOrchestrator:
                     identifier=target.short_code, admin_jid=payload.senderJid,
                     assignment_repo=assignment_repo, reason="Rejected by admin", notification_repo=notification_repo)
             return await reply(note, "quick_approved" if ok and lowered in self._YES else "quick_rejected", assignment_id=target.id)
+
+        edit = await self._admin_edit(text, quoted_ref, assignment_repo, notification_repo, in_scope, reply, payload)
+        if edit is not None:
+            return edit
 
         # A deadline for something still waiting on one.
         if len(text) <= 60 and not find_course_codes(text):

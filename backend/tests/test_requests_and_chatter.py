@@ -81,3 +81,9 @@ async def test_a_request_in_the_group_with_nothing_announced_is_left_alone(chirp
     assert res["status"] == "ignored"
     assert await assignments(test_session) == []
     assert mock_gateway_client.send_text.await_count == 0
+
+
+def test_a_bare_day_with_no_word_about_the_work_is_chatter():
+    deadlines = DeadlineService()
+    assert not has_assignment_substance("Friday me don move sha make Dem no vex", deadlines)
+    assert has_assignment_substance("workbook due friday", deadlines)

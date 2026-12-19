@@ -64,6 +64,13 @@ def is_request_for_assignment(text: str) -> bool:
     return bool(_REQUEST_CUE.search(clean)) and bool(_ASSIGNMENT_WORD.search(clean)) and clean.count("\n") < 2
 
 
+_WORK_WORD = re.compile(
+    r"assign|homework|home.?work|submi|deadline|\bdue\b|project|quiz|\btest\b|exam|exercise|question|report|essay|"
+    r"practical|\blab\b|workbook|work-?book|logbook|log-?book|present|seminar|take.?home|worksheet|tutorial|handout|task|week \d",
+    re.I,
+)
+
+
 def has_assignment_substance(text: str, deadline_service: Optional[DeadlineService] = None) -> bool:
     """True when a text could be an assignment itself: a course code, a deadline, or a real body of text.
 
@@ -75,7 +82,9 @@ def has_assignment_substance(text: str, deadline_service: Optional[DeadlineServi
         return False
     if find_course_codes(clean):
         return True
-    if deadline_service is not None and deadline_service.parse_deadline(clean)[0] is not None:
+    # A bare day or time ("Friday me don move sha") is chatter; it only counts next to a word about the work itself.
+    if (deadline_service is not None and _WORK_WORD.search(clean)
+            and deadline_service.parse_deadline(clean)[0] is not None):
         return True
     lines = [ln for ln in clean.splitlines() if ln.strip()]
     return len(lines) >= 3 or len(clean) > 220
