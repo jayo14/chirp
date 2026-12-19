@@ -240,12 +240,13 @@ class PublishingService:
             deadline = assignment.deadline_at
             if deadline.tzinfo is None:
                 deadline = deadline.replace(tzinfo=timezone.utc)
-            if deadline - datetime.now(timezone.utc) <= timedelta(hours=settings.DEFAULT_REMINDER_HOURS):
-                await notification_repo.cancel_for_assignment(assignment.id)
+            covered = (self.deadline_service.has_time(deadline)
+                       and deadline - datetime.now(timezone.utc) <= timedelta(hours=settings.DEFAULT_REMINDER_HOURS))
+            reminder_time = None if covered else self.deadline_service.calculate_reminder_time(deadline)
+            if reminder_time:
+                # Replaces the reminder prepared while the assignment awaited approval.
+                await notification_repo.replace_reminder(assignment.id, group_jid, reminder_time)
             else:
-                reminder_time = self.deadline_service.calculate_reminder_time(assignment.deadline_at)
-                if reminder_time:
-                    # Replaces the reminder prepared while the assignment awaited approval.
-                    await notification_repo.replace_reminder(assignment.id, group_jid, reminder_time)
+                await notification_repo.cancel_for_assignment(assignment.id)
 
         return True

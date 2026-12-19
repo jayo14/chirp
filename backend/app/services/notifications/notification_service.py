@@ -70,7 +70,7 @@ class NotificationService:
                 if total_secs > 86400:
                     days = total_secs // 86400
                     remaining_str = f" (in {days} days)"
-                elif total_secs > 0:
+                elif total_secs > 0 and self.deadline_service.has_time(assign.deadline_at):
                     hours = total_secs // 3600
                     remaining_str = f" (in {hours} hours)"
                 else:
@@ -121,6 +121,12 @@ class NotificationService:
                 assignment.last_announced_message_id = first_id or assignment.last_announced_message_id
                 assignment.last_announced_at = datetime.now(timezone.utc)
                 await notification_repo.mark_sent(notification.id, datetime.now(timezone.utc))
+                # A date-only deadline gets a second reminder on the morning it is due.
+                deadline = assignment.deadline_at
+                if deadline and not self.deadline_service.has_time(deadline):
+                    following = self.deadline_service.calculate_reminder_time(deadline)
+                    if following:
+                        await notification_repo.replace_reminder(assignment.id, notification.target_jid, following)
                 return True
 
             elif notification.notification_type == NotificationType.WEEKLY_DIGEST:

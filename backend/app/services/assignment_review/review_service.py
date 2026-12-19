@@ -148,6 +148,12 @@ class ReviewService:
         now = datetime.now(timezone.utc)
         if deadline <= now:
             return "⏰ The deadline has already passed, so no reminder will be sent."
+        if not self.deadline_service.has_time(deadline):
+            times = [self.deadline_service.format_deadline_friendly(at)
+                     for at in self.deadline_service.date_only_reminders(deadline) if at > now]
+            if not times:
+                return "📣 Due today, so this announcement is the reminder."
+            return f"⏰ Reminder{'s' if len(times) > 1 else ''} set for {' and '.join(times)}"
         window = timedelta(hours=settings.DEFAULT_REMINDER_HOURS)
         if deadline - now <= window:
             return "📣 Due within 24h, so this announcement is the reminder."
