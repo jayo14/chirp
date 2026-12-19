@@ -11,6 +11,9 @@ from backend.app.repositories.settings_repo import SettingsRepository
 from backend.app.services.notifications.notification_service import NotificationService
 from backend.app.services.ai_usage_context import feature_is_enabled
 from backend.app.services.agent_runner import run_due_workflows
+from backend.app.services import chat_format, runtime_settings
+from backend.app.services.assignment_review.review_service import ReviewService
+from backend.app.repositories.admin_repo import AdminRepository
 
 logger = logging.getLogger(__name__)
 
@@ -55,6 +58,25 @@ class SchedulerService:
 
             await asyncio.sleep(self.interval_seconds)
 
+    async def _expire_stale_cards(self, session, assignment_repo, notification_repo) -> int:
+        hours = await runtime_settings.get(session, "PENDING_EXPIRY_HOURS")
+        if hours <= 0:
+            return 0
+        gateway = self.notification_service.gateway_client
+        review = ReviewService(gateway_client=gateway, deadline_service=self.notification_service.deadline_service)
+        expired = await review.expire_stale(assignment_repo, notification_repo, hours)
+        if not expired:
+            return 0
+        text = chat_format.expired_summary(expired, hours)  # built before the commit, which expires the objects
+        await session.commit()
+        logger.info(f"Expired {len(expired)} cards nobody reviewed within {hours:g}h.")
+        for jid in await AdminRepository(session).get_all_active_admin_jids(settings.admin_jid_list):
+            try:
+                await gateway.send_text(to=jid, text=text)
+            except Exception as e:
+                logger.warning(f"Could not tell admin {jid} about expired cards: {e}")
+        return len(expired)
+
     async def tick(self):
         now_utc = datetime.now(timezone.utc)
         now_local = now_utc.astimezone(self.tz)
@@ -75,6 +97,13 @@ class SchedulerService:
             if overdue_count > 0:
                 logger.info(f"Marked {overdue_count} past-deadline assignments as OVERDUE.")
                 await session.commit()
+
+            # 0c. Reject cards nobody reviewed in time, so junk never piles up behind real ones
+            try:
+                await self._expire_stale_cards(session, assignment_repo, notification_repo)
+            except Exception as e:
+                await session.rollback()
+                logger.error(f"Expiring stale cards failed: {e}", exc_info=True)
 
             # 1. Claim due notifications atomically (commits CLAIMED state so DB locks are released)
             claimed_notifications = await notification_repo.claim_due_notifications(now_utc)
