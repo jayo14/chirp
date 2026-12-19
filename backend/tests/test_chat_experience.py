@@ -380,3 +380,12 @@ async def test_reject_all_command_clears_every_waiting_card(chirp, test_session,
     assert res["status"] == "command_handled"
     assert "Rejected 2" in sent_to(mock_gateway_client, ADMIN)[0]
     assert {a.status for a in await assignments(test_session)} == {AssignmentStatus.REJECTED}
+
+
+@pytest.mark.asyncio
+async def test_plain_reject_all_clears_waiting_cards(chirp, test_session, mock_gateway_client):
+    await chirp.handle_incoming_message(msg("SEN 301 assignment questions."), test_session)
+    await chirp.handle_incoming_message(msg("CSC 301 practical questions."), test_session)
+    res = await chirp.handle_incoming_message(msg("Reject all"), test_session)
+    assert res["status"] == "quick_rejected_all"
+    assert {a.status for a in await assignments(test_session)} == {AssignmentStatus.REJECTED}

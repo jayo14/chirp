@@ -84,6 +84,7 @@ class WhatsAppOrchestrator:
     _GREETING = re.compile(r"^\s*(hi+|hello+|hey+|yo+|hola|sup|good (morning|afternoon|evening)|start|menu|help)\b[\s!.?]*$", re.I)
     _YES = {"yes", "y", "yep", "yeah", "approve", "approved", "ok", "okay", "publish", "confirm", "go ahead", "👍"}
     _NO = {"no", "n", "nope", "reject", "discard", "👎"}
+    _REJECT_ALL = {"reject all", "no all", "clear all", "clear pending", "reject everything", "discard all", "delete all"}
     _ASSIGNMENT_WORDS = re.compile(
         r"assignment|question|problem|project|quiz|test|exercise|homework|submit|submission|deadline|due|attach|take.?home", re.I)
 
@@ -972,6 +973,11 @@ class WhatsAppOrchestrator:
                 raw_caption=payload.caption, source_timestamp=source_ts)
             await session.commit()
             return {"status": status, **extra}
+
+        if lowered in self._REJECT_ALL:
+            reply_text = await self.admin_command_service.reject_all_waiting(
+                payload.senderJid, assignment_repo, notification_repo, class_scope)
+            return await reply(reply_text, "quick_rejected_all")
 
         typed_ref = None
         with_ref = re.fullmatch(r"(\w+)\s+`?([A-Za-z0-9]{6})`?", lowered)
