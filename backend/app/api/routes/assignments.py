@@ -192,17 +192,27 @@ async def approve_assignment(
 ):
     repo = AssignmentRepository(db)
     notif_repo = NotificationRepository(db)
-    success, message = await review_service.approve_assignment(
-        identifier=assignment_id,
-        admin_jid=actor_from_request(request),
-        assignment_repo=repo,
-        notification_repo=notif_repo,
-        notes=body.notes,
-    )
+    actor = actor_from_request(request)
+    try:
+        success, message = await review_service.approve_assignment(
+            identifier=assignment_id,
+            admin_jid=actor,
+            assignment_repo=repo,
+            notification_repo=notif_repo,
+            notes=body.notes,
+        )
+    except Exception as exc:
+        await db.rollback()
+        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=f"Approval failed: {exc}")
     if not success:
+        await db.rollback()
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=message)
-    await record_admin_event(db, actor=actor_from_request(request), action="assignment.approved", entity_type="assignment", entity_id=assignment_id, details={"notes": body.notes} if body.notes else {})
-    await db.commit()
+    try:
+        await record_admin_event(db, actor=actor, action="assignment.approved", entity_type="assignment", entity_id=assignment_id, details={"notes": body.notes} if body.notes else {})
+        await db.commit()
+    except Exception as exc:
+        await db.rollback()
+        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=f"Approval recorded but audit/commit failed: {exc}")
     return {"success": True, "message": message}
 
 
