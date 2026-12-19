@@ -3,6 +3,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.app.core.config import settings
 from backend.app.models.admin_resource import AdminResource
+from backend.app.services.assignment_extraction.heuristics import normalise_course
 
 
 async def class_group_for_course(session: AsyncSession, course_code: str) -> str | None:
@@ -13,11 +14,14 @@ async def class_group_for_course(session: AsyncSession, course_code: str) -> str
             AdminResource.status == "active",
         )
     )).scalars().all()
-    wanted = course_code.strip().casefold()
+    # "CSC 301", "csc301" and "CSC-301" are one course; compare them the same way on both sides.
+    wanted = normalise_course(course_code)
+    if wanted in {"UNKNOWN", "MANUALREVIEW"}:
+        wanted = ""  # a placeholder names no class
     for row in rows:
         data = row.data or {}
-        code = str(data.get("course_code", "")).strip().casefold()
+        code = normalise_course(str(data.get("course_code", "")))
         group_jid = str(data.get("group_jid", "")).strip()
-        if code == wanted and group_jid:
+        if wanted and code == wanted and group_jid:
             return group_jid
     return settings.CLASS_GROUP_JID or None
