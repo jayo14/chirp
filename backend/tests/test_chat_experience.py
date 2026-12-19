@@ -212,7 +212,7 @@ def test_fallback_reads_course_title_and_deadline_without_ai():
 
 
 @pytest.mark.parametrize("text,expected", [
-    ("today", "Today, 11:59 PM"), ("tonight", "Today, 11:59 PM"), ("tomorrow 9am", "Tomorrow, 9:00 AM"),
+    ("today", "Today"), ("tonight", "Today"), ("tomorrow 9am", "Tomorrow, 9:00 AM"),
     ("submit by friday at 3pm", "Friday, 3:00 PM"), ("midnight tomorrow", "Tomorrow, 11:59 PM"),
 ])
 def test_deadline_phrases(text, expected):

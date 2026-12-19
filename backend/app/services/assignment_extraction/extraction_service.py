@@ -47,6 +47,18 @@ class ExtractionService:
             if deadline_utc is not None:
                 extracted.deadline_clarification_needed = False
 
+        # Models like to fill in "17:00" or "00:00". Without a file that could show it, keep only a time the text states.
+        if (deadline_utc is not None and not media_base64
+                and not self.deadline_service.states_time(f"{text}\n{extracted_doc_text or ''}")):
+            deadline_utc = self.deadline_service.date_only(deadline_utc)
+
+        # The other way round: the reader gave only the day although the message states the time.
+        if deadline_utc is not None and not self.deadline_service.has_time(deadline_utc):
+            stated, _ = self.deadline_service.parse_deadline(text)
+            if (stated is not None and self.deadline_service.has_time(stated)
+                    and self.deadline_service.date_only(stated) == deadline_utc):
+                deadline_utc = stated
+
         # If AI or deadline service requires clarification
         needs_clarification = (
             extracted.deadline_clarification_needed or clarification or (deadline_utc is None)

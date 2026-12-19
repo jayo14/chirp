@@ -157,7 +157,8 @@ def heuristic_extract(text: str, deadline_service: DeadlineService) -> Extracted
         description=text or "No text was sent with this assignment.",
         questions=[],
         submission_instructions=None,
-        deadline_iso=deadline_utc.astimezone(deadline_service.tz).strftime("%Y-%m-%d %H:%M") if deadline_utc else None,
+        deadline_iso=deadline_utc.astimezone(deadline_service.tz).strftime(
+            "%Y-%m-%d %H:%M" if deadline_service.has_time(deadline_utc) else "%Y-%m-%d") if deadline_utc else None,
         deadline_clarification_needed=deadline_utc is None,
         confidence=0.4,
         notes_or_warnings="Read without AI (providers unavailable).",
