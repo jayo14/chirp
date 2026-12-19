@@ -569,7 +569,11 @@ class WhatsAppOrchestrator:
         self, payload, session, segments, *, text_content, source_ts, can_command, assignment_repo, admin_repo, notification_repo,
     ) -> dict:
         """Save one assignment per course piece. The message-wide deadline fills in for pieces that state none."""
+        # A deadline that belongs to the whole message ("all due tomorrow") fills in for every piece. Once any piece
+        # states its own, the others are not guessed from it: they ask, so one course's date never lands on another.
         whole_deadline, _ = self.deadline_service.parse_deadline(text_content)
+        if any(self.deadline_service.parse_deadline(seg.text)[0] is not None for seg in segments):
+            whole_deadline = None
         made = []
         for n, seg in enumerate(segments, 1):
             res = await self._new_assignment_from(
