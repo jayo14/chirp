@@ -188,11 +188,12 @@ def admin_help() -> str:
         "Just send or forward an assignment (text, photo or file). I'll handle the rest and ask if I'm unsure about the deadline.\n\n"
         "💬 *Quick replies*\n"
         "• *yes* / *no*: approve or reject\n"
+        "• *reject all*: clear every waiting card\n"
         "• a date such as `friday 5pm`: set a missing deadline\n\n"
         "⌨️ *Commands*\n"
         "• `/pending`: waiting for approval\n"
         "• `/upcoming`: what's coming up\n"
-        "• `/approve ID` · `/reject ID [reason]`\n"
+        "• `/approve ID` · `/reject ID [reason]` · `/reject all`\n"
         "• `/edit ID title=… deadline=…`\n"
         "• `/cancel ID [reason]`"
     )
@@ -231,3 +232,16 @@ def pick_one(pending: list, limit: int = 5) -> str:
     more = f"\n…and {len(pending) - limit} more (`/pending`)" if len(pending) > limit else ""
     return (f"You have {len(pending)} assignments waiting, so I need to know which one.\n" + "\n".join(rows) + more +
             "\nReply directly to its card, or send e.g. `yes KYIKS4`.")
+
+
+def bulk_rejected(count: int) -> str:
+    if count == 0:
+        return "✅ *All clear.* Nothing was waiting for approval."
+    return f"❌ *Rejected {count}* waiting assignment{'s' if count != 1 else ''}. Nothing was sent to the class."
+
+
+def expired_summary(assignments: list, hours: float) -> str:
+    rows = [f"• {course_name(a)} · {(a.title or '')[:40]}" for a in assignments[:8]]
+    more = f"\n…and {len(assignments) - 8} more" if len(assignments) > 8 else ""
+    return (f"🧹 *Cleared {len(assignments)} old card{'s' if len(assignments) != 1 else ''}* nobody reviewed within {hours:g}h.\n"
+            + "\n".join(rows) + more + "\nNothing was sent to the class. Send it again if one was real.")
