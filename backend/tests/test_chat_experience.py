@@ -389,3 +389,38 @@ async def test_plain_reject_all_clears_waiting_cards(chirp, test_session, mock_g
     res = await chirp.handle_incoming_message(msg("Reject all"), test_session)
     assert res["status"] == "quick_rejected_all"
     assert {a.status for a in await assignments(test_session)} == {AssignmentStatus.REJECTED}
+
+
+# ---- which course? ------------------------------------------------------------------------------------------------
+
+@pytest.mark.asyncio
+async def test_admin_is_asked_which_course_then_the_code_publishes_it(chirp, test_session, mock_gateway_client):
+    res = await chirp.handle_incoming_message(msg("Submit the assignment friday 5pm"), test_session)
+    assert res["status"] == "awaiting_course"
+    asked = sent_to(mock_gateway_client, ADMIN)
+    assert len(asked) == 1 and "Which course" in asked[0] and res["short_code"] in asked[0]
+    assert not sent_to(mock_gateway_client, GROUP), "nothing reaches the class before the course is known"
+
+    mock_gateway_client.send_text.reset_mock()
+    done = await chirp.handle_incoming_message(msg("csc301"), test_session)
+    assert done["status"] == "published_for_admin"
+    (assignment,) = await assignments(test_session)
+    assert assignment.course_code == "CSC 301" and assignment.status == AssignmentStatus.PUBLISHED
+
+
+@pytest.mark.asyncio
+async def test_a_groups_only_course_is_used_without_asking(chirp, test_session, mock_gateway_client):
+    from backend.app.models.admin_resource import AdminResource
+    test_session.add(AdminResource(kind="classes", name="CSC 301", status="active",
+                                   data={"course_code": "CSC 301", "group_jid": GROUP}))
+    await test_session.commit()
+    res = await chirp.handle_incoming_message(msg("Submit the assignment friday 5pm", sender=STUDENT, group=True), test_session)
+    assert res["course"] == "CSC 301" and not res["course_hint"]
+
+
+@pytest.mark.asyncio
+async def test_a_doubtful_guess_is_suggested_on_the_card_not_saved(chirp, test_session, mock_gateway_client):
+    res = await chirp.handle_incoming_message(msg("Submit the assignment friday 5pm", sender=STUDENT, group=True), test_session)
+    assert res["course"] == "UNKNOWN"
+    cards = sent_to(mock_gateway_client, ADMIN)
+    assert cards and "Course:" in cards[0] and "not stated" in cards[0]
