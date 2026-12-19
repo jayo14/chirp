@@ -32,6 +32,9 @@ EXPLICIT_AMONG_SEVERAL = 0.50  # it names several: each is a candidate
 AI_AGREES_WITH_TEXT = 0.90     # the AI read the same code the text contains
 AI_ALONE_MAX = 0.70            # the AI named a course the text does not contain
 AI_FROM_FILE_MAX = 0.85        # ... but a photo or file was read, so the text alone proves little
+# The AI's own certainty moves its score between a floor and a ceiling: floor + slope * confidence.
+AI_ALONE_FLOOR, AI_ALONE_SLOPE = 0.40, 0.35
+AI_FILE_FLOOR, AI_FILE_SLOPE = 0.50, 0.40
 GROUP_HAS_ONE_COURSE = 0.80
 GROUP_HAS_MANY = 0.25          # per course, when the group holds several
 SENDER_RECENT = 0.55
@@ -108,8 +111,12 @@ def text_evidence(text: str, ai_course: Optional[str], ai_confidence: float, has
         if ai in found:
             out.append(Evidence(ai, AI_AGREES_WITH_TEXT, "the AI read the same course"))
         else:
-            cap = AI_FROM_FILE_MAX if has_file else AI_ALONE_MAX
-            out.append(Evidence(ai, min(cap, 0.40 + 0.35 * max(0.0, min(ai_confidence, 1.0))), "the AI's reading"))
+            conf = max(0.0, min(ai_confidence, 1.0))
+            if has_file:
+                score, why = min(AI_FROM_FILE_MAX, AI_FILE_FLOOR + AI_FILE_SLOPE * conf), "the AI read it from the file"
+            else:
+                score, why = min(AI_ALONE_MAX, AI_ALONE_FLOOR + AI_ALONE_SLOPE * conf), "the AI's reading"
+            out.append(Evidence(ai, score, why))
     return out
 
 
