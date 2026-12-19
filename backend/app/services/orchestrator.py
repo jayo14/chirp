@@ -31,7 +31,7 @@ from backend.app.services.group_directory import group_directory
 from backend.app.services.command_links import bot_number, link
 from backend.app.services.class_routing import class_group_for_course
 from backend.app.services import chat_format
-from backend.app.services.course_resolution import display_code, known_courses, resolve_course
+from backend.app.services.course_resolution import CourseDecision, display_code, known_courses, resolve_course
 from backend.app.services.assignment_extraction.heuristics import (
     find_course_codes, has_assignment_substance, heuristic_extract, is_request_for_assignment, looks_like_question,
     normalise_course, worth_classifying, UNKNOWN_COURSE,
@@ -558,8 +558,14 @@ class WhatsAppOrchestrator:
     async def _new_assignment_from(
         self, payload, session, *, text_content, source_ts, media_b64, mime, extracted_doc_text, saved_file_url,
         saved_storage_path, can_command, assignment_repo, admin_repo, notification_repo,
+        forced_course: Optional[str] = None, source_message_id: Optional[str] = None,
+        source_text: Optional[str] = None, fallback_deadline: Optional[datetime] = None,
     ) -> dict:
-        """Read one assignment out of `text_content` (and any file) and save it for review."""
+        """Read one assignment out of `text_content` (and any file) and save it for review.
+
+        When a message is split by course, `forced_course` fixes the course, `source_message_id` keeps each source row
+        unique, and `fallback_deadline` is the message-wide deadline for a piece that states none.
+        """
         usage = None
         try:
             with ai_usage_scope(session, message_id=payload.messageId) as usage:
@@ -583,6 +589,9 @@ class WhatsAppOrchestrator:
                 await self._say_not_an_assignment(payload, can_command)
                 await session.commit()
                 return {"status": "ignored", "reason": "ai_unavailable_and_no_assignment_signals"}
+
+        if deadline_utc is None and fallback_deadline is not None:
+            deadline_utc, needs_clarif = fallback_deadline, False
 
         # Duplicate prevention: if this sender just created a pending assignment with the same text,
         # don't duplicate it (WhatsApp redelivers, and admins sometimes re-send the same message).
@@ -626,10 +635,13 @@ class WhatsAppOrchestrator:
 
         # Which course? Weigh every clue (text, AI, the group, what this sender posted lately) by how sure it is.
         # Sure enough: use it. Only a maybe: leave the course open and let the admin confirm a suggestion.
-        decision = await resolve_course(
-            session, text="\n".join(t for t in (text_content, extracted_doc_text) if t),
-            ai_course=extracted_info.course_code, ai_confidence=extracted_info.confidence,
-            has_file=bool(payload.media), chat_jid=payload.chatJid, is_group=payload.isGroup, sender_jid=payload.senderJid)
+        if forced_course:
+            decision = CourseDecision("use", forced_course, 1.0, [], ["the message names this course on its own line"])
+        else:
+            decision = await resolve_course(
+                session, text="\n".join(t for t in (text_content, extracted_doc_text) if t),
+                ai_course=extracted_info.course_code, ai_confidence=extracted_info.confidence,
+                has_file=bool(payload.media), chat_jid=payload.chatJid, is_group=payload.isGroup, sender_jid=payload.senderJid)
         if decision.action == "use":
             extracted_info.course_code = decision.code
         else:
@@ -652,13 +664,13 @@ class WhatsAppOrchestrator:
 
         # Record source
         source_record = await assignment_repo.create_source(
-            message_id=payload.messageId,
+            message_id=source_message_id or payload.messageId,
             chat_jid=payload.chatJid,
             sender_jid=payload.senderJid,
             sender_name=payload.senderName,
             is_group=payload.isGroup,
             is_forwarded=payload.isForwarded,
-            raw_text=payload.text,
+            raw_text=payload.text if source_text is None else source_text,
             raw_caption=payload.caption,
             source_timestamp=source_ts,
             assignment_id=assignment.id,
