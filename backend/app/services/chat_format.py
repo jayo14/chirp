@@ -50,6 +50,9 @@ def _needs_course(assignment: Assignment) -> bool:
     return (assignment.course_code or "").strip().upper() in _UNKNOWN_COURSES
 
 
+needs_course = _needs_course
+
+
 def course_question(hint: Optional[dict]) -> str:
     """One line on a card whose course is not certain: the best guess and how sure Chirp is, or just the question."""
     if hint and hint.get("code"):

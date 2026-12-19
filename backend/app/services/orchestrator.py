@@ -31,7 +31,7 @@ from backend.app.services.group_directory import group_directory
 from backend.app.services.command_links import bot_number, link
 from backend.app.services.class_routing import class_group_for_course
 from backend.app.services import chat_format
-from backend.app.services.course_resolution import resolve_course
+from backend.app.services.course_resolution import display_code, known_courses, resolve_course
 from backend.app.services.assignment_extraction.heuristics import (
     find_course_codes, has_assignment_substance, heuristic_extract, is_request_for_assignment, looks_like_question,
     normalise_course, worth_classifying, UNKNOWN_COURSE,
@@ -807,6 +807,14 @@ class WhatsAppOrchestrator:
         number = await bot_number()
 
         if not payload.isGroup:
+            if chat_format.needs_course(assignment) and await self._is_assignment_admin(
+                    payload, admin_repo, assignment.target_group_jid):
+                # Better one question now than an announcement under the wrong (or no) course.
+                await self.gateway_client.send_text(
+                    to=payload.chatJid,
+                    text=chat_format.ask_course(assignment, result.get("course_hint"), await known_courses(session), needs_deadline=needs_deadline),
+                    quoted_message_id=payload.messageId)
+                return {**result, "status": "awaiting_course"}
             known_groups = {g.get("jid") for g in (await group_directory.groups(self.gateway_client) or [])}
             group_known = assignment.target_group_jid in known_groups
             if group_known and await self._is_assignment_admin(payload, admin_repo, assignment.target_group_jid):
@@ -913,6 +921,33 @@ class WhatsAppOrchestrator:
                         logger.warning(f"Could not tell admin {jid} about the follow-up: {e}")
         return {"status": "merged_followup", "assignment_id": pending.id, "short_code": pending.short_code}
 
+    _COURSE_ONLY = re.compile(r"^(?:it'?s\s+|for\s+|course\s+)?`?([A-Za-z]{2,4}\s?-?\d{3,4})`?[.!]?$", re.I)
+
+    async def _apply_course(self, target, code: str, payload, session, assignment_repo, notification_repo, reply) -> dict:
+        """Set a course the admin confirmed, route the card to that class, and carry on to the next missing step."""
+        target.course_code = display_code(code)
+        group = await class_group_for_course(session, target.course_code)
+        if group:
+            target.target_group_jid = group
+        await assignment_repo.log_audit(
+            assignment_id=target.id, action="course_set", actor_jid=payload.senderJid, new_state={"course": target.course_code})
+        needs_deadline = target.deadline_at is None or target.deadline_clarification_needed
+        if not needs_deadline and target.target_group_jid:
+            reminder_time = self.deadline_service.calculate_reminder_time(target.deadline_at)
+            if reminder_time:
+                await notification_repo.replace_reminder(target.id, target.target_group_jid, reminder_time)
+        await session.flush()
+        if needs_deadline:
+            return await reply(chat_format.ask_deadline(target), "awaiting_deadline", assignment_id=target.id)
+        own = any(src.sender_jid == payload.senderJid and not src.is_group for src in (target.sources or []))
+        if own and target.target_group_jid:
+            ok, note = await self.review_service.approve_assignment(
+                identifier=target.short_code, admin_jid=payload.senderJid,
+                assignment_repo=assignment_repo, notification_repo=notification_repo)
+            return await reply(note, "published_for_admin" if ok else "queued_for_review", assignment_id=target.id)
+        return await reply(chat_format.edited(target, f"Course is now {target.course_code}.", self.deadline_service),
+                           "edited", assignment_id=target.id)
+
     _RENAME = re.compile(
         r"^(?:no[,.\s]+)?(?:please\s+|pls\s+)?(?:rename|retitle|re-title|call|title|name)\s+(?:it\s+|this\s+)?(?:to\s+|as\s+)?(.+)$",
         re.I | re.S)
@@ -945,9 +980,8 @@ class WhatsAppOrchestrator:
                 return await reply(chat_format.pick_one(pending), "ambiguous_edit")
         changes = []
         if course:
-            code = normalise_course(course.group(1))
-            target.course_code = f"{re.match(r'[A-Z]+', code).group(0)} {code[len(re.match(r'[A-Z]+', code).group(0)):]}"
-            changes.append(f"Course is now {target.course_code}.")
+            return await self._apply_course(
+                target, course.group(1), payload, assignment_repo.session, assignment_repo, notification_repo, reply)
         else:
             title = rename.group(1).strip()
             # "SEN301 practical workbook submission, tomorrow": a trailing time phrase sets the deadline, not the name.
@@ -1026,6 +1060,16 @@ class WhatsAppOrchestrator:
                     identifier=target.short_code, admin_jid=payload.senderJid,
                     assignment_repo=assignment_repo, reason="Rejected by admin", notification_repo=notification_repo)
             return await reply(note, "quick_approved" if ok and lowered in self._YES else "quick_rejected", assignment_id=target.id)
+
+        # The answer to "which course?": just the code.
+        answer = self._COURSE_ONLY.match(text)
+        if answer:
+            waiting = [a for a in await assignment_repo.list_pending_reviews() if in_scope(a) and chat_format.needs_course(a)]
+            target = next((a for a in waiting if a.short_code == quoted_ref), None) if quoted_ref else None
+            target = target or (waiting[0] if waiting else None)
+            if target is not None:
+                return await self._apply_course(
+                    target, answer.group(1), payload, session, assignment_repo, notification_repo, reply)
 
         edit = await self._admin_edit(text, quoted_ref, assignment_repo, notification_repo, in_scope, reply, payload)
         if edit is not None:
