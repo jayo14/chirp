@@ -50,10 +50,12 @@ class ReviewService:
         admin_repo: AdminRepository,
         submitter: Optional[str] = None,
         exclude_jids: Sequence[str] = (),
+        course_hint: Optional[dict] = None,
     ) -> int:
         """One review card per admin. Skips whoever sent the assignment (they get their reply instead) and repeats."""
         admin_jids = await admin_repo.get_all_active_admin_jids(settings.admin_jid_list)
-        review_text = self.format_admin_review_notification(assignment, await bot_number(), submitter)
+        review_text = chat_format.review_card(
+            assignment, self.deadline_service, await bot_number(), submitter=submitter, course_hint=course_hint)
         skip = {admin_repo.normalize_jid(j) for j in exclude_jids}
         sent = 0
         for admin_jid in admin_jids:

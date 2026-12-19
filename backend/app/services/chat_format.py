@@ -46,6 +46,17 @@ def _needs_deadline(assignment: Assignment) -> bool:
     return assignment.deadline_at is None or bool(assignment.deadline_clarification_needed)
 
 
+def _needs_course(assignment: Assignment) -> bool:
+    return (assignment.course_code or "").strip().upper() in _UNKNOWN_COURSES
+
+
+def course_question(hint: Optional[dict]) -> str:
+    """One line on a card whose course is not certain: the best guess and how sure Chirp is, or just the question."""
+    if hint and hint.get("code"):
+        return f"❓ *Course:* probably {hint['code']} ({hint['percent']}% sure). Reply with the right code if not."
+    return "❓ *Course:* not stated. Reply with the code, e.g. `CSC 301`."
+
+
 def deadline_hint() -> str:
     return "Reply with the deadline, e.g. `today 5pm`, `tomorrow`, `friday` or `20 Dec`."
 
@@ -56,11 +67,14 @@ def review_card(
     number: Optional[str],
     submitter: Optional[str] = None,
     attachments: Optional[int] = None,
+    course_hint: Optional[dict] = None,
 ) -> str:
     """The one message an admin gets for a new assignment (text-only, with wa.me links as fallback)."""
     lines: List[str] = [f"📥 *New assignment* · {_headline(assignment)}"]
     if submitter:
         lines.append(f"👤 From {submitter}")
+    if _needs_course(assignment):
+        lines.append(course_question(course_hint))
     if _needs_deadline(assignment):
         lines.append("❓ *Due:* not stated")
     else:
@@ -245,3 +259,26 @@ def expired_summary(assignments: list, hours: float) -> str:
     more = f"\n…and {len(assignments) - 8} more" if len(assignments) > 8 else ""
     return (f"🧹 *Cleared {len(assignments)} old card{'s' if len(assignments) != 1 else ''}* nobody reviewed within {hours:g}h.\n"
             + "\n".join(rows) + more + "\nNothing was sent to the class. Send it again if one was real.")
+
+
+def ask_course(assignment: Assignment, hint: Optional[dict], known: Optional[List[str]] = None, needs_deadline: bool = False) -> str:
+    """To the admin who just sent an assignment Chirp cannot place: one question, with the likeliest answers."""
+    snippet = _snippet(assignment, limit=160)
+    options = []
+    if hint and hint.get("code"):
+        options.append(hint["code"])
+        options += [c for c, _ in (hint.get("alternatives") or [])]
+    options += [c for c in (known or []) if c not in options]
+    lines = [f"📝 *Saved* · {_headline(assignment)}", ""] + ([snippet, ""] if snippet else [])
+    if hint and hint.get("code"):
+        lines.append(f"❓ *Which course?* It looks like {hint['code']} ({hint['percent']}% sure), but I won't guess.")
+    else:
+        lines.append("❓ *Which course is this for?*")
+    if options:
+        lines.append("Reply with the code: " + " · ".join(f"`{c}`" for c in options[:5]))
+    else:
+        lines.append("Reply with the code, e.g. `CSC 301`.")
+    if needs_deadline:
+        lines.append("I'll ask for the deadline next.")
+    lines += ["", f"Ref: `{assignment.short_code}`"]
+    return "\n".join(lines)

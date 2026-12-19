@@ -826,7 +826,7 @@ class WhatsAppOrchestrator:
                 # An admin whose class group can't be determined: show the card with interactive buttons,
                 # so they can tap Approve / Reject / Edit instead of typing commands.
                 buttons = chat_format.review_card_buttons(assignment)
-                card_text = chat_format.review_card(assignment, self.deadline_service, number)
+                card_text = chat_format.review_card(assignment, self.deadline_service, number, course_hint=result.get("course_hint"))
                 res = await self.gateway_client.send_buttons(
                     to=payload.chatJid,
                     text=card_text,
@@ -844,7 +844,8 @@ class WhatsAppOrchestrator:
 
         sender_label = payload.senderName or payload.senderJid.partition("@")[0]
         await self.review_service.notify_admins_for_review(
-            assignment=assignment, admin_repo=admin_repo, submitter=sender_label, exclude_jids=[payload.senderJid])
+            assignment=assignment, admin_repo=admin_repo, submitter=sender_label, exclude_jids=[payload.senderJid],
+            course_hint=result.get("course_hint"))
 
         # A student forwarding privately gets a single receipt.
         if not payload.isGroup and not await admin_repo.is_admin(payload.senderJid, settings.admin_jid_list):
