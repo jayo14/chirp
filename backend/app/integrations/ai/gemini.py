@@ -125,6 +125,7 @@ Extracted Document Text (if any):
 
 Do NOT invent missing deadlines, course codes or questions.
 If deadline is missing or ambiguous, set deadline_clarification_needed to true and deadline_iso to null.
+If only a date is given, deadline_iso is YYYY-MM-DD with no time. Never invent a time.
 
 Return ONLY a valid JSON object matching this schema:
 {{
@@ -133,7 +134,7 @@ Return ONLY a valid JSON object matching this schema:
   "assignment_title": "Short descriptive title",
   "description": "General instructions and scope",
   "questions": ["Question 1...", "Question 2..."],
-  "deadline_iso": "YYYY-MM-DD HH:MM or null",
+  "deadline_iso": "YYYY-MM-DD, YYYY-MM-DD HH:MM only if a time is stated, or null",
   "deadline_clarification_needed": true or false,
   "submission_instructions": "e.g. submit hardcopy or portal, or null",
   "confidence": 0.95,

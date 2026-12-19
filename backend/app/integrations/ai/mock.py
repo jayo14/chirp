@@ -122,16 +122,16 @@ class MockAIProvider(AIProvider):
 
         if "tomorrow" in combined_text.lower():
             due = datetime.now(timezone.utc) + timedelta(days=1)
-            deadline_iso = due.strftime("%Y-%m-%d 17:00")
+            deadline_iso = due.strftime("%Y-%m-%d")
         elif "next week" in combined_text.lower():
             due = datetime.now(timezone.utc) + timedelta(days=7)
-            deadline_iso = due.strftime("%Y-%m-%d 17:00")
+            deadline_iso = due.strftime("%Y-%m-%d")
         elif "monday" in combined_text.lower():
             due = datetime.now(timezone.utc) + timedelta(days=5)
-            deadline_iso = due.strftime("%Y-%m-%d 17:00")
+            deadline_iso = due.strftime("%Y-%m-%d")
         elif re.search(r"\b(\d{4}-\d{2}-\d{2})\b", combined_text):
             m = re.search(r"\b(\d{4}-\d{2}-\d{2})\b", combined_text)
-            deadline_iso = f"{m.group(1)} 17:00"
+            deadline_iso = m.group(1)
         else:
             deadline_clarification = True
 

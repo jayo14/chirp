@@ -183,6 +183,7 @@ Return ONLY a JSON object:
             f"Extract assignment details in Africa/Lagos timezone.\n"
             f"Text: {text}\nDocument: {extracted_doc_text or ''}\n"
             "Output ONLY a valid JSON object with fields: course_code, course_title, assignment_title, "
+            "Give deadline_iso as YYYY-MM-DD, adding HH:MM only if the message states a time; never invent one. "
             "description, questions, deadline_iso, deadline_clarification_needed, submission_instructions, "
             "confidence, notes_or_warnings."
         )
