@@ -1,6 +1,7 @@
 """Regression tests for security holes: each one failed before its fix."""
 import asyncio
 from datetime import datetime, timezone
+from unittest.mock import AsyncMock
 
 import pytest
 from fastapi import HTTPException
@@ -130,7 +131,9 @@ async def test_parallel_guesses_cannot_outrun_the_lockout(test_engine):
 
 
 @pytest.mark.asyncio
-async def test_a_flood_from_one_number_is_ignored_but_admins_are_not_limited(test_session, mock_gateway_client):
+async def test_a_flood_from_one_number_is_ignored_but_admins_are_not_limited(test_session, mock_gateway_client, monkeypatch):
+    monkeypatch.setattr(settings, "BOT_PUBLIC_NUMBER", "2349000000000")  # no call to a real gateway for it
+    mock_gateway_client.list_groups = AsyncMock(return_value=[])
     chirp = WhatsAppOrchestrator(gateway_client=mock_gateway_client)
 
     async def send(sender, n):
