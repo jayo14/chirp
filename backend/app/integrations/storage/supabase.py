@@ -3,7 +3,7 @@ import logging
 from typing import Optional, Tuple
 import httpx
 from backend.app.core.config import settings
-from backend.app.integrations.storage.base import StorageProvider
+from backend.app.integrations.storage.base import StorageProvider, safe_filename
 
 logger = logging.getLogger(__name__)
 
@@ -24,7 +24,7 @@ class SupabaseStorageProvider(StorageProvider):
             raise ValueError("Supabase storage is not configured with URL or Service Role Key")
 
         unique_prefix = uuid.uuid4().hex[:12]
-        storage_path = f"{unique_prefix}_{file_name}"
+        storage_path = f"{unique_prefix}_{safe_filename(file_name)}"
         upload_url = f"{self.supabase_url}/storage/v1/object/{self.bucket}/{storage_path}"
 
         headers = {

@@ -10,7 +10,7 @@ from botocore.config import Config
 from botocore.exceptions import ClientError
 
 from backend.app.core.config import settings
-from backend.app.integrations.storage.base import StorageProvider
+from backend.app.integrations.storage.base import StorageProvider, safe_filename
 
 logger = logging.getLogger(__name__)
 
@@ -46,13 +46,6 @@ class S3StorageProvider(StorageProvider):
             config=Config(s3={"addressing_style": "path"}),
         )
 
-    def _sanitize_filename(self, file_name: str) -> str:
-        base = os.path.basename(file_name)
-        cleaned = re.sub(r"[^\w\.-]", "_", base).lstrip(".")
-        if not cleaned or cleaned.replace(".", "") == "":
-            cleaned = "attachment.bin"
-        return cleaned
-
     def _build_public_url(self, key: str) -> str:
         if self.public_base_url:
             return f"{self.public_base_url}/{key}"
@@ -67,7 +60,7 @@ class S3StorageProvider(StorageProvider):
         file_name: str,
         mime_type: str,
     ) -> Tuple[str, str]:
-        safe_name = self._sanitize_filename(file_name)
+        safe_name = safe_filename(file_name)
         key = f"{uuid.uuid4().hex[:12]}_{safe_name}"
 
         put_args = dict(Bucket=self.bucket, Key=key, Body=file_bytes, ContentType=mime_type)

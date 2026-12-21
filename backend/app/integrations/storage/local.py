@@ -3,22 +3,13 @@ import re
 import uuid
 from typing import Tuple, Optional
 from backend.app.core.config import settings
-from backend.app.integrations.storage.base import StorageProvider
+from backend.app.integrations.storage.base import StorageProvider, safe_filename
 
 
 class LocalStorageProvider(StorageProvider):
     def __init__(self, base_dir: str = settings.LOCAL_STORAGE_DIR):
         self.base_dir = os.path.abspath(base_dir)
         os.makedirs(self.base_dir, exist_ok=True)
-
-    def _sanitize_filename(self, file_name: str) -> str:
-        # Extract base name to strip directory components
-        base = os.path.basename(file_name)
-        # Remove non-whitelisted characters
-        cleaned = re.sub(r"[^\w\.-]", "_", base).lstrip(".")
-        if not cleaned or cleaned.replace(".", "") == "":
-            cleaned = "attachment.bin"
-        return cleaned
 
     def _resolve_and_verify_path(self, relative_or_absolute_path: str) -> str:
         if os.path.isabs(relative_or_absolute_path):
@@ -38,7 +29,7 @@ class LocalStorageProvider(StorageProvider):
         file_name: str,
         mime_type: str,
     ) -> Tuple[str, str]:
-        safe_name = self._sanitize_filename(file_name)
+        safe_name = safe_filename(file_name)
         unique_prefix = uuid.uuid4().hex[:12]
         file_basename = f"{unique_prefix}_{safe_name}"
         full_path = self._resolve_and_verify_path(file_basename)

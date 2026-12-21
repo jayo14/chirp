@@ -6,6 +6,7 @@ from httpx import ASGITransport, AsyncClient
 
 from backend.app.core.config import settings
 from backend.app.core.database import get_db
+from backend.app.integrations.storage.base import safe_filename
 from backend.app.main import app
 from backend.app.models.admin import Administrator
 from backend.app.models.assignment import Assignment, AssignmentStatus
@@ -39,3 +40,10 @@ def test_calendar_text_cannot_add_lines_to_the_feed():
     assert lines.count("BEGIN:VEVENT") == 1
     assert not any("\r" in line or "\n" in line for line in lines)
     assert not any(line.startswith("ATTENDEE") for line in lines)
+
+
+@pytest.mark.parametrize("name", ["x/../../other/evil.sh", "..\\..\\evil", "a?x=1#b.pdf", "é" * 400 + ".pdf", "..", ""])
+def test_sender_file_names_stay_one_short_segment(name):
+    cleaned = safe_filename(name)
+    assert cleaned and "/" not in cleaned and "\\" not in cleaned and not cleaned.startswith(".")
+    assert "?" not in cleaned and "#" not in cleaned and len(cleaned.encode()) <= 140
