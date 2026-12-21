@@ -3,12 +3,16 @@ from datetime import datetime, timedelta, timezone
 from itertools import count
 
 import pytest
+from httpx import ASGITransport, AsyncClient
 
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from backend.app.core import database
 from backend.app.core.config import settings
+from backend.app.core.database import get_db
 from backend.app.integrations.whatsapp_gateway import WhatsAppGatewayClient
+from backend.app.main import app
+from backend.app.models.admin import Administrator
 from backend.app.models.assignment import Assignment, AssignmentStatus
 from backend.app.models.notification import NotificationStatus, NotificationType, ScheduledNotification
 from backend.app.repositories.assignment_repo import AssignmentRepository
@@ -152,3 +156,27 @@ async def test_private_chat_still_works_while_only_a_group_is_paused(test_sessio
     chirp = WhatsAppOrchestrator(gateway_client=mock_gateway_client)
     result = await chirp.handle_incoming_message(_message("/assignments"), test_session)
     assert result.get("reason") != "maintenance"
+
+
+@pytest.mark.asyncio
+async def test_api_switches_maintenance_and_only_a_super_admin_can_pause_everything(test_session):
+    async def override_db():
+        yield test_session
+
+    app.dependency_overrides[get_db] = override_db
+    test_session.add(Administrator(phone_or_jid="adm@s.whatsapp.net", name="Adm", role="admin"))
+    await test_session.commit()
+    key = {"X-Admin-API-Key": settings.ADMIN_API_KEY}
+    admin = {**key, "X-Admin-Actor": "Adm"}
+    try:
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+            url = "/api/v1/admin/maintenance"
+            assert (await client.get(url)).status_code in (401, 403)
+            assert (await client.put(f"{url}/all", json={"paused": True}, headers=admin)).status_code == 403
+            res = await client.put(f"{url}/groups/{GROUP}", json={"paused": True}, headers=admin)
+            assert res.json() == {"all": False, "groups": [GROUP]}
+            assert (await client.put(f"{url}/groups/not-a-group", json={"paused": True}, headers=admin)).status_code == 422
+            res = await client.put(f"{url}/all", json={"paused": True}, headers=key)
+            assert res.json()["all"] is True
+    finally:
+        app.dependency_overrides.clear()

@@ -3,7 +3,7 @@ from datetime import datetime, timedelta, timezone
 import json
 import time
 from urllib.parse import urlsplit
-from fastapi import APIRouter, Depends, HTTPException, status, Query, Request
+from fastapi import APIRouter, Depends, HTTPException, status, Path, Query, Request
 from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import String, select, desc, func, union_all, literal, or_
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -32,6 +32,7 @@ from backend.app.services.error_redaction import redact_error
 from backend.app.integrations.ai.factory import build_ai_provider
 from backend.app.services.rate_limit_service import configured_rate_limit
 from backend.app.services.ai_usage_context import feature_is_enabled
+from backend.app.services import maintenance
 
 router = APIRouter(
     prefix="/api/v1/admin",
@@ -243,6 +244,37 @@ async def whatsapp_groups(refresh: bool = False, db: AsyncSession = Depends(get_
             "suggested_signup": suggestion,
         })
     return {"items": items}
+
+
+class MaintenanceRequest(BaseModel):
+    paused: bool
+
+
+async def _switch_maintenance(db: AsyncSession, request: Request, paused: bool, group_jid: Optional[str] = None) -> dict:
+    await maintenance.set_paused(db, paused, group_jid)
+    await record_admin_event(db, actor=actor_from_request(request), action="maintenance.paused" if paused else "maintenance.resumed",
+        entity_type="maintenance", entity_id=group_jid or "all")
+    await db.commit()
+    return await maintenance.state(db)
+
+
+@router.get("/maintenance")
+async def get_maintenance(db: AsyncSession = Depends(get_db)):
+    return await maintenance.state(db)
+
+
+@router.put("/maintenance/all", dependencies=[Depends(require_role("super_admin"))])
+async def set_global_maintenance(body: MaintenanceRequest, request: Request, db: AsyncSession = Depends(get_db)):
+    return await _switch_maintenance(db, request, body.paused)
+
+
+@router.put("/maintenance/groups/{group_jid}", dependencies=[Depends(require_role("admin"))])
+async def set_group_maintenance(
+    request: Request, body: MaintenanceRequest,
+    group_jid: str = Path(max_length=64, pattern=r"^[0-9-]+@g\.us$"),
+    db: AsyncSession = Depends(get_db),
+):
+    return await _switch_maintenance(db, request, body.paused, group_jid)
 
 
 @router.post("/whatsapp/reconnect", dependencies=[Depends(require_role("admin"))])
