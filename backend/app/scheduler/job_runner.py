@@ -11,7 +11,7 @@ from backend.app.repositories.settings_repo import SettingsRepository
 from backend.app.services.notifications.notification_service import NotificationService
 from backend.app.services.ai_usage_context import feature_is_enabled
 from backend.app.services.agent_runner import run_due_workflows
-from backend.app.services import chat_format, runtime_settings
+from backend.app.services import chat_format, maintenance, runtime_settings
 from backend.app.services.assignment_review.review_service import ReviewService
 from backend.app.repositories.admin_repo import AdminRepository
 
@@ -59,6 +59,8 @@ class SchedulerService:
             await asyncio.sleep(self.interval_seconds)
 
     async def _expire_stale_cards(self, session, assignment_repo, notification_repo) -> int:
+        if await maintenance.is_paused(session):
+            return 0  # admins cannot answer cards on WhatsApp now, so none should lapse
         hours = await runtime_settings.get(session, "PENDING_EXPIRY_HOURS")
         if hours <= 0:
             return 0
@@ -125,7 +127,7 @@ class SchedulerService:
 
             # 2b. Scheduled ChirpAgent workflows (failures are recorded on the run, never abort the tick)
             try:
-                if await run_due_workflows(session, now_utc):
+                if not await maintenance.is_paused(session) and await run_due_workflows(session, now_utc):
                     await session.commit()
             except Exception as e:
                 await session.rollback()
