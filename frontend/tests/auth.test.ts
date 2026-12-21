@@ -78,3 +78,13 @@ test('redirect targets stay inside the dashboard', () => {
   assert.equal(auth.safeRedirectPath('/\\evil.com'), '/dashboard');
   assert.equal(auth.safeRedirectPath('/login'), '/dashboard');
 });
+
+test('a signed-out session is not trusted again when the backend goes down', async () => {
+  const token = 'f'.repeat(43);
+  live.add(token);
+  assert.ok(await auth.sessionUser(token));
+  await auth.endSession(token);
+  down = true;
+  assert.equal(await auth.sessionUser(token), null);
+  down = false;
+});

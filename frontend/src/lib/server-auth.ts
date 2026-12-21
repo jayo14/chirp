@@ -98,6 +98,7 @@ export async function endSession(token: string | undefined): Promise<void> {
   if (!token) return;
   await sessions.logout(token);
   cache.delete(token);
+  lastKnownUser.delete(token); // or a signed-out token would still be trusted while the backend is unreachable
 }
 
 /** Same-origin check for state-changing requests (CSRF defence in depth on top of SameSite). */
