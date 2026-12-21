@@ -156,15 +156,15 @@ async def test_a_session_in_use_is_extended_and_an_idle_one_is_not(test_session)
     row.expires_at = utc_now() + timedelta(hours=1)  # under half the idle window left
     await test_session.commit()
     assert await users.resolve_session(test_session, token) is not None
-    test_session.expire_all()
-    assert row.expires_at - utc_now() > timedelta(hours=7), "use renews the session"
+    await test_session.refresh(row)
+    assert row.expires_at.replace(tzinfo=utc_now().tzinfo) - utc_now() > timedelta(hours=7), "use renews the session"
 
     row.created_at = utc_now() - timedelta(days=31)  # past the absolute limit: renewal is capped, not endless
     row.expires_at = utc_now() + timedelta(minutes=30)
     await test_session.commit()
     assert await users.resolve_session(test_session, token) is not None
-    test_session.expire_all()
-    assert row.expires_at - utc_now() <= timedelta(minutes=30)
+    await test_session.refresh(row)
+    assert row.expires_at.replace(tzinfo=utc_now().tzinfo) - utc_now() <= timedelta(minutes=30)
 
     row.expires_at = utc_now() - timedelta(seconds=1)  # an expired session stays expired
     await test_session.commit()
