@@ -2,6 +2,7 @@ import asyncio
 import re
 import logging
 import time
+from collections import deque
 from datetime import datetime, timedelta, timezone
 from typing import Dict, Optional
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -84,6 +85,7 @@ class WhatsAppOrchestrator:
         self._burst_locks: Dict[str, asyncio.Lock] = {}
         self._chatter_replied: Dict[str, float] = {}
         self._maintenance_told: Dict[str, float] = {}
+        self._recent_messages: Dict[str, deque] = {}
 
     _GREETING = re.compile(r"^\s*(hi+|hello+|hey+|yo+|hola|sup|good (morning|afternoon|evening)|start|menu|help)\b[\s!.?]*$", re.I)
     _YES = {"yes", "y", "yep", "yeah", "approve", "approved", "ok", "okay", "publish", "confirm", "go ahead", "👍"}
@@ -104,6 +106,20 @@ class WhatsAppOrchestrator:
         return asking and bool(cls._ASK_WORDS.search(clean)) and bool(re.search(r"assignment|homework|deadline|due|submit|submission|question|project|test|quiz", clean, re.I))
 
     _NOTICE_GAP_SECONDS = 600
+    # Generous enough for an album of photos; far below what a script sends.
+    _FLOOD_LIMIT = 30
+    _FLOOD_WINDOW_SECONDS = 600
+
+    def _is_flooding(self, payload: IncomingWhatsAppWebhook) -> bool:
+        now = time.monotonic()
+        cutoff = now - self._FLOOD_WINDOW_SECONDS
+        if len(self._recent_messages) > 500:
+            self._recent_messages = {k: v for k, v in self._recent_messages.items() if v[-1] > cutoff}
+        times = self._recent_messages.setdefault(payload.senderJid, deque(maxlen=self._FLOOD_LIMIT + 1))
+        while times and times[0] <= cutoff:
+            times.popleft()
+        times.append(now)
+        return len(times) > self._FLOOD_LIMIT
 
     async def _is_for_chirp(self, payload: IncomingWhatsAppWebhook) -> bool:
         """In a group, only a command, a mention, a reply to Chirp or a question Chirp would answer counts."""
@@ -202,6 +218,11 @@ class WhatsAppOrchestrator:
                 f"(configured target: {settings.CLASS_GROUP_JID})"
             )
             return {"status": "ignored", "reason": "unmonitored_group"}
+
+        # 1c. A flood from one person must not run up AI costs or bury admins in cards.
+        if self._is_flooding(payload) and not await admin_repo.is_admin(payload.senderJid, settings.admin_jid_list):
+            logger.warning(f"Ignoring message {payload.messageId}: its sender is sending too fast")
+            return {"status": "ignored", "reason": "sender_rate_limited"}
 
         # 2. Convert timestamp
         source_ts = datetime.fromtimestamp(payload.timestamp, tz=timezone.utc)

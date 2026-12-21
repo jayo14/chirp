@@ -15,6 +15,8 @@ from backend.app.main import app
 from backend.app.models.admin import Administrator
 from backend.app.models.assignment import Assignment, AssignmentStatus
 from backend.app.services.calendar_service import CalendarService
+from backend.app.services.orchestrator import WhatsAppOrchestrator
+from backend.app.schemas.webhook import IncomingWhatsAppWebhook
 from backend.app.services import auth_guard_service as guard
 from backend.app.services import class_signup_service as signups
 
@@ -125,3 +127,20 @@ async def test_parallel_guesses_cannot_outrun_the_lockout(test_engine):
 
     codes = await asyncio.gather(*(guess() for _ in range(12)))
     assert codes.count(401) == guard.MAX_FREE_ATTEMPTS and codes.count(429) == 12 - guard.MAX_FREE_ATTEMPTS
+
+
+@pytest.mark.asyncio
+async def test_a_flood_from_one_number_is_ignored_but_admins_are_not_limited(test_session, mock_gateway_client):
+    chirp = WhatsAppOrchestrator(gateway_client=mock_gateway_client)
+
+    async def send(sender, n):
+        return await chirp.handle_incoming_message(IncomingWhatsAppWebhook(
+            messageId=f"{sender}-{n}", chatJid=sender, senderJid=sender, isGroup=False, timestamp=1, text="/help"), test_session)
+
+    stranger, admin = "2348099999999@s.whatsapp.net", "2348000000000@s.whatsapp.net"
+    results = [await send(stranger, n) for n in range(chirp._FLOOD_LIMIT + 2)]
+    assert results[chirp._FLOOD_LIMIT - 1].get("reason") != "sender_rate_limited"
+    assert results[-1]["reason"] == "sender_rate_limited"
+    for n in range(chirp._FLOOD_LIMIT + 2):
+        result = await send(admin, n)
+    assert result.get("reason") != "sender_rate_limited"
