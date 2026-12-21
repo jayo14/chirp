@@ -146,6 +146,10 @@ def queued(assignment: Assignment) -> str:
     return f"✅ *Approved* · {_headline(assignment)}\nIt's queued and will reach the class group shortly.\nRef: `{assignment.short_code}`"
 
 
+def held(assignment: Assignment) -> str:
+    return f"✅ *Approved* · {_headline(assignment)}\nThe class group is paused for maintenance. It will be posted when the pause is lifted.\nRef: `{assignment.short_code}`"
+
+
 def rejected(assignment: Assignment) -> str:
     return f"❌ *Rejected* · {_headline(assignment)}\nNothing was sent to the class.\nRef: `{assignment.short_code}`"
 

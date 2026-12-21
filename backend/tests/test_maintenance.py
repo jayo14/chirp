@@ -1,11 +1,17 @@
 """Maintenance switches: nothing goes out to a paused chat, and people are told why."""
+from datetime import datetime, timedelta, timezone
+
 import pytest
 
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from backend.app.core import database
 from backend.app.integrations.whatsapp_gateway import WhatsAppGatewayClient
+from backend.app.models.notification import NotificationStatus, NotificationType, ScheduledNotification
+from backend.app.repositories.assignment_repo import AssignmentRepository
+from backend.app.repositories.notification_repo import NotificationRepository
 from backend.app.services import maintenance
+from backend.app.services.notifications.notification_service import NotificationService
 
 GROUP = "120363000000000001@g.us"
 OTHER = "120363000000000002@g.us"
@@ -55,3 +61,28 @@ async def test_gateway_client_sends_nothing_to_a_paused_group(switches):
     # Another chat, and the notice itself, still try the gateway (nothing listens here, so they just fail).
     assert "paused" not in await client.send_text(to=OTHER, text="hi")
     assert "paused" not in await client.send_text(to=GROUP, text="notice", during_maintenance=True)
+
+
+async def _due(session, kind, **extra):
+    row = ScheduledNotification(
+        notification_type=kind, target_jid=GROUP, status=NotificationStatus.CLAIMED,
+        scheduled_for=datetime.now(timezone.utc), **extra)
+    session.add(row)
+    await session.commit()
+    return row
+
+
+@pytest.mark.asyncio
+async def test_scheduled_messages_wait_without_using_a_retry(test_session, mock_gateway_client):
+    await maintenance.set_paused(test_session, True, GROUP)
+    row = await _due(test_session, NotificationType.ASSIGNMENT_UPDATE, payload={"text": "moved"})
+    service = NotificationService(gateway_client=mock_gateway_client)
+    repos = NotificationRepository(test_session), AssignmentRepository(test_session)
+
+    assert await service.execute_notification(row, *repos) is False
+    assert (row.status, row.retry_count) == (NotificationStatus.PENDING, 0)
+    mock_gateway_client.send_text.assert_not_called()
+
+    await maintenance.set_paused(test_session, False, GROUP)
+    assert await service.execute_notification(row, *repos) is True
+    mock_gateway_client.send_text.assert_called_once()

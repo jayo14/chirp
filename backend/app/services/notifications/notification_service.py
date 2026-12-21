@@ -9,8 +9,11 @@ from backend.app.services.deadline_management.deadline_service import DeadlineSe
 from backend.app.repositories.assignment_repo import AssignmentRepository
 from backend.app.repositories.notification_repo import NotificationRepository
 from backend.app.services.assignment_publishing.publishing_service import PublishingService
+from backend.app.services import maintenance
 
 logger = logging.getLogger(__name__)
+
+HOLD_RECHECK = timedelta(minutes=1)
 
 
 class NotificationService:
@@ -96,6 +99,13 @@ class NotificationService:
         assignment_repo: AssignmentRepository,
     ) -> bool:
         try:
+            if await maintenance.is_paused(notification_repo.session, notification.target_jid):
+                # Held, not failed: no retry is used up and it goes out once the switch is lifted.
+                notification.status = NotificationStatus.PENDING
+                notification.scheduled_for = datetime.now(timezone.utc) + HOLD_RECHECK
+                await notification_repo.session.flush()
+                return False
+
             if notification.notification_type == NotificationType.REMINDER_24H:
                 if not notification.assignment_id:
                     await notification_repo.mark_failed(notification.id, "Missing assignment ID for reminder")

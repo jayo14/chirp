@@ -15,6 +15,7 @@ from backend.app.services.notifications.notification_service import Notification
 from backend.app.services.deadline_management.deadline_service import DeadlineService
 from backend.app.services import chat_format
 from backend.app.services.command_links import bot_number, link
+from backend.app.services import maintenance
 
 logger = logging.getLogger(__name__)
 
@@ -136,6 +137,8 @@ class ReviewService:
             )
             if executed:
                 return True, chat_format.published(assignment, self.deadline_service, self._reminder_note(assignment))
+            if await maintenance.is_paused(assignment_repo.session, outbox_event.target_jid):
+                return True, chat_format.held(assignment)
             return True, chat_format.queued(assignment)
         except Exception as e:
             logger.warning(f"Immediate publication outbox dispatch deferred: {str(e)}")
