@@ -1,4 +1,5 @@
 """Dashboard sign-in. Public by design: the credentials are the authentication. Guessing is rate-limited."""
+import asyncio
 from typing import Optional
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Request
@@ -34,8 +35,18 @@ async def current_user(authorization: Optional[str] = Header(None), db: AsyncSes
     return user
 
 
+# One attempt at a time: parallel guesses cannot all pass the lockout check before any failure is recorded,
+# and a flood cannot run many memory-hard password hashes at once. (In-process: run a single backend worker.)
+_login_lock = asyncio.Lock()
+
+
 @router.post("/login")
 async def login(body: LoginRequest, db: AsyncSession = Depends(get_db)):
+    async with _login_lock:
+        return await _attempt_login(body, db)
+
+
+async def _attempt_login(body: LoginRequest, db: AsyncSession) -> dict:
     keys = [f"email:{users.normalize_email(body.email)[:254]}"] + ([f"ip:{body.client_ip}"] if body.client_ip else [])
     wait = await guard.lockout_seconds(db, keys)
     if wait > 0:

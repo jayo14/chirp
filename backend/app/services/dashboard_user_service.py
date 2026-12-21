@@ -1,3 +1,4 @@
+import asyncio
 import hashlib
 import secrets
 from datetime import datetime, timedelta
@@ -22,7 +23,8 @@ async def get_by_email(db: AsyncSession, email: str) -> Optional[DashboardUser]:
 async def authenticate(db: AsyncSession, email: str, password: str) -> Optional[DashboardUser]:
     """Return the user when email and password match an active account, else None."""
     user = await get_by_email(db, email)
-    valid = verify_password(password, user.password_hash if user else DUMMY_HASH)
+    # Off the event loop: hashing takes long enough to stall every other request.
+    valid = await asyncio.to_thread(verify_password, password, user.password_hash if user else DUMMY_HASH)
     if user is None or not valid or not user.is_active:
         return None
     user.last_login_at = utc_now()

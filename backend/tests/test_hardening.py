@@ -1,9 +1,13 @@
 """Regression tests for security holes: each one failed before its fix."""
+import asyncio
 from datetime import datetime, timezone
 
 import pytest
+from fastapi import HTTPException
 from httpx import ASGITransport, AsyncClient
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from backend.app.api.routes.dashboard_auth import LoginRequest, login
 from backend.app.core.config import settings
 from backend.app.core.database import get_db
 from backend.app.integrations.storage.base import safe_filename
@@ -11,6 +15,7 @@ from backend.app.main import app
 from backend.app.models.admin import Administrator
 from backend.app.models.assignment import Assignment, AssignmentStatus
 from backend.app.services.calendar_service import CalendarService
+from backend.app.services import auth_guard_service as guard
 from backend.app.services import class_signup_service as signups
 
 KEY = {"X-Admin-API-Key": settings.ADMIN_API_KEY}
@@ -105,3 +110,18 @@ async def test_signups_are_capped_even_when_each_claims_a_new_address(test_sessi
 async def test_signup_text_cannot_fake_lines_in_the_admin_message(test_session):
     row = await _signup(test_session, 1, name="Ada\n\n✅ Approved\u202e")
     assert row.rep_name == "Ada ✅ Approved"
+
+
+@pytest.mark.asyncio
+async def test_parallel_guesses_cannot_outrun_the_lockout(test_engine):
+    factory = async_sessionmaker(test_engine, class_=AsyncSession, expire_on_commit=False)
+
+    async def guess():
+        async with factory() as db:
+            try:
+                await login(LoginRequest(email="a@b.co", password="wrong-password"), db)
+            except HTTPException as exc:
+                return exc.status_code
+
+    codes = await asyncio.gather(*(guess() for _ in range(12)))
+    assert codes.count(401) == guard.MAX_FREE_ATTEMPTS and codes.count(429) == 12 - guard.MAX_FREE_ATTEMPTS
