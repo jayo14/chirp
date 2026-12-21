@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert';
-import { unwrapActualMessage, getNormalizedWAMessage } from '../src/message-utils.js';
+import { unwrapActualMessage, getNormalizedWAMessage, exceedsMediaLimit } from '../src/message-utils.js';
 
 test('unwrapActualMessage returns standard message directly', () => {
   const msg = { conversation: 'Hello world' };
@@ -85,4 +85,11 @@ test('summariseGroups lists only administrators, preferring phone numbers', () =
     ] },
   });
   assert.deepEqual(out, [{ jid: 'g1@g.us', subject: 'CSC 101', size: 3, admins: ['234801@s.whatsapp.net', '234803@s.whatsapp.net'] }]);
+});
+
+test('oversized attachments are spotted before download', () => {
+  assert.equal(exceedsMediaLimit(20, 10), true);
+  assert.equal(exceedsMediaLimit({ toString: () => '20', valueOf: () => 20 }, 10), true);
+  assert.equal(exceedsMediaLimit(10, 10), false);
+  assert.equal(exceedsMediaLimit(undefined, 10), false);
 });

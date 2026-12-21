@@ -77,3 +77,8 @@ export function summariseGroups(groups: Record<string, any>): GroupSummary[] {
     return { jid: String(g.id), subject: String(g.subject ?? ''), size: participants.length, admins };
   });
 }
+
+/** WhatsApp declares a file's size (a number or a Long) before it is downloaded. */
+export function exceedsMediaLimit(declared: unknown, limit: number): boolean {
+  return declared != null && Number(declared) > limit;
+}

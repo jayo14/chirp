@@ -2,7 +2,7 @@ import { downloadMediaMessage, WAMessage } from '@whiskeysockets/baileys';
 import pino from 'pino';
 import { CONFIG } from './config.js';
 import { IncomingMediaAttachment } from './types.js';
-import { unwrapActualMessage, getNormalizedWAMessage } from './message-utils.js';
+import { unwrapActualMessage, getNormalizedWAMessage, exceedsMediaLimit } from './message-utils.js';
 
 const logger = pino({ level: CONFIG.logLevel });
 
@@ -17,6 +17,12 @@ export async function extractMediaFromMessage(
     const isDocument = !!message.documentMessage;
 
     if (!isImage && !isDocument) {
+      return null;
+    }
+
+    const declared = message.imageMessage?.fileLength ?? message.documentMessage?.fileLength;
+    if (exceedsMediaLimit(declared, CONFIG.maxMediaBytes)) {
+      logger.warn({ messageId: msg.key.id, size: Number(declared) }, 'Attachment too large; not downloaded');
       return null;
     }
 

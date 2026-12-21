@@ -22,4 +22,6 @@ export const CONFIG = {
   // The backend may wait on AI retries and vision calls; a short timeout makes the gateway re-send duplicates.
   webhookTimeoutMs: parseInt(process.env.WEBHOOK_TIMEOUT_MS || '120000', 10),
   logLevel: process.env.LOG_LEVEL || 'info',
+  // Larger attachments are not downloaded: they would exhaust a small server and the backend refuses them.
+  maxMediaBytes: parseInt(process.env.MAX_MEDIA_BYTES || String(15 * 1024 * 1024), 10),
 };
