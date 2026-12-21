@@ -9,6 +9,7 @@ import { Card } from '@/components/ui/card';
 import { Empty } from '@/components/ui/empty';
 import { Input } from '@/components/ui/input';
 import { Skeleton } from '@/components/ui/skeleton';
+import { GroupMaintenanceSwitch } from '@/components/people/maintenance';
 import { backend } from '@/lib/api';
 import { FRESH } from '@/lib/query-client';
 import { formatPhone, type WaGroup } from '@/lib/people';
@@ -89,6 +90,7 @@ export function GroupsPanel({ onServe }: { onServe: (group: WaGroup) => void }) 
                 <p className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground"><ShieldCheck className="size-3.5" />Group admins</p>
                 {g.admins.length ? <AdminChips admins={g.admins} /> : <p className="text-xs text-muted-foreground">WhatsApp did not list any admins.</p>}
               </div>
+              {g.monitored && <div className="mt-auto"><GroupMaintenanceSwitch jid={g.jid} name={g.subject || 'this group'} /></div>}
               {!g.monitored && (
                 <div className="mt-auto flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3">
                   {g.suggested_signup ? <p className="text-xs text-chirp-forest">Matches the sign-up “{g.suggested_signup.class_name}” by {g.suggested_signup.rep_name}</p> : <span className="text-xs text-muted-foreground">Chirp ignores this group</span>}
