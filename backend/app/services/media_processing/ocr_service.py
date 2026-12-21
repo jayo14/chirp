@@ -19,6 +19,7 @@ logger = logging.getLogger(__name__)
 
 MAX_SIDE = 3000
 MIN_SIDE = 1200
+MAX_INPUT_PIXELS = 40_000_000  # a small file can declare a huge picture that fills memory when decoded
 
 
 @dataclass
@@ -74,6 +75,8 @@ def parse_tsv(tsv: str) -> OCRResult:
 def prepare_image(image_bytes: bytes) -> bytes:
     """Grayscale, normalise contrast and scale to a size Tesseract reads well."""
     with Image.open(io.BytesIO(image_bytes)) as img:
+        if img.width * img.height > MAX_INPUT_PIXELS:
+            raise ValueError("Image is too large to read")
         img = ImageOps.exif_transpose(img)
         img = ImageOps.autocontrast(img.convert("L"))
         longest = max(img.size)

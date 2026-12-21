@@ -18,6 +18,12 @@ logger = logging.getLogger(__name__)
 MAX_RENDER_PAGES = 3
 MIN_DIGITAL_TEXT_CHARS = 100
 MAX_TEXT_EXTRACT_CHARS = 50000
+MAX_RENDER_PIXELS = 12_000_000  # an A4 page at scale 2 is about 2 million
+
+
+def render_scale(width: float, height: float) -> float:
+    """Scale 2 for legibility, less for a page declared so large that rendering it would exhaust memory."""
+    return min(2.0, (MAX_RENDER_PIXELS / max(width * height, 1)) ** 0.5)
 
 
 class MediaProcessingResult:
@@ -118,7 +124,7 @@ class MediaService:
                     for page_idx in range(num_pages):
                         page = pdf_doc[page_idx]
                         # Render at scale 2.0 (approx 144 DPI) for clear legibility of equations and handwriting
-                        pil_img = page.render(scale=2.0).to_pil()
+                        pil_img = page.render(scale=render_scale(*page.get_size())).to_pil()
                         img_buf = io.BytesIO()
                         pil_img.save(img_buf, format="JPEG", quality=85)
                         rendered_bytes.append(img_buf.getvalue())

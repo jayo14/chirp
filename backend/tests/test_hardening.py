@@ -1,11 +1,13 @@
 """Regression tests for security holes: each one failed before its fix."""
 import asyncio
+import io
 from datetime import datetime, timezone
 from unittest.mock import AsyncMock
 
 import pytest
 from fastapi import HTTPException
 from httpx import ASGITransport, AsyncClient
+from PIL import Image
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from backend.app.api.routes.dashboard_auth import LoginRequest, login
@@ -16,6 +18,8 @@ from backend.app.main import app
 from backend.app.models.admin import Administrator
 from backend.app.models.assignment import Assignment, AssignmentStatus
 from backend.app.services.calendar_service import CalendarService
+from backend.app.services.media_processing.media_service import MAX_RENDER_PIXELS, render_scale
+from backend.app.services.media_processing.ocr_service import prepare_image
 from backend.app.services.orchestrator import WhatsAppOrchestrator
 from backend.app.schemas.webhook import IncomingWhatsAppWebhook
 from backend.app.services import auth_guard_service as guard
@@ -147,3 +151,13 @@ async def test_a_flood_from_one_number_is_ignored_but_admins_are_not_limited(tes
     for n in range(chirp._FLOOD_LIMIT + 2):
         result = await send(admin, n)
     assert result.get("reason") != "sender_rate_limited"
+
+
+def test_huge_pages_and_pictures_are_not_decoded_at_full_size():
+    scale = render_scale(14400, 14400)  # the largest page a PDF can declare
+    assert (14400 * scale) ** 2 <= MAX_RENDER_PIXELS * 1.01
+    assert render_scale(595, 842) == 2.0
+    buffer = io.BytesIO()
+    Image.new("1", (8000, 6000)).save(buffer, format="PNG")
+    with pytest.raises(ValueError):
+        prepare_image(buffer.getvalue())
