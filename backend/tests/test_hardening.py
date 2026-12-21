@@ -76,3 +76,12 @@ async def test_oversized_bodies_are_refused_with_or_without_a_declared_length(cl
     async with client:
         assert (await client.post("/api/v1/auth/login", content=b"x" * (3 * 1024 * 1024))).status_code == 413
         assert (await client.post("/api/v1/auth/login", content=chunked())).status_code == 413
+
+
+@pytest.mark.asyncio
+async def test_non_ascii_credentials_are_refused_not_crashed_on(client):
+    bad = "clé".encode("latin-1")
+    async with client:
+        assert (await client.get("/api/v1/admin/pending", headers={"X-Admin-API-Key": bad})).status_code == 403
+        res = await client.post("/api/v1/webhook/whatsapp", json={}, headers={"X-Gateway-Secret": bad})
+    assert res.status_code == 401

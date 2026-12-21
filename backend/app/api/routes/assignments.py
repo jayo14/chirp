@@ -1,3 +1,4 @@
+import logging
 from typing import List, Optional
 from datetime import datetime, timezone
 from fastapi import APIRouter, Depends, HTTPException, Query, status, Request
@@ -19,6 +20,8 @@ from backend.app.services.calendar_service import CalendarService
 from backend.app.api.pagination import page_result
 from backend.app.services.admin_audit_service import actor_from_request, record_admin_event
 from fastapi.responses import Response
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(
     prefix="/api/v1/assignments",
@@ -203,7 +206,8 @@ async def approve_assignment(
         )
     except Exception as exc:
         await db.rollback()
-        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=f"Approval failed: {exc}")
+        logger.exception(f"Approval of {assignment_id} failed: {type(exc).__name__}")
+        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail="Approval failed. Try again.")
     if not success:
         await db.rollback()
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=message)

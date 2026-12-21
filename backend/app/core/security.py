@@ -7,12 +7,15 @@ from backend.app.core.database import get_db
 from backend.app.core.config import settings
 
 
+def _matches(supplied: str, expected: str) -> bool:
+    """Constant-time comparison. ``compare_digest`` raises on non-ASCII text, so compare bytes."""
+    return secrets.compare_digest(supplied.encode(), expected.encode())
+
+
 async def verify_gateway_secret(
     x_gateway_secret: Optional[str] = Header(None, description="Secret shared between WhatsApp Gateway and Backend")
 ) -> str:
-    if not x_gateway_secret or not secrets.compare_digest(
-        x_gateway_secret, settings.WHATSAPP_GATEWAY_SECRET
-    ):
+    if not x_gateway_secret or not _matches(x_gateway_secret, settings.WHATSAPP_GATEWAY_SECRET):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid or missing X-Gateway-Secret header",
@@ -34,7 +37,7 @@ async def verify_admin_auth(
 
     bearer = authorization[7:].strip() if authorization and authorization.lower().startswith("bearer ") else None
     api_key = x_admin_api_key or bearer
-    if api_key and secrets.compare_digest(api_key, settings.ADMIN_API_KEY):
+    if api_key and _matches(api_key, settings.ADMIN_API_KEY):
         return api_key
     if bearer:
         user = await dashboard_user_service.resolve_session(db, bearer)
