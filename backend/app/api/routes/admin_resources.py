@@ -1,5 +1,6 @@
 import csv
 import io
+import json
 import re
 from datetime import datetime, timedelta, timezone
 from typing import Any, Optional
@@ -463,7 +464,7 @@ async def export_audit_logs(search: Optional[str] = None, action: Optional[str] 
     def safe_cell(value: Any) -> Any:
         if isinstance(value, (dict, list)):
             value = json.dumps(value, ensure_ascii=False, default=str)
-        if isinstance(value, str) and value.startswith(("=", "+", "-", "@")):
+        if isinstance(value, str) and value.startswith(("=", "+", "-", "@", "\t", "\r")):
             return "'" + value
         return value
     for row in rows:
