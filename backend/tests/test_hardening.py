@@ -58,3 +58,10 @@ async def test_moderator_cannot_read_the_pairing_code_or_link_a_group(client, te
         assert (await client.get("/api/v1/admin/whatsapp-pairing", headers=mod)).status_code == 403
         res = await client.post("/api/v1/admin/class-signups/x/link", json={"group_jid": "1-2@g.us"}, headers=mod)
     assert res.status_code == 403
+
+
+@pytest.mark.asyncio
+async def test_api_description_is_not_published(client):
+    async with client:
+        for path in ("/docs", "/redoc", "/openapi.json"):
+            assert (await client.get(path)).status_code == 404

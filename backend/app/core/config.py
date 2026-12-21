@@ -22,6 +22,7 @@ class Settings(BaseSettings):
     BACKEND_SECRET_KEY: str = "chirp-insecure-secret-key-change-in-production"
     ADMIN_API_KEY: str = "chirp-admin-secret-key-change-in-production"
     CORS_ORIGINS: str = "*"
+    ENABLE_API_DOCS: bool = False  # /docs and /openapi.json describe every endpoint to whoever asks
 
     # Gateway
     WHATSAPP_GATEWAY_URL: str = "http://localhost:3000"

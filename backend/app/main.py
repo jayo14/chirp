@@ -44,6 +44,9 @@ app = FastAPI(
     description="Intelligent WhatsApp-based academic assignment assistant for university classes",
     version="1.0.0",
     lifespan=lifespan,
+    docs_url="/docs" if settings.ENABLE_API_DOCS else None,
+    redoc_url="/redoc" if settings.ENABLE_API_DOCS else None,
+    openapi_url="/openapi.json" if settings.ENABLE_API_DOCS else None,
 )
 
 cors_origins = settings.cors_origin_list
