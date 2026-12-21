@@ -3,8 +3,11 @@ import base64
 from typing import Optional, Dict, Any
 import httpx
 from backend.app.core.config import settings
+from backend.app.services import maintenance
 
 logger = logging.getLogger(__name__)
+
+_PAUSED = {"success": False, "paused": True, "error": "Chirp is in maintenance mode"}
 
 
 class WhatsAppGatewayClient:
@@ -27,7 +30,11 @@ class WhatsAppGatewayClient:
         quoted_message_id: Optional[str] = None,
         quoted_text: Optional[str] = None,
         mentions: Optional[list] = None,
+        during_maintenance: bool = False,
     ) -> Dict[str, Any]:
+        """``during_maintenance`` is only for the maintenance notice, which must reach a paused chat."""
+        if not during_maintenance and await maintenance.blocks_sending(to):
+            return dict(_PAUSED)
         url = f"{self.base_url}/send/text"
         payload = {
             "to": to,
@@ -57,6 +64,8 @@ class WhatsAppGatewayClient:
 
         Each button dict has ``id`` (payload sent back when tapped) and ``text`` (label shown to the user).
         """
+        if await maintenance.blocks_sending(to):
+            return dict(_PAUSED)
         url = f"{self.base_url}/send/buttons"
         payload = {
             "to": to,
@@ -84,6 +93,8 @@ class WhatsAppGatewayClient:
         caption: Optional[str] = None,
         quoted_message_id: Optional[str] = None,
     ) -> Dict[str, Any]:
+        if await maintenance.blocks_sending(to):
+            return dict(_PAUSED)
         url = f"{self.base_url}/send/media"
         payload = {
             "to": to,
