@@ -14,6 +14,7 @@ from backend.app.services import maintenance
 logger = logging.getLogger(__name__)
 
 HOLD_RECHECK = timedelta(minutes=1)
+HELD = "held_for_maintenance"
 
 
 class NotificationService:
@@ -103,6 +104,7 @@ class NotificationService:
                 # Held, not failed: no retry is used up and it goes out once the switch is lifted.
                 notification.status = NotificationStatus.PENDING
                 notification.scheduled_for = datetime.now(timezone.utc) + HOLD_RECHECK
+                notification.payload = {**(notification.payload or {}), HELD: True}
                 await notification_repo.session.flush()
                 return False
 
@@ -114,6 +116,15 @@ class NotificationService:
                 assignment = await assignment_repo.get_by_id(notification.assignment_id)
                 if not assignment or assignment.status in [AssignmentStatus.CANCELLED, AssignmentStatus.REJECTED]:
                     await notification_repo.cancel_for_assignment(notification.assignment_id)
+                    return False
+
+                deadline = assignment.deadline_at
+                if deadline and deadline.tzinfo is None:
+                    deadline = deadline.replace(tzinfo=timezone.utc)
+                if (notification.payload or {}).get(HELD) and deadline and deadline <= datetime.now(timezone.utc):
+                    # The pause outlasted the deadline: a reminder now would only confuse the class.
+                    notification.status = NotificationStatus.CANCELLED
+                    await notification_repo.session.flush()
                     return False
 
                 if assignment.status in [AssignmentStatus.PENDING_REVIEW, AssignmentStatus.DETECTED, AssignmentStatus.APPROVED]:

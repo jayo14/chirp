@@ -7,6 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from backend.app.core import database
 from backend.app.integrations.whatsapp_gateway import WhatsAppGatewayClient
+from backend.app.models.assignment import Assignment, AssignmentStatus
 from backend.app.models.notification import NotificationStatus, NotificationType, ScheduledNotification
 from backend.app.repositories.assignment_repo import AssignmentRepository
 from backend.app.repositories.notification_repo import NotificationRepository
@@ -86,3 +87,22 @@ async def test_scheduled_messages_wait_without_using_a_retry(test_session, mock_
     await maintenance.set_paused(test_session, False, GROUP)
     assert await service.execute_notification(row, *repos) is True
     mock_gateway_client.send_text.assert_called_once()
+
+
+@pytest.mark.asyncio
+async def test_a_held_reminder_is_dropped_once_its_deadline_has_passed(test_session, mock_gateway_client):
+    assignment = Assignment(
+        course_code="SEN301", title="Problem set", description="Answer all", status=AssignmentStatus.PUBLISHED,
+        deadline_at=datetime.now(timezone.utc) - timedelta(hours=1))
+    test_session.add(assignment)
+    await test_session.commit()
+    await maintenance.set_paused(test_session, True)
+    row = await _due(test_session, NotificationType.REMINDER_24H, assignment_id=assignment.id)
+    service = NotificationService(gateway_client=mock_gateway_client)
+    repos = NotificationRepository(test_session), AssignmentRepository(test_session)
+
+    await service.execute_notification(row, *repos)
+    await maintenance.set_paused(test_session, False)
+    assert await service.execute_notification(row, *repos) is False
+    assert row.status == NotificationStatus.CANCELLED
+    mock_gateway_client.send_text.assert_not_called()
