@@ -47,6 +47,17 @@ Chirp uses a modular clean architecture with two independent services:
 
 ---
 
+## 🛠️ Maintenance mode
+
+In the dashboard, under **Users & Classes**:
+
+- **Maintenance mode** (super admin) stops Chirp everywhere.
+- The switch on a group's card under **WhatsApp groups** (admin) pauses that group only.
+
+While paused, Chirp sends nothing to the chat and does not read or save messages from it, so anything posted then has to be forwarded again afterwards. Someone who messages Chirp gets a short "under maintenance" notice, at most once every 10 minutes per chat; in a group only when they address Chirp. Scheduled reminders and announcements are held and sent after the pause, except reminders whose deadline has passed.
+
+---
+
 ## 🗺️ Deployed infrastructure
 
 Chirp is split across three platforms. Supabase holds all data, the VPS runs the two always-on services, and Vercel serves the dashboard.
