@@ -1,6 +1,7 @@
 import asyncio
 import re
 import logging
+import time
 from datetime import datetime, timedelta, timezone
 from typing import Dict, Optional
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -24,7 +25,7 @@ from backend.app.services.admin_commands.command_service import AdminCommandServ
 from backend.app.services.student_commands.student_command_service import StudentCommandService
 from backend.app.integrations.whatsapp_gateway import WhatsAppGatewayClient
 from backend.app.core.exceptions import AIExtractionException
-from backend.app.services import ai_alerts, ai_errors, runtime_settings
+from backend.app.services import ai_alerts, ai_errors, maintenance, runtime_settings
 from backend.app.services.ai_usage_context import ai_usage_scope, feature_is_enabled, record_ai_provider_call
 from backend.app.services import class_signup_service
 from backend.app.services.group_directory import group_directory
@@ -82,6 +83,7 @@ class WhatsAppOrchestrator:
         # their first message created. (In-process: run a single backend worker.)
         self._burst_locks: Dict[str, asyncio.Lock] = {}
         self._chatter_replied: Dict[str, float] = {}
+        self._maintenance_told: Dict[str, float] = {}
 
     _GREETING = re.compile(r"^\s*(hi+|hello+|hey+|yo+|hola|sup|good (morning|afternoon|evening)|start|menu|help)\b[\s!.?]*$", re.I)
     _YES = {"yes", "y", "yep", "yeah", "approve", "approved", "ok", "okay", "publish", "confirm", "go ahead", "👍"}
@@ -100,6 +102,34 @@ class WhatsAppOrchestrator:
             return False
         asking = "?" in clean or bool(re.search(r"\b(anyone|who has|please (send|resend|repost)|drop|share)\b", clean, re.I))
         return asking and bool(cls._ASK_WORDS.search(clean)) and bool(re.search(r"assignment|homework|deadline|due|submit|submission|question|project|test|quiz", clean, re.I))
+
+    _NOTICE_GAP_SECONDS = 600
+
+    async def _is_for_chirp(self, payload: IncomingWhatsAppWebhook) -> bool:
+        """In a group, only a command, a mention, a reply to Chirp or a question Chirp would answer counts."""
+        text = payload.full_text
+        if text.startswith("/") or re.search(r"\bchirp\b", text, re.I):
+            return True
+        if self._asks_about_assignment(text) or is_request_for_assignment(text):
+            return True
+        number = await bot_number()
+        if not number:
+            return False
+        quoted = payload.quotedMessage
+        return f"@{number}" in text or bool(quoted and quoted.senderJid.split("@")[0].split(":")[0] == number)
+
+    async def _say_under_maintenance(self, payload: IncomingWhatsAppWebhook) -> None:
+        """The maintenance notice, at most once per chat every few minutes."""
+        if payload.isGroup and not await self._is_for_chirp(payload):
+            return
+        now = time.monotonic()
+        last = self._maintenance_told.get(payload.chatJid)
+        if last is not None and now - last < self._NOTICE_GAP_SECONDS:
+            return
+        self._maintenance_told[payload.chatJid] = now
+        await self.gateway_client.send_text(
+            to=payload.chatJid, text=maintenance.NOTICE, quoted_message_id=payload.messageId,
+            during_maintenance=True)
 
     async def handle_incoming_message(
         self,
@@ -147,6 +177,11 @@ class WhatsAppOrchestrator:
             for row in class_rows
             if (row.data or {}).get("group_jid")
         )
+        # 1b. Maintenance: nothing is read or saved. People who are talking to Chirp are told why.
+        if (not payload.isGroup or payload.chatJid in monitored_groups) and await maintenance.is_paused(session, payload.chatJid):
+            await self._say_under_maintenance(payload)
+            return {"status": "ignored", "reason": "maintenance"}
+
         if payload.isGroup and payload.chatJid not in monitored_groups:
             code = class_signup_service.match_link_code(payload.full_text)
             if code:  # a course rep linking a new group with their sign-up code

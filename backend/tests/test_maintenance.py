@@ -1,22 +1,27 @@
 """Maintenance switches: nothing goes out to a paused chat, and people are told why."""
 from datetime import datetime, timedelta, timezone
+from itertools import count
 
 import pytest
 
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from backend.app.core import database
+from backend.app.core.config import settings
 from backend.app.integrations.whatsapp_gateway import WhatsAppGatewayClient
 from backend.app.models.assignment import Assignment, AssignmentStatus
 from backend.app.models.notification import NotificationStatus, NotificationType, ScheduledNotification
 from backend.app.repositories.assignment_repo import AssignmentRepository
 from backend.app.repositories.notification_repo import NotificationRepository
+from backend.app.schemas.webhook import IncomingWhatsAppWebhook
 from backend.app.services import maintenance
 from backend.app.services.notifications.notification_service import NotificationService
+from backend.app.services.orchestrator import WhatsAppOrchestrator
 
 GROUP = "120363000000000001@g.us"
 OTHER = "120363000000000002@g.us"
 PERSON = "2348099999999@s.whatsapp.net"
+_ids = count()
 
 
 @pytest.mark.asyncio
@@ -106,3 +111,44 @@ async def test_a_held_reminder_is_dropped_once_its_deadline_has_passed(test_sess
     assert await service.execute_notification(row, *repos) is False
     assert row.status == NotificationStatus.CANCELLED
     mock_gateway_client.send_text.assert_not_called()
+
+
+def _message(text, *, chat=PERSON, group=False):
+    return IncomingWhatsAppWebhook(
+        messageId=f"m-{next(_ids)}", chatJid=chat, senderJid=PERSON, isGroup=group,
+        timestamp=int(datetime.now(timezone.utc).timestamp()), text=text)
+
+
+@pytest.mark.asyncio
+async def test_private_message_gets_the_notice_once(test_session, mock_gateway_client):
+    await maintenance.set_paused(test_session, True)
+    chirp = WhatsAppOrchestrator(gateway_client=mock_gateway_client)
+
+    for text in ("hello", "are you there?"):
+        result = await chirp.handle_incoming_message(_message(text), test_session)
+        assert result["reason"] == "maintenance"
+
+    mock_gateway_client.send_text.assert_called_once()
+    assert mock_gateway_client.send_text.call_args.kwargs["text"] == maintenance.NOTICE
+    assert mock_gateway_client.send_text.call_args.kwargs["during_maintenance"]
+
+
+@pytest.mark.asyncio
+async def test_paused_group_is_only_answered_when_someone_addresses_chirp(test_session, mock_gateway_client):
+    group = settings.CLASS_GROUP_JID
+    await maintenance.set_paused(test_session, True, group)
+    chirp = WhatsAppOrchestrator(gateway_client=mock_gateway_client)
+
+    await chirp.handle_incoming_message(_message("who dey go lunch", chat=group, group=True), test_session)
+    mock_gateway_client.send_text.assert_not_called()
+
+    await chirp.handle_incoming_message(_message("Chirp, what is due?", chat=group, group=True), test_session)
+    mock_gateway_client.send_text.assert_called_once()
+
+
+@pytest.mark.asyncio
+async def test_private_chat_still_works_while_only_a_group_is_paused(test_session, mock_gateway_client):
+    await maintenance.set_paused(test_session, True, GROUP)
+    chirp = WhatsAppOrchestrator(gateway_client=mock_gateway_client)
+    result = await chirp.handle_incoming_message(_message("/assignments"), test_session)
+    assert result.get("reason") != "maintenance"
