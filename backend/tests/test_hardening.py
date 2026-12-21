@@ -11,6 +11,7 @@ from backend.app.main import app
 from backend.app.models.admin import Administrator
 from backend.app.models.assignment import Assignment, AssignmentStatus
 from backend.app.services.calendar_service import CalendarService
+from backend.app.services import class_signup_service as signups
 
 KEY = {"X-Admin-API-Key": settings.ADMIN_API_KEY}
 
@@ -85,3 +86,22 @@ async def test_non_ascii_credentials_are_refused_not_crashed_on(client):
         assert (await client.get("/api/v1/admin/pending", headers={"X-Admin-API-Key": bad})).status_code == 403
         res = await client.post("/api/v1/webhook/whatsapp", json={}, headers={"X-Gateway-Secret": bad})
     assert res.status_code == 401
+
+
+async def _signup(db, n, name="Ada"):
+    return (await signups.create_signup(db, rep_name=name, whatsapp_number=f"23480{n:08d}", email=None, school="LASU",
+                                        class_name="CS 300", class_size=None, client_ip=f"10.0.{n}.1"))[0]
+
+
+@pytest.mark.asyncio
+async def test_signups_are_capped_even_when_each_claims_a_new_address(test_session):
+    for n in range(signups.MAX_SIGNUPS_PER_HOUR):
+        await _signup(test_session, n)
+    with pytest.raises(signups.SignupError):
+        await _signup(test_session, 999)
+
+
+@pytest.mark.asyncio
+async def test_signup_text_cannot_fake_lines_in_the_admin_message(test_session):
+    row = await _signup(test_session, 1, name="Ada\n\n✅ Approved\u202e")
+    assert row.rep_name == "Ada ✅ Approved"

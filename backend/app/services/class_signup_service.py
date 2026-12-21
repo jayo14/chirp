@@ -18,6 +18,8 @@ CODE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"  # no look-alikes (0/O, 1/I/L)
 CODE_TTL = timedelta(days=7)
 MAX_SIGNUPS_PER_IP_PER_HOUR = 5
 MAX_OPEN_SIGNUPS_PER_PHONE = 3
+# The per-connection limit trusts an address the caller can invent, and every sign-up messages the admins on WhatsApp.
+MAX_SIGNUPS_PER_HOUR = 30
 LINK_PATTERN = re.compile(r"^\s*/?link\s+(CHIRP-[A-Z0-9]{6})\s*$", re.IGNORECASE)
 
 
@@ -27,6 +29,11 @@ class SignupError(ValueError):
 
 def _sha(value: str) -> str:
     return hashlib.sha256(value.encode()).hexdigest()
+
+
+def _one_line(value: str) -> str:
+    """Public input ends up in admin chats: no line breaks or invisible characters to fake extra lines with."""
+    return " ".join("".join(c if c.isprintable() else " " for c in value).split())
 
 
 def normalize_phone(raw: str) -> str:
@@ -52,6 +59,10 @@ async def create_signup(
     phone = normalize_phone(whatsapp_number)
     ip_hash = _sha(f"ip:{client_ip}") if client_ip else None
     now = utc_now()
+    total = (await db.execute(select(func.count()).select_from(ClassSignup).where(
+        ClassSignup.created_at > now - timedelta(hours=1)))).scalar_one()
+    if total >= MAX_SIGNUPS_PER_HOUR:
+        raise SignupError("Chirp is getting a lot of sign-ups right now. Please try again in an hour.")
     if ip_hash:
         recent = (await db.execute(select(func.count()).select_from(ClassSignup).where(
             ClassSignup.ip_hash == ip_hash, ClassSignup.created_at > now - timedelta(hours=1)))).scalar_one()
@@ -70,8 +81,8 @@ async def create_signup(
         raise SignupError("Could not create a link code. Please try again.")
     token = secrets.token_urlsafe(24)
     signup = ClassSignup(
-        rep_name=rep_name.strip(), rep_phone=phone, rep_email=(email or "").strip().lower() or None, school=school.strip(),
-        class_name=class_name.strip(), class_size=class_size, link_code=code, code_expires_at=now + CODE_TTL,
+        rep_name=_one_line(rep_name), rep_phone=phone, rep_email=(email or "").strip().lower() or None, school=_one_line(school),
+        class_name=_one_line(class_name), class_size=class_size, link_code=code, code_expires_at=now + CODE_TTL,
         status_token_hash=_sha(token), ip_hash=ip_hash,
     )
     db.add(signup)
