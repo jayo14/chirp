@@ -18,6 +18,7 @@ import { DataTable, MonoIdCell, StatusDotCell } from '@/components/data-table';
 import { DialogField } from '@/components/dialog-fields';
 import { ClassesPanel, useClasses } from '@/components/people/classes-panel';
 import { GroupsPanel, useWhatsAppGroups } from '@/components/people/groups-panel';
+import { GlobalMaintenanceCard } from '@/components/people/maintenance';
 import { ServeGroupDialog } from '@/components/people/serve-dialogs';
 import type { WaGroup } from '@/lib/people';
 import { ClassSignupsPanel } from '@/components/class-signups-panel';
@@ -116,6 +117,8 @@ export default function UsersPage() {
         title="Users & Classes"
         description="Who can run Chirp, the classes it serves, the WhatsApp groups it is in, and new class sign-ups."
       />
+
+      <GlobalMaintenanceCard />
 
       <StatStrip cols="sm:grid-cols-2 lg:grid-cols-4">
         <StatCard title="Administrators" value={activeTotal.toLocaleString()} subtitle={inactiveTotal ? `${inactiveTotal} suspended` : 'All active'} icon="people" />

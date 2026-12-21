@@ -51,3 +51,38 @@ export function GroupMaintenanceSwitch({ jid, name }: { jid: string; name: strin
     </div>
   );
 }
+
+export function GlobalMaintenanceCard() {
+  const state = useMaintenance();
+  const change = useSwitch();
+  const [confirming, setConfirming] = React.useState(false);
+  const paused = state.data?.all ?? false;
+  return (
+    <Card className={cn('flex items-center gap-3 p-4', paused && 'border-destructive')}>
+      <Wrench className={cn('size-5 shrink-0', paused ? 'text-destructive' : 'text-muted-foreground')} />
+      <div className="min-w-0 flex-1">
+        <p className="font-heading text-sm font-extrabold">{paused ? 'Chirp is under maintenance' : 'Maintenance mode'}</p>
+        <p className="text-xs text-muted-foreground">
+          {paused
+            ? 'Nothing is being sent or read. People who message Chirp are told it will be back soon.'
+            : 'Turn on to stop Chirp in every group and private chat.'}
+        </p>
+      </div>
+      <Switch
+        aria-label="Maintenance mode"
+        checked={paused}
+        disabled={!state.data || change.isPending}
+        onCheckedChange={(on) => (on ? setConfirming(true) : change.mutate({ paused: false }))}
+      />
+      <ConfirmDialog
+        open={confirming}
+        onOpenChange={setConfirming}
+        title="Put all of Chirp under maintenance?"
+        description="No group or person will get messages, reminders or announcements until you turn this off. Messages sent to Chirp meanwhile are not saved."
+        confirmLabel="Pause Chirp"
+        loading={change.isPending}
+        onConfirm={() => change.mutate({ paused: true }, { onSettled: () => setConfirming(false) })}
+      />
+    </Card>
+  );
+}
