@@ -3,6 +3,12 @@ from typing import List
 from backend.app.models.assignment import Assignment, AssignmentStatus
 
 
+def _text(value: str) -> str:
+    """RFC 5545 TEXT escaping. Titles come from chat messages, so a line break must not start a new property."""
+    value = value.replace("\\", "\\\\").replace(";", "\\;").replace(",", "\\,")
+    return value.replace("\r\n", "\n").replace("\r", "\n").replace("\n", "\\n")
+
+
 class CalendarService:
     @staticmethod
     def generate_ics(assignments: List[Assignment]) -> str:
@@ -34,8 +40,8 @@ class CalendarService:
             due_stamp = dt_utc.strftime("%Y%m%dT%H%M%SZ")
 
             # Clean description for ICS format
-            clean_desc = (a.description or "").replace("\n", "\\n").replace(",", "\\,")
-            summary = f"[{a.course_code}] {a.title}"
+            clean_desc = _text(a.description or "")
+            summary = _text(f"[{a.course_code}] {a.title}")
 
             lines.extend([
                 "BEGIN:VEVENT",
