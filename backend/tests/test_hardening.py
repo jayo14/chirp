@@ -65,3 +65,14 @@ async def test_api_description_is_not_published(client):
     async with client:
         for path in ("/docs", "/redoc", "/openapi.json"):
             assert (await client.get(path)).status_code == 404
+
+
+@pytest.mark.asyncio
+async def test_oversized_bodies_are_refused_with_or_without_a_declared_length(client):
+    async def chunked():
+        for _ in range(3):
+            yield b"x" * 1024 * 1024
+
+    async with client:
+        assert (await client.post("/api/v1/auth/login", content=b"x" * (3 * 1024 * 1024))).status_code == 413
+        assert (await client.post("/api/v1/auth/login", content=chunked())).status_code == 413
