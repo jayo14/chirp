@@ -1,7 +1,6 @@
 import { summariseGroups } from './message-utils.js';
 import crypto from 'crypto';
 import express, { Request, Response, NextFunction } from 'express';
-import cors from 'cors';
 import pino from 'pino';
 import QRCode from 'qrcode';
 import { CONFIG } from './config.js';
@@ -14,8 +13,8 @@ import { SendButtonsMessageRequest, SendMediaMessageRequest, SendTextMessageRequ
 const logger = pino({ level: CONFIG.logLevel });
 const app = express();
 
-app.use(cors());
-app.use(express.json({ limit: '50mb' }));
+// Parsed only after the caller has authenticated, so strangers cannot make the gateway buffer large bodies.
+const json = express.json({ limit: '25mb' });
 
 const webhookClient = new WebhookClient();
 const messageHandler = new MessageHandler(webhookClient);
@@ -188,7 +187,7 @@ app.get('/', operatorAuth, (_req: Request, res: Response) => {
 });
 
 // Outbound send endpoints
-app.post('/send/text', authMiddleware, async (req: Request, res: Response) => {
+app.post('/send/text', authMiddleware, json, async (req: Request, res: Response) => {
   const body = req.body as SendTextMessageRequest;
   if (!body.to || !body.text) {
     res.status(400).json({ error: 'Missing required fields: to, text' });
@@ -203,7 +202,7 @@ app.post('/send/text', authMiddleware, async (req: Request, res: Response) => {
   res.json(result);
 });
 
-app.post('/send/buttons', authMiddleware, async (req: Request, res: Response) => {
+app.post('/send/buttons', authMiddleware, json, async (req: Request, res: Response) => {
   const body = req.body as SendButtonsMessageRequest;
   if (!body.to || !body.text || !body.buttons || body.buttons.length === 0) {
     res.status(400).json({ error: 'Missing required fields: to, text, buttons' });
@@ -218,7 +217,7 @@ app.post('/send/buttons', authMiddleware, async (req: Request, res: Response) =>
   res.json(result);
 });
 
-app.post('/send/media', authMiddleware, async (req: Request, res: Response) => {
+app.post('/send/media', authMiddleware, json, async (req: Request, res: Response) => {
   const body = req.body as SendMediaMessageRequest;
   if (!body.to || (!body.mediaUrl && !body.mediaBase64) || !body.mediaType) {
     res.status(400).json({ error: 'Missing required fields: to, mediaUrl/mediaBase64, mediaType' });
