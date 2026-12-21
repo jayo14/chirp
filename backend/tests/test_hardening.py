@@ -47,3 +47,14 @@ def test_sender_file_names_stay_one_short_segment(name):
     cleaned = safe_filename(name)
     assert cleaned and "/" not in cleaned and "\\" not in cleaned and not cleaned.startswith(".")
     assert "?" not in cleaned and "#" not in cleaned and len(cleaned.encode()) <= 140
+
+
+@pytest.mark.asyncio
+async def test_moderator_cannot_read_the_pairing_code_or_link_a_group(client, test_session):
+    test_session.add(Administrator(phone_or_jid="mod@s.whatsapp.net", name="Mod", role="moderator"))
+    await test_session.commit()
+    mod = {**KEY, "X-Admin-Actor": "Mod"}
+    async with client:
+        assert (await client.get("/api/v1/admin/whatsapp-pairing", headers=mod)).status_code == 403
+        res = await client.post("/api/v1/admin/class-signups/x/link", json={"group_jid": "1-2@g.us"}, headers=mod)
+    assert res.status_code == 403

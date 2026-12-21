@@ -9,7 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.app.core.config import settings
 from backend.app.core.database import get_db
-from backend.app.core.security import verify_admin_auth
+from backend.app.core.security import require_role, verify_admin_auth
 from backend.app.integrations.whatsapp_gateway import WhatsAppGatewayClient
 from backend.app.models.class_signup import ClassSignup
 from backend.app.repositories.admin_repo import AdminRepository
@@ -100,7 +100,7 @@ class AdminLinkRequest(BaseModel):
     group_jid: str = Field(min_length=5, max_length=128, pattern=r"^[0-9A-Za-z._-]+@g\.us$")
 
 
-@admin_router.post("/{signup_id}/link")
+@admin_router.post("/{signup_id}/link", dependencies=[Depends(require_role("admin"))])
 async def link_signup_to_group(signup_id: str, body: AdminLinkRequest, db: AsyncSession = Depends(get_db)):
     """A super admin links a pending sign-up to a group Chirp is already in (no need for the rep to send the code)."""
     from backend.app.services.group_directory import group_directory

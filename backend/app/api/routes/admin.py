@@ -201,7 +201,8 @@ async def get_whatsapp_status():
     }
 
 
-@router.get("/whatsapp-pairing")
+# Whoever scans the code becomes the bot's number.
+@router.get("/whatsapp-pairing", dependencies=[Depends(require_role("super_admin"))])
 async def get_whatsapp_pairing():
     qr = await WhatsAppGatewayClient().get_qr_image()
     return {"qr_data_url": qr}
