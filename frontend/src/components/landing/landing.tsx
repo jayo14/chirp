@@ -1,6 +1,7 @@
 import { Closing, Footer } from './closing';
 import { Covers, Faq } from './features';
 import { Hero, Nav } from './hero';
+import { Pricing } from './pricing';
 import { HowItWorks, ReadsStrip, Worry } from './story';
 
 export function Landing() {
@@ -13,6 +14,7 @@ export function Landing() {
         <Worry />
         <HowItWorks />
         <Covers />
+        <Pricing />
         <Faq />
         <Closing />
       </main>
