@@ -12,6 +12,10 @@ these lists shows invented data.
   writes a draft of an approved assignment and returns it as a Word file. One draft per assignment, shared by the
   class, rewritten if the assignment changes. Only members of the class group (and Chirp admins) can ask. It is
   labelled as an AI draft; Chirp does not submit anything. Turn it off with the `assignment_drafts` feature flag.
+- **Student wallets**: drafts are priced from the settings `Draft base price`, per question, per 100 words and a
+  rush fee. All are 0 until you set them, so drafts are free until then. Students see `/wallet` and confirm each price.
+- **Confirming group changes**: when a classmate says an assignment was postponed, cancelled or submitted, admins
+  get a message and nothing changes until one replies `confirm CODE`. An admin saying it applies at once.
 - **ChirpPartner**: partner directory and orders with enforced status transitions.
 - **Billing & Payments**: append-only ledger of payments and refunds (refunds are capped at the payment),
   subscriptions with renewals that post to the ledger. Entries are recorded by admins.
@@ -28,7 +32,8 @@ these lists shows invented data.
 - **Classes**: roster management and student enrolment (class groups themselves are managed in Settings).
 - **Per-recipient delivery records / read receipts**: notification jobs are tracked, individual deliveries are not.
 - **WhatsApp templates, outbound webhooks and multiple WhatsApp accounts**.
-- **Charging for drafts**: AI calls are logged in AI Operations, but nobody is billed for them.
+- **Automatic wallet top-ups**: no payment provider is connected. An admin adds money to a student's wallet
+  (Billing page) after receiving it. There are no refunds or withdrawals in the app.
 - **Drafts from the original file**: a draft uses the extracted text and questions, not diagrams or tables that only
   exist in an attachment.
 - **Audio / voice notes and video**: the gateway only forwards text, images and documents.
