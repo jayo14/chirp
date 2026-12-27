@@ -264,7 +264,8 @@ async def test_tunables_api_roundtrip(test_session):
     try:
         async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
             rows = (await client.get("/api/v1/admin/tunables", headers=H)).json()
-            assert {r["key"] for r in rows} == {"AI_CALL_BUDGET_SECONDS", "AI_ALERT_COOLDOWN_HOURS", "FOLLOWUP_MERGE_SECONDS", "PENDING_EXPIRY_HOURS"}
+            assert {r["key"] for r in rows} == {"AI_CALL_BUDGET_SECONDS", "AI_ALERT_COOLDOWN_HOURS", "FOLLOWUP_MERGE_SECONDS", "PENDING_EXPIRY_HOURS",
+                                                  "DRAFT_BASE_PRICE", "DRAFT_QUESTION_PRICE", "DRAFT_LENGTH_PRICE", "DRAFT_RUSH_HOURS", "DRAFT_RUSH_PERCENT"}
             assert not any(r["customised"] for r in rows)
 
             res = await client.put("/api/v1/admin/tunables/AI_CALL_BUDGET_SECONDS", json={"value": 20}, headers=H)
