@@ -1,5 +1,6 @@
+import Image from 'next/image';
 import Link from 'next/link';
-import { Logo, Mascot } from './brand';
+import { Logo } from './brand';
 import { WideStage } from './landing-client';
 
 const NAV = [['How it works', '#how'], ['What it covers', '#covers'], ['Questions', '#faq']] as const;
@@ -49,25 +50,22 @@ export function Hero() {
 
       <div className="mt-16">
         <WideStage>
-          <div className="relative mx-auto max-w-[88rem] overflow-hidden bg-[#1B5E3B] px-5 pb-14 pt-14 text-left sm:px-12 sm:pt-20" role="img" aria-label="Example: a deadline posted in the class group, held for review, then published to the class">
-            <span className="absolute left-6 top-5 rounded-full bg-[#FAF8EE]/15 px-3 py-1 text-[11px] font-bold uppercase tracking-[.14em] text-[#FAF8EE] sm:left-12">Example</span>
-            <div className="mx-auto grid max-w-5xl items-center gap-8 lg:grid-cols-[1fr_auto_1fr]">
-              <div className="grid gap-3">
+          <div className="relative mx-auto h-[36rem] max-w-[88rem] overflow-hidden bg-[#1B5E3B] text-left sm:h-[46rem]">
+            <Image src="/landing/students-hero.jpg" alt="Three smiling university students holding notebooks and bags in a bright room" fill priority sizes="100vw" className="object-cover object-[50%_25%]" />
+            <span className="absolute left-5 top-5 rounded-full bg-[#1B5E3B] px-3 py-1 text-[11px] font-bold uppercase tracking-[.14em] text-[#FAF8EE] sm:left-10 sm:top-8">Example messages</span>
+            <div className="absolute inset-x-4 bottom-4 grid gap-3 sm:inset-x-10 sm:bottom-10 lg:grid-cols-[1fr_auto]">
+              <div className="grid content-end gap-3 lg:order-1">
                 <Bubble who="Ade · Course rep">Data Structures assignment is due Friday, 6 Dec. Questions 1 to 4, submit on the portal.</Bubble>
-                <Bubble who="Tola">which course again??</Bubble>
-              </div>
-              <Mascot width={230} className="floating mx-auto hidden lg:block" />
-              <div className="grid gap-3">
-                <div className="rounded-3xl bg-white p-5 text-[#17302a] shadow-[0_24px_50px_-24px_rgba(0,0,0,.5)]">
-                  <div className="text-[12px] font-bold uppercase tracking-[.12em] text-[#1B5E3B]/60">Waiting for review</div>
-                  <div className="mt-2 font-[family-name:var(--font-nunito)] text-xl font-black">CSC 301 · Data Structures</div>
-                  <div className="mt-1 text-[14px] opacity-75">Due Fri, 6 Dec, 11:59 pm (WAT)</div>
-                  <div className="mt-4 flex gap-2 text-[14px] font-bold"><span className="rounded-full bg-[#1B5E3B] px-4 py-2 text-[#FAF8EE]">yes</span><span className="rounded-full bg-[#E8F5E1] px-4 py-2">edit</span><span className="rounded-full bg-[#E8F5E1] px-4 py-2">no</span></div>
-                </div>
-                <div className="ml-6 rounded-3xl bg-[#7AC943] p-5 text-[#12391f]">
+                <div className="hidden w-fit rounded-3xl bg-[#7AC943] p-5 text-[#12391f] sm:block">
                   <div className="font-[family-name:var(--font-nunito)] text-lg font-black">New assignment published</div>
                   <div className="text-[14px]">Reminder set for 24 hours before it is due.</div>
                 </div>
+              </div>
+              <div className="w-full rounded-3xl bg-white p-5 text-[#17302a] shadow-[0_24px_50px_-24px_rgba(0,0,0,.5)] lg:order-2 lg:w-80">
+                <div className="text-[12px] font-bold uppercase tracking-[.12em] text-[#1B5E3B]/60">Waiting for review</div>
+                <div className="mt-2 font-[family-name:var(--font-nunito)] text-xl font-black">CSC 301 · Data Structures</div>
+                <div className="mt-1 text-[14px] opacity-75">Due Fri, 6 Dec, 11:59 pm (WAT)</div>
+                <div className="mt-4 flex gap-2 text-[14px] font-bold"><span className="rounded-full bg-[#1B5E3B] px-4 py-2 text-[#FAF8EE]">yes</span><span className="rounded-full bg-[#E8F5E1] px-4 py-2">edit</span><span className="rounded-full bg-[#E8F5E1] px-4 py-2">no</span></div>
               </div>
             </div>
           </div>
