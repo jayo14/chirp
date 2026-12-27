@@ -1,10 +1,11 @@
 import type { Metadata, Viewport } from 'next';
-import { Figtree, Nunito } from 'next/font/google';
+import { Bricolage_Grotesque, Figtree, Instrument_Serif } from 'next/font/google';
 import './globals.css';
 import { SITE_URL } from '@/lib/site';
 
 const figtree = Figtree({ subsets: ['latin'], variable: '--font-figtree', weight: ['400', '500', '600', '700'], display: 'swap' });
-const nunito = Nunito({ subsets: ['latin'], variable: '--font-nunito', weight: ['700', '800', '900'], display: 'swap' });
+const serif = Instrument_Serif({ subsets: ['latin'], variable: '--font-serif', weight: '400', style: 'italic', display: 'swap' });
+const display = Bricolage_Grotesque({ subsets: ['latin'], variable: '--font-display', weight: ['600', '700', '800'], display: 'swap' });
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
@@ -20,7 +21,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" className={`${figtree.variable} ${nunito.variable} h-full`} suppressHydrationWarning>
+    <html lang="en" className={`${figtree.variable} ${serif.variable} ${display.variable} h-full`} suppressHydrationWarning>
       <body className={figtree.className} suppressHydrationWarning>
         {children}
       </body>
