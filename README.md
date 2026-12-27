@@ -197,7 +197,7 @@ flowchart TD
 - **OCR:** Tesseract reads printed text from photos and scanned PDFs locally. Reliable text (`OCR_MIN_CONFIDENCE`) is sent to the AI instead of the image, saving vision tokens; handwriting, diagrams and low-confidence scans still go to a vision model. Install `tesseract-ocr` (the Docker image does) or set `OCR_ENABLED=false`.
 - **Roles:** `moderator` reviews assignments, `admin` also manages resources and notifications, `super_admin` manages settings, admins and AI providers. Enforced server-side.
 - **Dashboard login:** rate-limited with back-off lockout, same-origin checks, revocable sessions, strict cookies and a CSP. Lockouts and sign-outs are stored in the database (IPs and emails are hashed), so they survive restarts and work across several dashboard instances.
-- **Business modules:** ChirpPartner (partners and orders with enforced status flow), Billing (append-only ledger, capped refunds, subscriptions whose renewals post to the ledger) and ChirpAgent (workflows from built-in actions with dry runs and run history) are real tables with migrations (`alembic upgrade head`). Run `npm test` in `frontend/` for the auth tests.
+- **Business modules:** ChirpPartner (partners and orders with enforced status flow), Billing (append-only ledger, capped refunds, subscriptions whose renewals post to the ledger) and ChirpAgent (workflows from built-in actions with dry runs and run history) are real tables with migrations (`alembic upgrade head`). ChirpAgent also writes first drafts of approved assignments (`/draft <course>` in WhatsApp, or from the dashboard); redeploy the WhatsApp gateway with the backend so it reports class members. Run `npm test` in `frontend/` for the auth tests.
 
 ---
 
