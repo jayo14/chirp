@@ -20,6 +20,7 @@ from backend.app.services.calendar_service import CalendarService
 from backend.app.api.pagination import page_result
 from backend.app.services.admin_audit_service import actor_from_request, record_admin_event
 from fastapi.responses import Response
+from backend.app.services.drafting.draft_service import DOCX_MIME, DraftError, DraftService, build_docx, file_name
 
 logger = logging.getLogger(__name__)
 
@@ -28,6 +29,9 @@ router = APIRouter(
     tags=["Assignments"],
     dependencies=[Depends(verify_admin_auth)],
 )
+
+
+_draft_service = DraftService()
 
 
 def get_review_service() -> ReviewService:
@@ -167,6 +171,46 @@ async def download_attachment(attachment_id: str, db: AsyncSession = Depends(get
         content=data,
         media_type=attachment.mime_type or "application/octet-stream",
         headers={"Content-Disposition": f'attachment; filename="{safe_name}"', "X-Content-Type-Options": "nosniff", "Cache-Control": "private, no-store"},
+    )
+
+
+def get_draft_service() -> DraftService:
+    return _draft_service
+
+
+async def _assignment_or_404(db: AsyncSession, assignment_id: str) -> Assignment:
+    assignment = await AssignmentRepository(db).get_by_id_or_short_code(assignment_id)
+    if not assignment:
+        raise HTTPException(status_code=404, detail="Assignment not found")
+    return assignment
+
+
+@router.get("/{assignment_id}/draft")
+async def get_draft(assignment_id: str, db: AsyncSession = Depends(get_db), service: DraftService = Depends(get_draft_service)):
+    draft = await service.existing(db, await _assignment_or_404(db, assignment_id))
+    return {"draft": {"content": draft.content, "created_at": draft.updated_at} if draft else None}
+
+
+@router.post("/{assignment_id}/draft", dependencies=[Depends(require_role("moderator"))])
+async def write_draft(assignment_id: str, request: Request, db: AsyncSession = Depends(get_db),
+                      service: DraftService = Depends(get_draft_service)):
+    assignment = await _assignment_or_404(db, assignment_id)
+    try:
+        draft = await service.get_or_create(db, assignment, actor_from_request(request))
+    except DraftError as exc:
+        raise HTTPException(status_code=409, detail=str(exc))
+    return {"draft": {"content": draft.content, "created_at": draft.updated_at}}
+
+
+@router.get("/{assignment_id}/draft.docx")
+async def download_draft(assignment_id: str, db: AsyncSession = Depends(get_db), service: DraftService = Depends(get_draft_service)):
+    assignment = await _assignment_or_404(db, assignment_id)
+    draft = await service.existing(db, assignment)
+    if draft is None:
+        raise HTTPException(status_code=404, detail="No draft has been written yet")
+    return Response(
+        content=build_docx(assignment, draft.content), media_type=DOCX_MIME,
+        headers={"Content-Disposition": f'attachment; filename="{file_name(assignment)}"', "Cache-Control": "private, no-store"},
     )
 
 

@@ -34,7 +34,7 @@ RESOURCE_KINDS = {
     "ai_pricing", "ai_prompts", "ai_provider_order", "feature_flags",
     "rate_limits",
 }
-SUPPORTED_FEATURE_FLAGS = {"whatsapp_ingestion", "weekly_digest_scheduling"}
+SUPPORTED_FEATURE_FLAGS = {"whatsapp_ingestion", "weekly_digest_scheduling", "assignment_drafts"}
 
 
 def _clean_data(value: Any, depth: int = 0) -> Any:

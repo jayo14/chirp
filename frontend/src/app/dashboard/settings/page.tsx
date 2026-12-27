@@ -235,7 +235,7 @@ export default function SettingsPage() {
       </Card>
         </TabsContent>
         <TabsContent value="flags" className="space-y-5">
-      <AdminResourceWorkbench kind="feature_flags" title="Feature flags" description="Runtime flags currently supported: whatsapp_ingestion (stops new inbound processing) and weekly_digest_scheduling (stops new scheduled and manual digests). Missing flags default to enabled to preserve current behavior." statuses={['enabled', 'disabled']} fields={[{ key: 'description', label: 'Description' }]} />
+      <AdminResourceWorkbench kind="feature_flags" title="Feature flags" description="Runtime flags currently supported: whatsapp_ingestion (stops new inbound processing) weekly_digest_scheduling (stops new scheduled and manual digests) and assignment_drafts (stops ChirpAgent writing drafts). Missing flags default to enabled to preserve current behavior." statuses={['enabled', 'disabled']} fields={[{ key: 'description', label: 'Description' }]} />
         </TabsContent>
         <TabsContent value="limits" className="space-y-5">
       <AdminResourceWorkbench kind="rate_limits" title="Rate limits" description="Active limits are enforced server-side using shared database counters. The admin API and inbound WhatsApp webhook are supported scopes." statuses={['active', 'disabled']} fields={[{ key: 'scope', label: 'Scope (admin_api or whatsapp_webhook)', required: true }, { key: 'requests', label: 'Requests', type: 'number', required: true }, { key: 'window_seconds', label: 'Window (seconds)', type: 'number', required: true }]} />

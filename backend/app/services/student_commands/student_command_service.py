@@ -52,6 +52,7 @@ class StudentCommandService:
                 "I track class assignments and deadlines so you never miss a submission!\n\n"
                 "• `/upcoming` or `/assignments` - View all active upcoming assignments\n"
                 "• `/course <CODE>` - View assignments for a specific course (e.g. `/course CSC 301`)\n"
+                "• `/draft <CODE>` - Get a first draft to check and finish (e.g. `/draft CSC 301`)\n"
                 "• Forward any assignment sheet, image, or document here to have it tracked.\n"
                 "• `/privacy` - What Chirp stores and who can see it"
             )

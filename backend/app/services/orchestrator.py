@@ -24,6 +24,7 @@ from backend.app.services.assignment_publishing.publishing_service import Publis
 from backend.app.services.deadline_management.deadline_service import DeadlineService
 from backend.app.services.admin_commands.command_service import AdminCommandService
 from backend.app.services.student_commands.student_command_service import StudentCommandService
+from backend.app.services.drafting.draft_service import DraftService
 from backend.app.integrations.whatsapp_gateway import WhatsAppGatewayClient
 from backend.app.core.exceptions import AIExtractionException
 from backend.app.services import ai_alerts, ai_errors, maintenance, runtime_settings
@@ -55,7 +56,9 @@ class WhatsAppOrchestrator:
         admin_command_service: Optional[AdminCommandService] = None,
         student_command_service: Optional[StudentCommandService] = None,
         gateway_client: Optional[WhatsAppGatewayClient] = None,
+        draft_service: Optional[DraftService] = None,
     ):
+        self.draft_service = draft_service or DraftService()
         self.gateway_client = gateway_client or WhatsAppGatewayClient()
         self.deadline_service = deadline_service or DeadlineService()
         self.media_service = media_service or MediaService()
@@ -274,6 +277,17 @@ class WhatsAppOrchestrator:
                     )
             can_command = is_admin or bool(class_scope)
             plain_text = not payload.media and not payload.isForwarded
+            if plain_text and self.draft_service.is_command(text_content):
+                # Recorded first: writing takes a while, and a re-sent webhook must not start it twice.
+                await assignment_repo.create_source(
+                    message_id=payload.messageId, chat_jid=payload.chatJid, sender_jid=payload.senderJid,
+                    sender_name=payload.senderName, is_group=False, is_forwarded=False,
+                    raw_text=payload.text, raw_caption=payload.caption, source_timestamp=source_ts)
+                await session.commit()
+                status = await self.draft_service.handle_command(
+                    session, self.gateway_client, payload.chatJid, payload.senderJid, text_content,
+                    payload.messageId, is_admin=is_admin)
+                return {"status": status}
             if can_command and (self.admin_command_service.is_command(text_content) or (plain_text and self._GREETING.match(text_content or ""))):
                 if self.admin_command_service.is_command(text_content):
                     reply_text = await self.admin_command_service.handle_command(
