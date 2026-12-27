@@ -81,7 +81,7 @@ export function Hero() {
     <section className="px-4 pt-32 text-center sm:pt-40">
       <div className="mx-auto max-w-5xl">
         <p className="rise inline-flex items-center gap-2 rounded-full bg-[#E8F5E1] px-4 py-2 text-[13px] font-bold"><span className="size-2 rounded-full bg-[#7AC943]" />WhatsApp bot for university classes · Free for 14 days</p>
-        <h1 className="rise mt-7 font-[family-name:var(--font-display)] text-[clamp(2.7rem,6.6vw,5.8rem)] font-extrabold leading-[.95] tracking-[-.04em]" style={{ animationDelay: '.1s' }}>
+        <h1 className="rise mt-7 font-[family-name:var(--font-display)] text-[clamp(2.6rem,5.8vw,5.2rem)] font-extrabold leading-[.97] tracking-[-.04em] [text-wrap:balance]" style={{ animationDelay: '.1s' }}>
           Your class group chat, turned into a <em className="font-[family-name:var(--font-serif)] font-normal italic tracking-[-.01em] text-[#2f8a57]">deadline tracker</em>.
         </h1>
         <p className="rise mx-auto mt-7 max-w-2xl text-xl leading-relaxed opacity-80" style={{ animationDelay: '.2s' }}>
