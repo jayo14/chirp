@@ -29,6 +29,10 @@ class AIProvider(ABC):
         """
         pass
 
+    async def generate_text(self, prompt: str) -> str:
+        """Free-form writing, used for assignment drafts. Raises rather than inventing a stand-in."""
+        raise NotImplementedError(f"{type(self).__name__} cannot write text")
+
     async def plan_workflow(self, goal: str, actions: dict[str, str]) -> list[str]:
         """Pick an ordered list of action names (keys of `actions`) that achieves `goal`."""
         raise NotImplementedError(f"{type(self).__name__} cannot plan workflows")

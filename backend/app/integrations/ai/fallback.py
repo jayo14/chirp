@@ -109,3 +109,12 @@ class FallbackAIProvider(AIProvider):
 
     async def plan_workflow(self, goal: str, actions: dict[str, str]) -> list[str]:
         return await self._try_providers(lambda p, g, a: p.plan_workflow(g, a), goal, actions)
+
+    async def generate_text(self, prompt: str) -> str:
+        # Outside the message-handling breaker: a slow draft must not pause assignment capture.
+        for provider in self.providers:
+            try:
+                return await provider.generate_text(prompt)
+            except Exception as e:
+                logger.warning("AI provider %s could not write text (%s)", type(provider).__name__, type(e).__name__)
+        raise AIExtractionException("All configured AI providers failed")

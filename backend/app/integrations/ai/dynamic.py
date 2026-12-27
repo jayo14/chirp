@@ -100,3 +100,6 @@ class DynamicAIProvider(AIProvider):
 
     async def plan_workflow(self, goal: str, actions: dict[str, str]) -> list[str]:
         return await self._run(lambda p: p.plan_workflow(goal, actions), need_vision=False)
+
+    async def generate_text(self, prompt: str) -> str:
+        return await self._run(lambda p: p.generate_text(prompt), need_vision=False)

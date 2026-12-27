@@ -93,6 +93,31 @@ class OpenAICompatibleProvider(AIProvider):
             raise last_exc
         raise AIExtractionException(f"{self.provider_name} request failed after {self.max_retries} retries")
 
+    async def generate_text(self, prompt: str) -> str:
+        if not self.api_key:
+            raise AIExtractionException(f"{self.provider_name} API key is missing")
+        payload = {"model": self.model, "messages": [{"role": "user", "content": prompt}]}
+        headers = {"Authorization": f"Bearer {self.api_key}", "Content-Type": "application/json"}
+        started = time.perf_counter()
+        try:
+            async with httpx.AsyncClient(timeout=50.0) as client:
+                res = await client.post(f"{self.base_url}/chat/completions", json=payload, headers=headers)
+                res.raise_for_status()
+            data = res.json()
+            text = (data["choices"][0]["message"]["content"] or "").strip()
+            if not text:
+                raise ValueError("empty answer")
+        except Exception as e:
+            await record_ai_provider_call(provider=self.provider_name, model=self.model, feature="assignment_draft",
+                success=False, latency_ms=round((time.perf_counter() - started) * 1000), error=e, prompt_chars=len(prompt))
+            raise AIExtractionException(f"{self.provider_name} could not write the draft") from None
+        usage = data.get("usage") or {}
+        await record_ai_provider_call(provider=self.provider_name, model=self.model, feature="assignment_draft", success=True,
+            prompt_chars=len(prompt), latency_ms=round((time.perf_counter() - started) * 1000),
+            input_tokens=usage.get("prompt_tokens", usage.get("input_tokens")),
+            output_tokens=usage.get("completion_tokens", usage.get("output_tokens")))
+        return text
+
     async def classify_message(
         self,
         text: str,
