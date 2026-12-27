@@ -94,6 +94,10 @@ class Settings(BaseSettings):
     DRAFT_RUSH_PERCENT: int = 0
     # Shown to students who need to add money, e.g. the bank account to transfer to.
     WALLET_FUNDING_INSTRUCTIONS: str = ""
+    # Printing prices in naira: a base, then per copy and per page of each copy. All zero means free.
+    PRINT_BASE_PRICE: int = 0
+    PRINT_COPY_PRICE: int = 0
+    PRINT_PAGE_PRICE: int = 0
     # Minimum hours between WhatsApp alerts to admins about the same AI problem.
     AI_ALERT_COOLDOWN_HOURS: float = 3.0
     WEEKLY_DIGEST_DAY: str = "sunday"

@@ -25,7 +25,7 @@ from backend.app.services.deadline_management.deadline_service import DeadlineSe
 from backend.app.services.admin_commands.command_service import AdminCommandService
 from backend.app.services.student_commands.student_command_service import StudentCommandService
 from backend.app.services.drafting.draft_service import DraftService
-from backend.app.services import change_requests
+from backend.app.services import change_requests, printing_service
 from backend.app.integrations.whatsapp_gateway import WhatsAppGatewayClient
 from backend.app.core.exceptions import AIExtractionException
 from backend.app.services import ai_alerts, ai_errors, maintenance, runtime_settings
@@ -278,6 +278,19 @@ class WhatsAppOrchestrator:
                     )
             can_command = is_admin or bool(class_scope)
             plain_text = not payload.media and not payload.isForwarded
+            if not payload.isForwarded and printing_service.is_command(payload.full_text):
+                await assignment_repo.create_source(
+                    message_id=payload.messageId, chat_jid=payload.chatJid, sender_jid=payload.senderJid,
+                    sender_name=payload.senderName, is_group=False, is_forwarded=False,
+                    raw_text=payload.text, raw_caption=payload.caption, source_timestamp=source_ts)
+                await session.commit()
+                saved = None
+                if payload.media:
+                    try:
+                        saved = await self.media_service.process_incoming_media(payload.media)
+                    except Exception as exc:
+                        logger.error(f"Could not save the file to print: {type(exc).__name__}")
+                return {"status": await printing_service.handle(session, self.gateway_client, payload, saved)}
             if plain_text and self.draft_service.is_command(text_content):
                 # Recorded first: writing takes a while, and a re-sent webhook must not start it twice.
                 await assignment_repo.create_source(

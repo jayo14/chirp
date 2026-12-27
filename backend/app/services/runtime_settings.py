@@ -71,6 +71,11 @@ TUNABLES = {
                 "naira", 0, 100_000, integer=True),
         Tunable("DRAFT_RUSH_HOURS", "Rush window", "A draft asked for this close to the deadline costs more.",
                 "hours", 0, 720, integer=True),
+        Tunable("PRINT_BASE_PRICE", "Print base price", "Charged once per print request. With all print prices at 0, printing is free.",
+                "naira", 0, 100_000, integer=True),
+        Tunable("PRINT_COPY_PRICE", "Print price per copy", "Added for each copy.", "naira", 0, 100_000, integer=True),
+        Tunable("PRINT_PAGE_PRICE", "Print price per page", "Added for each page of each copy (PDFs only; other files count as one page).",
+                "naira", 0, 10_000, integer=True),
         Tunable("DRAFT_RUSH_PERCENT", "Rush fee", "Added to the price inside the rush window.",
                 "percent", 0, 500, integer=True),
     ]

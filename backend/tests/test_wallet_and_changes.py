@@ -100,3 +100,58 @@ async def test_a_dismissed_change_does_nothing(test_session, mock_gateway_client
                                   "I submitted mine"])
 def test_not_a_class_submission(text):
     assert not change_requests.says_submitted(text)
+
+
+# ---- printing ---------------------------------------------------------------------------------------------------
+
+from backend.app.models.print_request import PrintRequest  # noqa: E402
+from backend.app.services import printing_service  # noqa: E402
+
+
+def pdf_message(caption, sender=STUDENT, message_id="print-1"):
+    import base64
+    from backend.app.schemas.webhook import IncomingMediaInfo
+    payload = msg(caption, sender=sender)
+    payload.messageId = message_id
+    payload.text, payload.caption = None, caption
+    payload.media = IncomingMediaInfo(fileName="essay.pdf", mimeType="application/pdf",
+                                      dataBase64=base64.b64encode(b"%PDF-1.4 not really").decode())
+    return payload
+
+
+@pytest.mark.asyncio
+async def test_print_is_quoted_paid_and_followed_to_delivery(test_session, mock_gateway_client, monkeypatch):
+    monkeypatch.setattr(settings, "PRINT_BASE_PRICE", 100)
+    monkeypatch.setattr(settings, "PRINT_COPY_PRICE", 50)
+    chirp = chirp_with(mock_gateway_client)
+    out = await chirp.handle_incoming_message(pdf_message("/print 2 copies"), test_session)
+    assert out["status"] == "print_quoted"
+    row = (await test_session.execute(select(PrintRequest))).scalar_one()
+    assert row.copies == 2 and row.price_minor == 20_000 and row.status == "quoted"
+
+    assert await send(chirp, test_session, "/print yes", sender=STUDENT) == "print_needs_funds"
+    test_session.add(WalletEntry(student=KEY, kind="topup", amount_minor=50_000, reference="topup:p1", created_by="admin"))
+    await test_session.commit()
+    assert await send(chirp, test_session, "/print yes", sender=STUDENT) == "print_paid"
+    await test_session.refresh(row)
+    assert row.status == "paid" and await wallet_service.balance(test_session, KEY) == 30_000
+    assert row.code in sent_to(mock_gateway_client, ADMIN)[-1]
+
+    await printing_service.set_status(test_session, mock_gateway_client, row, "ready")
+    assert "ready" in sent_to(mock_gateway_client, STUDENT)[-1]
+    with pytest.raises(ValueError):
+        await printing_service.set_status(test_session, mock_gateway_client, row, "printing")
+
+
+@pytest.mark.asyncio
+async def test_cancelling_a_paid_print_refunds_it(test_session, mock_gateway_client, monkeypatch):
+    monkeypatch.setattr(settings, "PRINT_BASE_PRICE", 200)
+    chirp = chirp_with(mock_gateway_client)
+    test_session.add(WalletEntry(student=KEY, kind="topup", amount_minor=50_000, reference="topup:p2", created_by="admin"))
+    await test_session.commit()
+    await chirp.handle_incoming_message(pdf_message("/print"), test_session)
+    await send(chirp, test_session, "/print yes", sender=STUDENT)
+    row = (await test_session.execute(select(PrintRequest))).scalar_one()
+    await printing_service.set_status(test_session, mock_gateway_client, row, "cancelled")
+    await test_session.commit()
+    assert await wallet_service.balance(test_session, KEY) == 50_000

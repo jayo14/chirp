@@ -16,7 +16,8 @@ from backend.app.services.admin_audit_service import actor_from_request, record_
 from backend.app.services.agent_runner import ACTIONS, run_workflow
 from backend.app.services.rate_limit_service import configured_rate_limit
 from backend.app.models.wallet import WalletEntry
-from backend.app.services import wallet_service
+from backend.app.services import printing_service, wallet_service
+from backend.app.models.print_request import PrintRequest
 
 router = APIRouter(
     prefix="/api/v1/admin",
@@ -533,3 +534,54 @@ async def credit_wallet(body: TopUp, request: Request, db: AsyncSession = Depend
                              details={"amount_naira": body.amount_naira, "reference": body.reference})
     await db.commit()
     return {"student": student, "balance_minor": await wallet_service.balance(db, student)}
+
+
+# ---- Print requests ----------------------------------------------------------------------------------------------
+
+def print_out(r: PrintRequest) -> dict:
+    return {"id": r.id, "code": r.code, "student": r.student, "file_name": r.file_name, "pages": r.pages, "copies": r.copies,
+            "price_minor": r.price_minor, "status": r.status, "allowed_next": list(printing_service.NEXT.get(r.status, ())),
+            "created_at": _iso(r.created_at)}
+
+
+@router.get("/print-requests")
+async def list_print_requests(status: Optional[str] = Query(None, max_length=12), db: AsyncSession = Depends(get_db)):
+    query = select(PrintRequest).where(PrintRequest.status != "quoted")
+    if status:
+        query = query.where(PrintRequest.status == status)
+    rows = (await db.execute(query.order_by(PrintRequest.created_at.desc()).limit(200))).scalars().all()
+    return [print_out(r) for r in rows]
+
+
+@router.get("/print-requests/{request_id}/file")
+async def download_print_file(request_id: str, db: AsyncSession = Depends(get_db)):
+    from fastapi.responses import Response
+    from backend.app.integrations.storage.factory import get_storage_provider
+
+    row = await db.get(PrintRequest, request_id)
+    if row is None:
+        raise HTTPException(404, "Print request not found")
+    data = await get_storage_provider().read_file(row.storage_path)
+    if data is None:
+        raise HTTPException(404, "The stored file is missing")
+    name = "".join(c if c.isalnum() or c in "._- " else "_" for c in row.file_name)[:120] or "print"
+    return Response(content=data, media_type=row.mime_type or "application/octet-stream",
+                    headers={"Content-Disposition": f'attachment; filename="{name}"', "X-Content-Type-Options": "nosniff", "Cache-Control": "private, no-store"})
+
+
+class PrintStatus(BaseModel):
+    status: Literal["printing", "ready", "delivered", "cancelled"]
+
+
+@router.post("/print-requests/{request_id}/status", dependencies=admin_only)
+async def set_print_status(request_id: str, body: PrintStatus, request: Request, db: AsyncSession = Depends(get_db), gateway=Depends(get_gateway)):
+    row = await db.get(PrintRequest, request_id)
+    if row is None:
+        raise HTTPException(404, "Print request not found")
+    try:
+        await printing_service.set_status(db, gateway, row, body.status)
+    except ValueError as exc:
+        raise HTTPException(409, str(exc))
+    await record_admin_event(db, actor=actor_from_request(request), action=f"print.{body.status}", entity_type="print_request", entity_id=row.id)
+    await db.commit()
+    return print_out(row)
