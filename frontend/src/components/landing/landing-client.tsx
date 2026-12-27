@@ -58,7 +58,7 @@ export function ScrollWords({ text }: { text: string }) {
   const ref = useScrollProgress<HTMLParagraphElement>(0.85, 0.25);
   const words = text.split(' ');
   return (
-    <p ref={ref} className="scroll-words" style={{ ['--p' as string]: 0 }}>
+    <p ref={ref} className="scroll-words font-[family-name:var(--font-nunito)] text-[clamp(2rem,5.2vw,4.5rem)] font-black leading-[1.05] tracking-[-.035em]" style={{ ['--p' as string]: 0 }}>
       {words.map((w, i) => (
         <span key={i} style={{ ['--i' as string]: i / words.length, ['--n' as string]: 1 / words.length }}>{w} </span>
       ))}
