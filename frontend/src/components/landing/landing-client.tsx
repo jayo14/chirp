@@ -97,7 +97,7 @@ export function StickySteps({ steps }: { steps: Step[] }) {
             <div className={`${panel} ${s.tone} mb-6 lg:hidden`}>{s.visual}</div>
             <div className={`transition-opacity duration-500 ${active === i ? '' : 'lg:opacity-30'}`}>
               <span className="font-serif text-6xl italic">{i + 1}</span>
-              <h3 className="mt-3 text-3xl font-black tracking-tight sm:text-4xl">{s.title}</h3>
+              <h3 className="mt-3 font-[family-name:var(--font-display)] text-3xl font-extrabold tracking-tight sm:text-4xl">{s.title}</h3>
               <p className="mt-3 max-w-md text-lg leading-relaxed opacity-80">{s.text}</p>
             </div>
           </li>
