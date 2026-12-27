@@ -48,7 +48,7 @@ const STEPS: Step[] = [
     visual: (
       <div className={card}>
         <div className="text-[12px] font-bold uppercase tracking-[.12em] text-[#1B5E3B]/60">Waiting for review</div>
-        <div className="mt-2 font-[family-name:var(--font-nunito)] text-xl font-black">CSC 301 · Assignment 2</div>
+        <div className="mt-2 font-[family-name:var(--font-display)] text-xl font-black">CSC 301 · Assignment 2</div>
         <div className="mt-1 text-[14px] opacity-75">Due Fri, 5:00 pm</div>
         <div className="mt-4 flex gap-2 text-[14px] font-bold"><span className="rounded-full bg-[#1B5E3B] px-4 py-2 text-[#FAF8EE]">yes</span><span className="rounded-full bg-[#E8F5E1] px-4 py-2">no</span></div>
       </div>
@@ -60,8 +60,8 @@ const STEPS: Step[] = [
     tone: 'bg-[#1B5E3B] text-[#FAF8EE]',
     visual: (
       <div className="grid w-full max-w-sm gap-3 text-[#17302a]">
-        <div className="rounded-3xl bg-white p-5"><div className="font-[family-name:var(--font-nunito)] text-lg font-black">New assignment</div><div className="text-[14px] opacity-75">CSC 301 · due Fri, 5:00 pm</div></div>
-        <div className="ml-8 rounded-3xl bg-[#7AC943] p-5"><div className="font-[family-name:var(--font-nunito)] text-lg font-black">24 hours left</div><div className="text-[14px]">CSC 301 is due tomorrow at 5 pm.</div></div>
+        <div className="rounded-3xl bg-white p-5"><div className="font-[family-name:var(--font-display)] text-lg font-black">New assignment</div><div className="text-[14px] opacity-75">CSC 301 · due Fri, 5:00 pm</div></div>
+        <div className="ml-8 rounded-3xl bg-[#7AC943] p-5"><div className="font-[family-name:var(--font-display)] text-lg font-black">24 hours left</div><div className="text-[14px]">CSC 301 is due tomorrow at 5 pm.</div></div>
       </div>
     ),
   },
@@ -70,7 +70,7 @@ const STEPS: Step[] = [
 export function HowItWorks() {
   return (
     <section id="how" className="mx-auto max-w-6xl scroll-mt-20 px-5 pb-24">
-      <Reveal><h2 className="mb-14 max-w-4xl font-[family-name:var(--font-nunito)] text-[clamp(2.4rem,6vw,4.8rem)] font-black leading-[.95] tracking-[-.04em]">From a buried message to a <em className="font-[family-name:var(--font-serif)] font-normal italic text-[#2f8a57]">reminder</em> in three steps.</h2></Reveal>
+      <Reveal><h2 className="mb-14 max-w-4xl font-[family-name:var(--font-display)] text-[clamp(2.4rem,6vw,4.8rem)] font-black leading-[.95] tracking-[-.04em]">From a buried message to a <em className="font-[family-name:var(--font-serif)] font-normal italic text-[#2f8a57]">reminder</em> in three steps.</h2></Reveal>
       <StickySteps steps={STEPS} />
     </section>
   );

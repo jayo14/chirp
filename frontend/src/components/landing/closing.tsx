@@ -15,8 +15,8 @@ export function Closing() {
       <div className="mx-auto grid max-w-7xl items-center gap-10 px-6 py-16 sm:px-14 sm:py-24 lg:grid-cols-[1.1fr_1fr]">
         <div>
           <Mascot width={120} className="floating" />
-          <h2 className="mt-6 font-[family-name:var(--font-nunito)] text-[clamp(3rem,7vw,6.5rem)] font-black leading-[.9] tracking-[-.045em]">Your class deserves a good <em className="font-[family-name:var(--font-serif)] font-normal italic text-[#7AC943]">chirp</em>.</h2>
-          <Link href="/get-chirp" className="mt-10 inline-flex min-h-14 items-center rounded-full bg-[#7AC943] px-8 font-[family-name:var(--font-nunito)] text-[17px] font-black text-[#12391f] no-underline">Get Chirp for my class</Link>
+          <h2 className="mt-6 font-[family-name:var(--font-display)] text-[clamp(3rem,7vw,6.5rem)] font-black leading-[.9] tracking-[-.045em]">Your class deserves a good <em className="font-[family-name:var(--font-serif)] font-normal italic text-[#7AC943]">chirp</em>.</h2>
+          <Link href="/get-chirp" className="mt-10 inline-flex min-h-14 items-center rounded-full bg-[#7AC943] px-8 font-[family-name:var(--font-display)] text-[17px] font-black text-[#12391f] no-underline">Get Chirp for my class</Link>
         </div>
         <Image src="/landing/students-studying.jpg" alt="Three students studying together on the grass with a laptop and notebooks" width={1600} height={1067} sizes="(min-width:1024px) 40vw, 90vw" className="aspect-[4/3] w-full rounded-[2rem] object-cover" />
       </div>
@@ -29,7 +29,7 @@ export function Footer() {
     <footer className="mx-auto max-w-6xl px-5 pt-20">
       <div className="grid gap-10 md:grid-cols-[1.6fr_repeat(3,1fr)]">
         <div>
-          <a href="/" className="flex items-center gap-2 text-[#1B5E3B] no-underline"><Logo size={36} /><b className="font-[family-name:var(--font-nunito)] text-3xl font-black">Chirp</b></a>
+          <a href="/" className="flex items-center gap-2 text-[#1B5E3B] no-underline"><Logo size={36} /><b className="font-[family-name:var(--font-display)] text-3xl font-black">Chirp</b></a>
           <p className="mt-4 max-w-xs leading-relaxed opacity-80">The WhatsApp assistant that keeps a class on top of its assignments. Built in Lagos.</p>
         </div>
         {COLS.map(([title, links]) => (
@@ -49,7 +49,7 @@ export function Footer() {
         </span>
       </div>
       <div className="mt-8 h-[clamp(6rem,21vw,19rem)] overflow-hidden" aria-hidden="true">
-        <div className="select-none text-center font-[family-name:var(--font-nunito)] text-[clamp(9rem,30vw,27rem)] font-black leading-[.8] tracking-[-.06em] text-[#E8F5E1]">chirp</div>
+        <div className="select-none text-center font-[family-name:var(--font-display)] text-[clamp(9rem,30vw,27rem)] font-black leading-[.8] tracking-[-.06em] text-[#E8F5E1]">chirp</div>
       </div>
     </footer>
   );

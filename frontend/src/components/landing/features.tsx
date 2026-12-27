@@ -2,32 +2,32 @@ import { Bubble } from './hero';
 import { FeatureTabs, Reveal, type Feature } from './landing-client';
 
 const mini = 'w-full max-w-sm rounded-3xl bg-white p-5 text-[#17302a] shadow-[0_24px_50px_-24px_rgba(27,94,59,.5)]';
-const h2 = 'font-[family-name:var(--font-nunito)] text-[clamp(2.4rem,6vw,4.8rem)] font-black leading-[.95] tracking-[-.04em]';
+const h2 = 'font-[family-name:var(--font-display)] text-[clamp(2.4rem,6vw,4.8rem)] font-black leading-[.95] tracking-[-.04em]';
 
 const FEATURES: Feature[] = [
   {
     id: 'capture', label: 'Capture', title: 'It finds the assignment for you.',
     text: 'Chirp ignores the chatter and picks out what needs handing in, even from a photo of a handwritten sheet.',
     points: ['Reads text, photos and PDFs', 'Splits one message about several courses into separate assignments', 'Matches courses however they are typed: CSC 301, csc301, CSC-301', 'Keeps every original file, never discards diagrams'],
-    visual: <div className="grid w-full max-w-sm gap-3"><Bubble who="Ade">ICT 305: submit Thursday. For CSC 311: submit Friday.</Bubble><div className={mini}><b className="font-[family-name:var(--font-nunito)]">2 assignments found</b><div className="mt-2 text-[14px] opacity-75">ICT 305 · Thursday<br />CSC 311 · Friday</div></div></div>,
+    visual: <div className="grid w-full max-w-sm gap-3"><Bubble who="Ade">ICT 305: submit Thursday. For CSC 311: submit Friday.</Bubble><div className={mini}><b className="font-[family-name:var(--font-display)]">2 assignments found</b><div className="mt-2 text-[14px] opacity-75">ICT 305 · Thursday<br />CSC 311 · Friday</div></div></div>,
   },
   {
     id: 'review', label: 'Review', title: 'Nothing goes out unchecked.',
     text: 'Every assignment waits for a course rep or admin before the class sees it. Cards nobody reviews expire on their own.',
     points: ['Approve, reject or edit from WhatsApp or the dashboard', 'Chirp shows how sure it is about the course and asks when it is not', 'Roles for moderators, admins and super admins', 'An audit log of who did what'],
-    visual: <div className={mini}><div className="text-[12px] font-bold uppercase tracking-[.12em] opacity-60">Which course?</div><div className="mt-2 font-[family-name:var(--font-nunito)] text-xl font-black">Best guess: CSC 301</div><div className="mt-1 text-[14px] opacity-75">Reply <b>csc301</b> to confirm.</div></div>,
+    visual: <div className={mini}><div className="text-[12px] font-bold uppercase tracking-[.12em] opacity-60">Which course?</div><div className="mt-2 font-[family-name:var(--font-display)] text-xl font-black">Best guess: CSC 301</div><div className="mt-1 text-[14px] opacity-75">Reply <b>csc301</b> to confirm.</div></div>,
   },
   {
     id: 'remind', label: 'Remind', title: 'Reminders that follow the deadline.',
     text: 'One summary when it is published, a reminder the day before, and a weekly digest. Dates are always read in Lagos time.',
     points: ['24 hour reminder before every deadline', 'Sunday 5 pm digest of what is outstanding', '“Deadline moved to Wednesday” updates the original, not a duplicate', 'No double sends, even after a restart'],
-    visual: <div className="grid w-full max-w-sm gap-3"><div className={mini}><b className="font-[family-name:var(--font-nunito)]">Deadline moved</b><div className="mt-1 text-[14px] opacity-75">Fri → Wed, 5:00 pm. Reminder updated.</div></div><div className="ml-8 rounded-3xl bg-[#7AC943] p-5 text-[#12391f]"><b className="font-[family-name:var(--font-nunito)]">Sunday digest</b><div className="text-[14px]">3 assignments still open this week.</div></div></div>,
+    visual: <div className="grid w-full max-w-sm gap-3"><div className={mini}><b className="font-[family-name:var(--font-display)]">Deadline moved</b><div className="mt-1 text-[14px] opacity-75">Fri → Wed, 5:00 pm. Reminder updated.</div></div><div className="ml-8 rounded-3xl bg-[#7AC943] p-5 text-[#12391f]"><b className="font-[family-name:var(--font-display)]">Sunday digest</b><div className="text-[14px]">3 assignments still open this week.</div></div></div>,
   },
   {
     id: 'ask', label: 'Ask Chirp', title: 'Ask instead of scrolling.',
     text: 'Students message Chirp for what is due and get the answer from the saved list, not from memory.',
     points: ['/upcoming for what is due next', '/assignments for recent work', 'Plain-language replies, no command needed for yes or no'],
-    visual: <div className="grid w-full max-w-sm gap-3"><Bubble who="Tola" mine>/upcoming</Bubble><div className={mini}><b className="font-[family-name:var(--font-nunito)]">Coming up</b><div className="mt-2 grid gap-1 text-[14px]"><span>CSC 301 · Fri</span><span>ICT 305 · Thu</span></div></div></div>,
+    visual: <div className="grid w-full max-w-sm gap-3"><Bubble who="Tola" mine>/upcoming</Bubble><div className={mini}><b className="font-[family-name:var(--font-display)]">Coming up</b><div className="mt-2 grid gap-1 text-[14px]"><span>CSC 301 · Fri</span><span>ICT 305 · Thu</span></div></div></div>,
   },
   {
     id: 'print', label: 'Print & automate', title: 'Keep the original, print it your way.',
