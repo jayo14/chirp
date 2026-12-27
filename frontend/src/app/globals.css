@@ -46,7 +46,7 @@
     --status-idle: #A8B2AB;
 
     --font-sans: var(--font-figtree);
-    --font-heading: var(--font-nunito);
+    --font-heading: var(--font-display);
     --sidebar-background: 60 14% 97%;
     --sidebar-foreground: 150 14% 9%;
     --sidebar-primary: 148 55% 24%;
