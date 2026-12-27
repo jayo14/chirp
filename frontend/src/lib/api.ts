@@ -213,6 +213,8 @@ export const backend = {
     return api.get(`/api/v1/assignments${query.size ? `?${query.toString()}` : ''}`);
   },
   getAssignment: (id: string) => api.get(`/api/v1/assignments/${id}`),
+  getDraft: (id: string) => api.get(`/api/v1/assignments/${id}/draft`),
+  writeDraft: (id: string) => api.post(`/api/v1/assignments/${id}/draft`, {}),
   createAssignment: (body: Omit<Assignment, 'id' | 'short_code' | 'created_at' | 'updated_at' | 'published_message_id' | 'published_at' | 'attachments'>) =>
     api.post('/api/v1/assignments', body),
   updateAssignment: (id: string, body: Partial<Assignment>) => api.patch(`/api/v1/assignments/${id}`, body),

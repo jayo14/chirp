@@ -1,8 +1,9 @@
 'use client';
 
 import * as React from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery } from '@tanstack/react-query';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Button } from '@/components/ui/button';
 import { StatusDot } from '@/components/status-dot';
 import { backend } from '@/lib/api';
 
@@ -20,6 +21,26 @@ const tone = (status: string): 'online' | 'away' | 'offline' =>
 function size(bytes?: number | null) {
   if (!bytes) return '';
   return bytes > 1_000_000 ? `${(bytes / 1_000_000).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1000))} KB`;
+}
+
+type Draft = { draft: { content: string; created_at: string } | null };
+
+function DraftSection({ id }: { id: string }) {
+  const query = useQuery({ queryKey: ['assignment', id, 'draft'], queryFn: () => backend.getDraft(id) as Promise<Draft> });
+  const write = useMutation({ mutationFn: () => backend.writeDraft(id) as Promise<Draft>, onSuccess: () => query.refetch() });
+  const draft = query.data?.draft;
+  const problem = write.error ?? query.error;
+  return (
+    <section>
+      <h3 className="mb-1 font-semibold">ChirpAgent first draft</h3>
+      <p className="mb-2 text-muted-foreground">Written by AI from this assignment. It can be wrong, so check it and make it your own before submitting.</p>
+      {draft && <p className="mb-2 max-h-48 overflow-y-auto whitespace-pre-wrap rounded-xl border border-border p-3">{draft.content}</p>}
+      {draft
+        ? <a className="text-chirp-forest underline" href={`/api/backend/api/v1/assignments/${id}/draft.docx`} download>Download Word file</a>
+        : <Button size="sm" onClick={() => write.mutate()} disabled={write.isPending || query.isPending}>{write.isPending ? 'Writing…' : 'Write first draft'}</Button>}
+      {problem && <p role="alert" className="mt-2 text-red-700">{problem instanceof Error ? problem.message : 'The draft could not be written.'}</p>}
+    </section>
+  );
 }
 
 export function AssignmentDetailDialog({ assignmentId, onClose }: { assignmentId: string | null; onClose: () => void }) {
@@ -64,6 +85,7 @@ export function AssignmentDetailDialog({ assignmentId, onClose }: { assignmentId
                 ))}</ul>
               ) : <p className="text-muted-foreground">No original files were attached.</p>}
             </section>
+            {['approved', 'published', 'updated', 'overdue'].includes(detail.status) && <DraftSection id={detail.id} />}
             <dl className="grid grid-cols-2 gap-2 text-xs text-muted-foreground">
               <div><dt>Created</dt><dd>{when(detail.created_at)}</dd></div>
               <div><dt>Published</dt><dd>{when(detail.published_at)}</dd></div>
