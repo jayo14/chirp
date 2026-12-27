@@ -268,6 +268,8 @@ export const backend = {
 
   // Settings and audit logs
   listTunables: () => api.get('/api/v1/admin/tunables'),
+  listPrintRequests: () => api.get('/api/v1/admin/print-requests'),
+  setPrintStatus: (id: string, status: string) => api.post(`/api/v1/admin/print-requests/${id}/status`, { status }),
   listWallets: () => api.get('/api/v1/admin/wallets'),
   creditWallet: (body: object) => api.post('/api/v1/admin/wallets/credit', body),
   setTunable: (key: string, value: number | null) => api.put(`/api/v1/admin/tunables/${encodeURIComponent(key)}`, { value }),
