@@ -8,6 +8,18 @@ these lists shows invented data.
 - **AI Operations**: provider keys, model discovery, ranking and failover (see README).
 - **ChirpAgent**: workflows built from four built-in actions, with dry runs and per-step run history.
   Workflows can run on demand or automatically every N minutes (checked by the scheduler tick). "Ask AI for a plan" proposes steps from the same action list; an admin must still create the workflow.
+- **ChirpAgent first drafts**: `/draft CSC 301` in a private chat (or the button on an assignment in the dashboard)
+  writes a draft of an approved assignment and returns it as a Word file. One draft per assignment, shared by the
+  class, rewritten if the assignment changes. Only members of the class group (and Chirp admins) can ask. It is
+  labelled as an AI draft; Chirp does not submit anything. Turn it off with the `assignment_drafts` feature flag.
+- **Student wallets**: drafts are priced from the settings `Draft base price` (₦500), per question, per 100 words and a
+  rush fee. Only the base is set (₦500 a draft); the rest are 0. Students see `/wallet` and confirm each price.
+- **Printing**: a student DMs a finished file with the caption `/print` (add `2 copies`), sees a price, replies
+  `/print yes`, and the wallet pays. Admins see it on the ChirpPartner page, download the file and mark it
+  printing, ready or handed over; the student is messaged at each step. The print prices are 0 until you set them.
+  Pages are counted for PDFs only. Chirp does not send anything to a printer; a person prints and delivers.
+- **Confirming group changes**: when a classmate says an assignment was postponed, cancelled or submitted, admins
+  get a message and nothing changes until one replies `confirm CODE`. An admin saying it applies at once.
 - **ChirpPartner**: partner directory and orders with enforced status transitions.
 - **Billing & Payments**: append-only ledger of payments and refunds (refunds are capped at the payment),
   subscriptions with renewals that post to the ledger. Entries are recorded by admins.
@@ -24,6 +36,12 @@ these lists shows invented data.
 - **Classes**: roster management and student enrolment (class groups themselves are managed in Settings).
 - **Per-recipient delivery records / read receipts**: notification jobs are tracked, individual deliveries are not.
 - **WhatsApp templates, outbound webhooks and multiple WhatsApp accounts**.
+- **Wallet top-ups**: with `PAYSTACK_SECRET_KEY` and `PAYSTACK_PAYER_EMAIL_DOMAIN` set, a student sends `/fund 2000`,
+  pays through a Paystack link, and the wallet is credited when Paystack's signed webhook confirms the exact amount
+  (once per payment). It has been tested against simulated events only, never against Paystack itself. Without the
+  keys, an admin adds money on the Billing page after receiving it. There are no refunds or withdrawals in the app.
+- **Drafts from the original file**: a draft uses the extracted text and questions, not diagrams or tables that only
+  exist in an attachment.
 - **Audio / voice notes and video**: the gateway only forwards text, images and documents.
 - **Free-form agent actions**: the AI can only choose from the four built-in actions, never arbitrary tools.
 - **Real-time updates**: the dashboard fetches on load and on explicit refresh; no push.

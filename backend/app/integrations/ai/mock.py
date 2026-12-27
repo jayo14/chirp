@@ -147,6 +147,9 @@ class MockAIProvider(AIProvider):
             confidence=0.92,
         )
 
+    async def generate_text(self, prompt: str) -> str:
+        return "# Sample draft\nThis is placeholder text from the mock AI provider. Configure a real model to get a draft."
+
     async def plan_workflow(self, goal: str, actions: dict[str, str]) -> list[str]:
         words = set(re.findall(r"[a-z]+", goal.lower()))
         return [name for name, desc in actions.items() if words & {w for w in re.findall(r"[a-z]{5,}", f"{name} {desc}".lower())}]

@@ -4,6 +4,7 @@ import * as React from 'react';
 import { DashboardLayoutHeader } from '@/components/top-nav';
 import { Badge } from '@/components/ui/badge';
 import { EntityPanel, naira } from '@/components/entity-panel';
+import { PrintRequestsPanel } from '@/components/print-requests-panel';
 import { backend } from '@/lib/api';
 
 interface Partner { id: string; name: string; contact_name?: string; email?: string; phone?: string; status: string; order_count: number }
@@ -70,6 +71,7 @@ export default function ChirpPartnerPage() {
         ]}
         emptyText="No orders recorded."
       />
+      <PrintRequestsPanel />
     </div>
   );
 }

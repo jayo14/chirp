@@ -213,6 +213,8 @@ export const backend = {
     return api.get(`/api/v1/assignments${query.size ? `?${query.toString()}` : ''}`);
   },
   getAssignment: (id: string) => api.get(`/api/v1/assignments/${id}`),
+  getDraft: (id: string) => api.get(`/api/v1/assignments/${id}/draft`),
+  writeDraft: (id: string) => api.post(`/api/v1/assignments/${id}/draft`, {}),
   createAssignment: (body: Omit<Assignment, 'id' | 'short_code' | 'created_at' | 'updated_at' | 'published_message_id' | 'published_at' | 'attachments'>) =>
     api.post('/api/v1/assignments', body),
   updateAssignment: (id: string, body: Partial<Assignment>) => api.patch(`/api/v1/assignments/${id}`, body),
@@ -266,6 +268,10 @@ export const backend = {
 
   // Settings and audit logs
   listTunables: () => api.get('/api/v1/admin/tunables'),
+  listPrintRequests: () => api.get('/api/v1/admin/print-requests'),
+  setPrintStatus: (id: string, status: string) => api.post(`/api/v1/admin/print-requests/${id}/status`, { status }),
+  listWallets: () => api.get('/api/v1/admin/wallets'),
+  creditWallet: (body: object) => api.post('/api/v1/admin/wallets/credit', body),
   setTunable: (key: string, value: number | null) => api.put(`/api/v1/admin/tunables/${encodeURIComponent(key)}`, { value }),
   listSettings: () => api.get('/api/v1/admin/settings'),
   setSetting: (key: string, value: string, description?: string) =>

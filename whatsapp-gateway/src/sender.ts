@@ -10,6 +10,12 @@ const logger = pino({ level: CONFIG.logLevel });
 /** The same text to the same chat within this window is one message, however many addresses it was sent to. */
 const DUPLICATE_WINDOW_MS = 20_000;
 
+const documentType = (name?: string) => {
+  if (name?.endsWith('.pdf')) return 'application/pdf';
+  if (name?.endsWith('.docx')) return 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+  return 'application/octet-stream';
+};
+
 export class MessageSender {
   private getSocket: () => WASocket | null;
   private recentSends = new Map<string, number>();
@@ -135,7 +141,7 @@ export class MessageSender {
       } else {
         sent = await socket.sendMessage(req.to, {
           document: buffer,
-          mimetype: req.fileName?.endsWith('.pdf') ? 'application/pdf' : 'application/octet-stream',
+          mimetype: documentType(req.fileName),
           fileName: req.fileName || 'attachment.pdf',
           caption: req.caption,
         });

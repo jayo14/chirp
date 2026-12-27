@@ -186,6 +186,30 @@ Return ONLY a valid JSON object matching this schema:
                 text, media_base64, mime_type, extracted_doc_text
             )
 
+    async def generate_text(self, prompt: str) -> str:
+        if not self.api_key:
+            raise AIExtractionException("Gemini API key is missing")
+        url = f"https://generativelanguage.googleapis.com/v1beta/models/{self.model}:generateContent"
+        payload = {"contents": [{"parts": [{"text": prompt}]}]}
+        started = time.perf_counter()
+        try:
+            async with httpx.AsyncClient(timeout=50.0) as client:
+                res = await client.post(url, json=payload, headers={"x-goog-api-key": self.api_key})
+                res.raise_for_status()
+            data = res.json()
+            text = "".join(p.get("text", "") for p in data["candidates"][0]["content"]["parts"]).strip()
+            if not text:
+                raise ValueError("empty answer")
+        except Exception as e:
+            await record_ai_provider_call(provider="gemini", model=self.model, feature="assignment_draft", success=False,
+                latency_ms=round((time.perf_counter() - started) * 1000), error=e, prompt_chars=len(prompt))
+            raise AIExtractionException("Gemini could not write the draft") from None
+        usage = data.get("usageMetadata") or {}
+        await record_ai_provider_call(provider="gemini", model=self.model, feature="assignment_draft", success=True,
+            prompt_chars=len(prompt), latency_ms=round((time.perf_counter() - started) * 1000),
+            input_tokens=usage.get("promptTokenCount"), output_tokens=usage.get("candidatesTokenCount"))
+        return text
+
     async def plan_workflow(self, goal: str, actions: dict[str, str]) -> list[str]:
         if not self.api_key:
             await record_ai_provider_call(provider="gemini", model=self.model, feature="workflow_planning", success=False,

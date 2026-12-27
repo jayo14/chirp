@@ -3,7 +3,7 @@ import { Reveal } from './landing-client';
 
 const tick = <span aria-hidden className="mt-2 size-2 shrink-0 rounded-full bg-[#7AC943]" />;
 
-/** No plan tiers exist: the trial is free, ChirpAgent is pay as you go. Nothing here quotes a price. */
+/** No plan tiers exist: the trial is free, ChirpAgent is paid from a wallet. Nothing here quotes a price. */
 export function Pricing() {
   return (
     <section id="pricing" className="mx-auto max-w-6xl scroll-mt-20 px-5 py-24">
@@ -30,7 +30,7 @@ export function Pricing() {
             <h3 className="mt-3 font-[family-name:var(--font-display)] text-4xl font-black tracking-tight sm:text-5xl">Pay as you go</h3>
             <p className="mt-2 opacity-85">No plan, no commitment.</p>
             <ul className="mt-8 grid list-none gap-3 p-0">
-              {['Workflows built from Chirp’s own actions', 'Dry runs before anything is sent', 'Run on demand or on a schedule', 'A history of every run'].map((t) => <li key={t} className="flex gap-3">{tick}{t}</li>)}
+              {['Fund your wallet, no subscription', 'Each draft priced by its size and how close the deadline is', 'See the price before you pay', 'Check your balance any time with /wallet'].map((t) => <li key={t} className="flex gap-3">{tick}{t}</li>)}
             </ul>
           </article>
         </Reveal>

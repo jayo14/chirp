@@ -84,7 +84,7 @@ test('summariseGroups lists only administrators, preferring phone numbers', () =
       { id: '234803@s.whatsapp.net', admin: 'admin' },
     ] },
   });
-  assert.deepEqual(out, [{ jid: 'g1@g.us', subject: 'CSC 101', size: 3, admins: ['234801@s.whatsapp.net', '234803@s.whatsapp.net'] }]);
+  assert.deepEqual(out, [{ jid: 'g1@g.us', subject: 'CSC 101', size: 3, admins: ['234801@s.whatsapp.net', '234803@s.whatsapp.net'], members: ['234801@s.whatsapp.net', '234802@s.whatsapp.net', '234803@s.whatsapp.net'] }]);
 });
 
 test('oversized attachments are spotted before download', () => {

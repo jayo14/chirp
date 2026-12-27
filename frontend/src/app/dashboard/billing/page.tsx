@@ -11,6 +11,7 @@ import { Button } from '@/components/ui/button';
 import { StatCard, StatStrip } from '@/components/stat-strip';
 import { TrendChart } from '@/components/dashboard/trend-chart';
 import { EntityPanel, naira } from '@/components/entity-panel';
+import { WalletPanel } from '@/components/wallet-panel';
 import { backend } from '@/lib/api';
 import { useToast } from '@/lib/hooks';
 
@@ -118,6 +119,7 @@ export default function BillingPage() {
       />
         </TabsContent>
       </Tabs>
+      <WalletPanel />
     </div>
   );
 }

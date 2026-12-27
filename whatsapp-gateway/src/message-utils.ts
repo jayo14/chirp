@@ -64,17 +64,16 @@ export interface GroupSummary {
   subject: string;
   size: number;
   admins: string[]; // phone JIDs where WhatsApp gives them, otherwise the id WhatsApp uses
+  members: string[];
 }
 
-/** Reduce Baileys group metadata to what the backend needs: the group, and who administers it. */
+/** Reduce Baileys group metadata to what the backend needs: the group, its members and who administers it. */
 export function summariseGroups(groups: Record<string, any>): GroupSummary[] {
   return Object.values(groups).map((g: any) => {
     const participants: any[] = Array.isArray(g.participants) ? g.participants : [];
-    const admins = participants
-      .filter((p) => p.admin === 'admin' || p.admin === 'superadmin')
-      .map((p) => String(p.phoneNumber || p.jid || p.id))
-      .filter(Boolean);
-    return { jid: String(g.id), subject: String(g.subject ?? ''), size: participants.length, admins };
+    const ids = (list: any[]) => list.map((p) => String(p.phoneNumber || p.jid || p.id)).filter(Boolean);
+    const admins = ids(participants.filter((p) => p.admin === 'admin' || p.admin === 'superadmin'));
+    return { jid: String(g.id), subject: String(g.subject ?? ''), size: participants.length, admins, members: ids(participants) };
   });
 }
 

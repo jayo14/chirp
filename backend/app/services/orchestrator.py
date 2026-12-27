@@ -24,6 +24,8 @@ from backend.app.services.assignment_publishing.publishing_service import Publis
 from backend.app.services.deadline_management.deadline_service import DeadlineService
 from backend.app.services.admin_commands.command_service import AdminCommandService
 from backend.app.services.student_commands.student_command_service import StudentCommandService
+from backend.app.services.drafting.draft_service import DraftService
+from backend.app.services import change_requests, funding_service, printing_service
 from backend.app.integrations.whatsapp_gateway import WhatsAppGatewayClient
 from backend.app.core.exceptions import AIExtractionException
 from backend.app.services import ai_alerts, ai_errors, maintenance, runtime_settings
@@ -55,7 +57,9 @@ class WhatsAppOrchestrator:
         admin_command_service: Optional[AdminCommandService] = None,
         student_command_service: Optional[StudentCommandService] = None,
         gateway_client: Optional[WhatsAppGatewayClient] = None,
+        draft_service: Optional[DraftService] = None,
     ):
+        self.draft_service = draft_service or DraftService()
         self.gateway_client = gateway_client or WhatsAppGatewayClient()
         self.deadline_service = deadline_service or DeadlineService()
         self.media_service = media_service or MediaService()
@@ -274,6 +278,37 @@ class WhatsAppOrchestrator:
                     )
             can_command = is_admin or bool(class_scope)
             plain_text = not payload.media and not payload.isForwarded
+            if plain_text and funding_service.is_command(text_content):
+                await assignment_repo.create_source(
+                    message_id=payload.messageId, chat_jid=payload.chatJid, sender_jid=payload.senderJid,
+                    sender_name=payload.senderName, is_group=False, is_forwarded=False,
+                    raw_text=payload.text, raw_caption=payload.caption, source_timestamp=source_ts)
+                await session.commit()
+                return {"status": await funding_service.handle_command(session, self.gateway_client, payload)}
+            if not payload.isForwarded and printing_service.is_command(payload.full_text):
+                await assignment_repo.create_source(
+                    message_id=payload.messageId, chat_jid=payload.chatJid, sender_jid=payload.senderJid,
+                    sender_name=payload.senderName, is_group=False, is_forwarded=False,
+                    raw_text=payload.text, raw_caption=payload.caption, source_timestamp=source_ts)
+                await session.commit()
+                saved = None
+                if payload.media:
+                    try:
+                        saved = await self.media_service.process_incoming_media(payload.media)
+                    except Exception as exc:
+                        logger.error(f"Could not save the file to print: {type(exc).__name__}")
+                return {"status": await printing_service.handle(session, self.gateway_client, payload, saved)}
+            if plain_text and self.draft_service.is_command(text_content):
+                # Recorded first: writing takes a while, and a re-sent webhook must not start it twice.
+                await assignment_repo.create_source(
+                    message_id=payload.messageId, chat_jid=payload.chatJid, sender_jid=payload.senderJid,
+                    sender_name=payload.senderName, is_group=False, is_forwarded=False,
+                    raw_text=payload.text, raw_caption=payload.caption, source_timestamp=source_ts)
+                await session.commit()
+                status = await self.draft_service.handle_command(
+                    session, self.gateway_client, payload.chatJid, payload.senderJid, text_content,
+                    payload.messageId, is_admin=is_admin)
+                return {"status": status}
             if can_command and (self.admin_command_service.is_command(text_content) or (plain_text and self._GREETING.match(text_content or ""))):
                 if self.admin_command_service.is_command(text_content):
                     reply_text = await self.admin_command_service.handle_command(
@@ -305,6 +340,19 @@ class WhatsAppOrchestrator:
                 await session.commit()
                 return {"status": "command_handled"}
 
+            if can_command and plain_text:
+                answer = await change_requests.decide(
+                    session, self.gateway_client, self.publishing_service, self.deadline_service, text_content,
+                    payload.senderJid, is_admin, class_scope)
+                if answer is not None:
+                    await self.gateway_client.send_text(to=payload.chatJid, text=answer, quoted_message_id=payload.messageId)
+                    await assignment_repo.create_source(
+                        message_id=payload.messageId, chat_jid=payload.chatJid, sender_jid=payload.senderJid,
+                        sender_name=payload.senderName, is_group=False, is_forwarded=False, raw_text=payload.text,
+                        raw_caption=payload.caption, source_timestamp=source_ts)
+                    await session.commit()
+                    return {"status": "change_decided"}
+
             # Plain-language answers from an admin: "yes" / "no" on a card, or the deadline Chirp asked for.
             if can_command and plain_text and text_content:
                 quick = await self._admin_quick_reply(
@@ -333,6 +381,19 @@ class WhatsAppOrchestrator:
             merged = await self._merge_followup(payload, session, assignment_repo, notification_repo, source_ts)
             if merged is not None:
                 return merged
+
+        # 3c. "It has been submitted", said in the class group.
+        if payload.isGroup and not payload.media and change_requests.says_submitted(text_content):
+            codes = find_course_codes(text_content)
+            target = await change_requests.find_target(session, payload.chatJid, codes[0] if codes else None)
+            if target is not None:
+                status = await self._change(payload, session, admin_repo, False, target, "submitted", None, text_content)
+                await assignment_repo.create_source(
+                    message_id=payload.messageId, chat_jid=payload.chatJid, sender_jid=payload.senderJid,
+                    sender_name=payload.senderName, is_group=True, is_forwarded=payload.isForwarded,
+                    raw_text=payload.text, raw_caption=payload.caption, source_timestamp=source_ts, assignment_id=target.id)
+                await session.commit()
+                return {"status": status, "assignment_id": target.id}
 
         # 4. Process Media if present
         saved_file_url = None
@@ -518,78 +579,30 @@ class WhatsAppOrchestrator:
 
         # 6. Check if it's an update / cancellation to an existing assignment
         if classification.classification_type in ["deadline_update", "cancellation", "clarification"]:
+            code = classification.related_course_code
             matched_assignment = None
-            if classification.related_course_code:
-                matched_assignment = await assignment_repo.find_matching_active_assignment(
-                    classification.related_course_code
-                )
+            if payload.isGroup:
+                matched_assignment = await change_requests.find_target(session, payload.chatJid, code)
+            if matched_assignment is None and code:
+                matched_assignment = await assignment_repo.find_matching_active_assignment(code)
 
             if matched_assignment:
-                announced = matched_assignment.status != AssignmentStatus.PENDING_REVIEW
+                new_dt, clarif = None, False
                 if classification.classification_type == "deadline_update":
                     new_dt, clarif = self.deadline_service.parse_deadline(text_content)
-                    if new_dt:
-                        matched_assignment.deadline_at = new_dt
-                        matched_assignment.deadline_clarification_needed = clarif
-                        if announced:
-                            matched_assignment.status = AssignmentStatus.UPDATED
-                        await session.flush()
-
-                        # Keep exactly one reminder, at the new time (held while the assignment awaits approval).
-                        reminder_time = self.deadline_service.calculate_reminder_time(new_dt)
-                        if reminder_time and not clarif:
-                            await notification_repo.replace_reminder(
-                                matched_assignment.id, matched_assignment.target_group_jid or settings.CLASS_GROUP_JID, reminder_time)
-
-                        # The class only hears about changes to assignments it has already been told about.
-                        if announced:
-                            update_msg = self.publishing_service.format_update_announcement(matched_assignment, {"deadline"})
-                            await self.gateway_client.send_text(
-                                to=matched_assignment.target_group_jid or settings.CLASS_GROUP_JID,
-                                text=update_msg,
-                            )
-
-                        await assignment_repo.log_audit(
-                            assignment_id=matched_assignment.id,
-                            action="deadline_update",
-                            actor_jid=payload.senderJid,
-                            new_state={"new_deadline": str(new_dt)},
-                        )
-
-                elif classification.classification_type == "cancellation":
-                    matched_assignment.status = AssignmentStatus.CANCELLED
-                    await notification_repo.cancel_for_assignment(matched_assignment.id)
-                    if announced:
-                        cancel_msg = (
-                            f"⚠️ *ASSIGNMENT CANCELLED*\n\n"
-                            f"The assignment for *{matched_assignment.course_code} - {matched_assignment.title}* "
-                            f"has been cancelled.\nNo submission is required."
-                        )
-                        await self.gateway_client.send_text(
-                            to=matched_assignment.target_group_jid or settings.CLASS_GROUP_JID,
-                            text=cancel_msg,
-                        )
-                    await assignment_repo.log_audit(
-                        assignment_id=matched_assignment.id,
-                        action="cancelled",
-                        actor_jid=payload.senderJid,
-                    )
-
-                # Record source
                 await assignment_repo.create_source(
-                    message_id=payload.messageId,
-                    chat_jid=payload.chatJid,
-                    sender_jid=payload.senderJid,
-                    sender_name=payload.senderName,
-                    is_group=payload.isGroup,
-                    is_forwarded=payload.isForwarded,
-                    raw_text=payload.text,
-                    raw_caption=payload.caption,
-                    source_timestamp=source_ts,
-                    assignment_id=matched_assignment.id,
-                )
+                    message_id=payload.messageId, chat_jid=payload.chatJid, sender_jid=payload.senderJid,
+                    sender_name=payload.senderName, is_group=payload.isGroup, is_forwarded=payload.isForwarded,
+                    raw_text=payload.text, raw_caption=payload.caption, source_timestamp=source_ts,
+                    assignment_id=matched_assignment.id)
+                status = "updated_existing_assignment"
+                if classification.classification_type != "clarification" and (
+                        new_dt or classification.classification_type == "cancellation"):
+                    status = await self._change(
+                        payload, session, admin_repo, can_command, matched_assignment,
+                        classification.classification_type, new_dt if not clarif else None, text_content)
                 await session.commit()
-                return {"status": "updated_existing_assignment", "assignment_id": matched_assignment.id}
+                return {"status": status, "assignment_id": matched_assignment.id}
 
         # 6b. One message, several courses ("ICT 305: ... - For CSC 311: ..."): one assignment per course.
         # A file's own text (PDF text, OCR) counts too; the file is attached to every assignment made from it.
@@ -1043,6 +1056,21 @@ class WhatsAppOrchestrator:
             await self.gateway_client.send_text(
                 to=payload.chatJid, text=chat_format.split_receipt(len(pieces)), quoted_message_id=payload.messageId)
         return {**result, "status": "split_queued_for_review", "assignments": [a.id for a in pieces]}
+
+    async def _change(self, payload, session, admin_repo, can_command, assignment, kind, new_deadline, text) -> str:
+        """Apply what an admin says; ask the admins about what anyone else says."""
+        if kind == "deadline_update" and new_deadline is None:
+            return "updated_existing_assignment"  # no clear date to confirm
+        trusted = can_command or await admin_repo.is_admin(payload.senderJid, settings.admin_jid_list)
+        if not trusted and payload.isGroup:
+            trusted = await group_directory.is_group_admin(self.gateway_client, payload.chatJid, payload.senderJid) is True
+        if trusted or assignment.status == AssignmentStatus.PENDING_REVIEW:  # unpublished cards are reviewed anyway
+            await change_requests.apply(session, self.gateway_client, self.publishing_service, self.deadline_service,
+                                        assignment, kind, new_deadline, payload.senderJid)
+            return "updated_existing_assignment"
+        await change_requests.ask_admins(session, self.gateway_client, admin_repo, self.deadline_service, assignment,
+                                         kind, new_deadline, text, payload.senderJid)
+        return "change_awaiting_admin"
 
     async def _merge_followup(
         self, payload, session, assignment_repo: AssignmentRepository, notification_repo: NotificationRepository, source_ts,

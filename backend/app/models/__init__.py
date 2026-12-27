@@ -21,6 +21,11 @@ from backend.app.models.gateway_auth import GatewayAuthFile
 from backend.app.models.business import Partner, PartnerOrder, BillingTransaction, Subscription, AgentWorkflow, AgentRun
 from backend.app.models.rate_limit_counter import RateLimitCounter
 from backend.app.models.admin_presence import AdminPresence
+from backend.app.models.draft import AssignmentDraft
+from backend.app.models.wallet import WalletEntry
+from backend.app.models.change_request import ChangeRequest
+from backend.app.models.print_request import PrintRequest
+from backend.app.models.funding_request import FundingRequest
 
 __all__ = [
     "Base",
@@ -55,4 +60,9 @@ __all__ = [
     "RevokedSession",
     "RateLimitCounter",
     "AdminPresence",
+    "AssignmentDraft",
+    "WalletEntry",
+    "ChangeRequest",
+    "PrintRequest",
+    "FundingRequest",
 ]

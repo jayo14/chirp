@@ -43,6 +43,16 @@ class GroupDirectory:
                 return any(_phone(a) == me for a in group.get("admins", []))
         return None
 
+    async def is_member(self, gateway, group_jid: str, sender_jid: str) -> bool:
+        """Whether this person is in the group. Unknown counts as no."""
+        me = _phone(sender_jid)
+        for refresh in (False, True):  # someone who just joined may not be cached yet
+            groups = await self.groups(gateway, force=refresh) or []
+            group = next((g for g in groups if g.get("jid") == group_jid), None)
+            if group is not None and any(_phone(m) == me for m in group.get("members", [])):
+                return True
+        return False
+
     async def admin_groups(self, gateway, sender_jid: str, among: Iterable[str]) -> Set[str]:
         """The given groups in which this person is an admin."""
         groups = await self.groups(gateway) or []
