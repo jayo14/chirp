@@ -106,33 +106,3 @@ export function StickySteps({ steps }: { steps: Step[] }) {
     </div>
   );
 }
-
-export interface Feature { id: string; label: string; title: string; text: string; points: string[]; visual: React.ReactNode }
-
-/** Tabs that change one large card. */
-export function FeatureTabs({ features }: { features: Feature[] }) {
-  const [i, setI] = useState(0);
-  const f = features[i];
-  return (
-    <div>
-      <div role="tablist" aria-label="What Chirp covers" className="flex flex-wrap gap-2">
-        {features.map((x, n) => (
-          <button key={x.id} role="tab" id={`tab-${x.id}`} aria-selected={n === i} aria-controls="feature-panel" onClick={() => setI(n)}
-            className={`min-h-11 rounded-full px-5 text-[15px] font-bold transition-colors ${n === i ? 'bg-[#1B5E3B] text-[#FAF8EE]' : 'bg-white text-[#1B5E3B] hover:bg-[#E8F5E1]'}`}>{x.label}</button>
-        ))}
-      </div>
-      <div id="feature-panel" role="tabpanel" aria-labelledby={`tab-${f.id}`} className="mt-6 grid gap-6 lg:grid-cols-[1.05fr_1fr]">
-        <div key={f.id} className="rise rounded-[2rem] bg-[#1B5E3B] p-8 text-[#FAF8EE] sm:p-12">
-          <h3 className="text-3xl font-black tracking-tight sm:text-5xl">{f.title}</h3>
-          <p className="mt-4 max-w-md text-lg leading-relaxed opacity-85">{f.text}</p>
-          <ul className="mt-8 grid gap-3">
-            {f.points.map((p) => (
-              <li key={p} className="flex gap-3 text-[16px]"><span aria-hidden className="mt-2 size-2 shrink-0 rounded-full bg-[#7AC943]" />{p}</li>
-            ))}
-          </ul>
-        </div>
-        <div key={`${f.id}-v`} className="rise flex min-h-[22rem] items-center justify-center rounded-[2rem] bg-[#E8F5E1] p-6 sm:p-10">{f.visual}</div>
-      </div>
-    </div>
-  );
-}
