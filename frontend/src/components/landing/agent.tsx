@@ -18,7 +18,7 @@ export function Agent() {
         <i aria-hidden className="absolute -right-20 -top-20 size-80 rounded-full bg-[#7AC943]" />
         <i aria-hidden className="absolute -left-24 bottom-10 size-72 rounded-full bg-[#2f8a57]" />
         <div className="relative">
-          <div className="mb-3 flex items-center gap-2 text-[13px] font-bold uppercase tracking-[.14em] opacity-80"><Logo size={18} color="#7AC943" cut="#1B5E3B" />Chirp, for the student who never opens the group</div>
+          <div className="mb-3 flex items-center gap-2 text-[13px] font-bold uppercase tracking-[.14em] opacity-80"><Logo size={18} color="#7AC943" cut="#1B5E3B" />03 — For the student who never opens the group</div>
           <Reveal>
             <h2 className="max-w-4xl font-[family-name:var(--font-display)] text-[clamp(2.6rem,6.4vw,5.6rem)] font-extrabold leading-[.95] tracking-[-.04em] [text-wrap:balance]">Didn’t check the group? <em className="font-[family-name:var(--font-serif)] font-normal italic text-[#7AC943]">Chirp did.</em></h2>
             <p className="mt-6 max-w-2xl text-xl leading-relaxed opacity-90">Skip the scrolling and the “what’s due today?” panic. Chirp catches every assignment, puts the file in your hands and reminds you in time. You just submit.</p>

@@ -8,7 +8,7 @@ export function Pricing() {
   return (
     <section id="pricing" className="mx-auto max-w-6xl scroll-mt-20 px-5 py-24">
       <Reveal>
-        <div className="mb-3 text-[13px] font-bold uppercase tracking-[.14em] opacity-60">04 — Pricing</div>
+        <div className="mb-3 text-[13px] font-bold uppercase tracking-[.14em] opacity-60">05 — Pricing</div>
         <h2 className="max-w-3xl font-[family-name:var(--font-display)] text-[clamp(2.4rem,6vw,4.8rem)] font-black leading-[.95] tracking-[-.04em]">No plans to <em className="font-[family-name:var(--font-serif)] font-normal italic text-[#2f8a57]">compare</em>.</h2>
         <p className="mt-5 max-w-xl text-lg leading-relaxed opacity-80">Start with the free trial. Add ChirpAgent only if you want it, and pay for what you use.</p>
       </Reveal>

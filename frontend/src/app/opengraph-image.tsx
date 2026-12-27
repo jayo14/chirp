@@ -16,7 +16,6 @@ export default function OpenGraphImage() {
           alignItems: 'center',
           justifyContent: 'center',
           color: '#FAF8EE',
-          fontFamily: 'Nunito, sans-serif',
         }}
       >
         <svg width="200" height="200" viewBox="0 0 100 100">

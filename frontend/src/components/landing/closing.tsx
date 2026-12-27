@@ -4,7 +4,7 @@ import { BOT_NUMBER, SOCIALS } from '@/lib/site';
 import { Logo, Mascot } from './brand';
 
 const COLS = [
-  ['Product', [['How it works', '#how'], ['What it covers', '#covers'], ['Pricing', '#pricing'], ['Questions', '#faq']]],
+  ['Product', [['Who it’s for', '#who'], ['How it works', '#how'], ['ChirpAgent', '#agent'], ['Features', '#features'], ['Pricing', '#pricing'], ['FAQ', '#faq']]],
   ['Company', [['About', '/about'], ['Careers', '/careers'], ['Blog', '/blog'], ['Contact', '/contact']]],
   ['Support', [['Help centre', '/help'], ['Privacy', '/privacy'], ['Terms', '/terms'], ['Security', '/security']]],
 ] as const;

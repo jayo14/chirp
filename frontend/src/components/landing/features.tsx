@@ -19,7 +19,7 @@ export function Covers() {
   return (
     <section id="features" className="mx-auto max-w-6xl scroll-mt-20 px-5 py-24">
       <Reveal>
-        <div className="mb-3 text-[13px] font-bold uppercase tracking-[.14em] opacity-60">03 — What it does</div>
+        <div className="mb-3 text-[13px] font-bold uppercase tracking-[.14em] opacity-60">04 — What it does</div>
         <h2 className={`${h2} max-w-3xl`}>Everything between “it was posted” and “it was handed in”.</h2>
       </Reveal>
       <div className="mt-12 grid gap-5 lg:grid-cols-6">
@@ -75,7 +75,7 @@ const QA = [
 export function Faq() {
   return (
     <section id="faq" className="mx-auto max-w-3xl scroll-mt-20 px-5 py-24">
-      <Reveal><div className="mb-3 text-center text-[13px] font-bold uppercase tracking-[.14em] opacity-60">05 — FAQ</div><h2 className={`${h2} mb-10 text-center`}>Questions, <em className="font-[family-name:var(--font-serif)] font-normal italic text-[#2f8a57]">answered</em>.</h2></Reveal>
+      <Reveal><div className="mb-3 text-center text-[13px] font-bold uppercase tracking-[.14em] opacity-60">06 — FAQ</div><h2 className={`${h2} mb-10 text-center`}>Questions, <em className="font-[family-name:var(--font-serif)] font-normal italic text-[#2f8a57]">answered</em>.</h2></Reveal>
       <div className="grid gap-3">
         {QA.map(([q, a]) => (
           <details key={q} className="faq group rounded-3xl bg-white px-6 py-5 open:shadow-[0_16px_40px_-24px_rgba(27,94,59,.5)]">
