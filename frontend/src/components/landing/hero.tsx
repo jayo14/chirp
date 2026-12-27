@@ -8,7 +8,7 @@ const btn = 'inline-flex min-h-14 items-center justify-center rounded-full px-8 
 export function Nav() {
   return (
     <header className="fixed inset-x-0 top-0 z-50 px-4 pt-4">
-      <div className="mx-auto flex max-w-5xl items-center justify-between rounded-full bg-white/95 py-2.5 pl-5 pr-2.5 shadow-[0_12px_32px_-16px_rgba(27,94,59,.5)] backdrop-blur">
+      <div className="mx-auto flex max-w-5xl items-center justify-between rounded-full bg-white/55 py-2.5 pl-5 pr-2.5 shadow-[0_12px_32px_-16px_rgba(27,94,59,.5)] ring-1 ring-white/70 backdrop-blur-xl">
         <a href="/" className="flex items-center gap-2 text-[#1B5E3B] no-underline" aria-label="Chirp home">
           <Logo cut="#fff" /><span className="font-[family-name:var(--font-display)] text-2xl font-extrabold tracking-tight">Chirp</span>
         </a>
@@ -39,8 +39,8 @@ function Label({ n, children }: { n: string; children: React.ReactNode }) {
 
 function Phone() {
   return (
-    <div className="mx-auto w-full max-w-[19rem] rounded-[2.4rem] bg-[#12391f] p-2.5 shadow-[0_30px_60px_-30px_rgba(0,0,0,.6)]">
-      <div className="overflow-hidden rounded-[1.9rem] bg-[#E8F5E1]">
+    <div className="mx-auto w-full max-w-[19rem] rounded-[2.4rem] bg-white/20 p-2.5 ring-1 ring-white/40 backdrop-blur-xl shadow-[0_30px_60px_-30px_rgba(0,0,0,.6)]">
+      <div className="overflow-hidden rounded-[1.9rem] bg-[#E8F5E1]/90 backdrop-blur-xl">
         <div className="flex items-center gap-3 bg-[#1B5E3B] px-4 py-3 text-[#FAF8EE]">
           <span className="grid size-9 place-items-center rounded-full bg-[#FAF8EE]"><Logo size={22} cut="#FAF8EE" /></span>
           <div><div className="text-[14px] font-bold">CSC 300L class group</div><div className="text-[12px] opacity-80">WhatsApp</div></div>
@@ -60,7 +60,7 @@ function Phone() {
 function Dashboard() {
   const row = 'flex items-center justify-between gap-3 rounded-2xl bg-[#F4F8F2] px-4 py-3 text-[14px]';
   return (
-    <div className="w-full overflow-hidden rounded-3xl bg-white text-[#17302a] shadow-[0_30px_60px_-30px_rgba(0,0,0,.6)]">
+    <div className="w-full overflow-hidden rounded-3xl bg-white/80 text-[#17302a] shadow-[0_30px_60px_-30px_rgba(0,0,0,.6)] ring-1 ring-white/60 backdrop-blur-2xl">
       <div className="flex items-center gap-2 border-b border-[#1B5E3B]/10 px-4 py-3"><i className="size-2.5 rounded-full bg-[#1B5E3B]/25" /><i className="size-2.5 rounded-full bg-[#1B5E3B]/25" /><i className="size-2.5 rounded-full bg-[#1B5E3B]/25" /><span className="ml-3 text-[12px] font-semibold opacity-60">Chirp dashboard · Review queue</span></div>
       <div className="grid gap-3 p-5">
         <div className="rounded-2xl bg-[#E8F5E1] p-4 shadow-[inset_0_0_0_2px_#7AC943]">
@@ -97,8 +97,9 @@ export function Hero() {
       <div className="mt-14">
         <WideStage>
           <div className="relative mx-auto max-w-[88rem] overflow-hidden bg-[#1B5E3B] px-5 pb-12 pt-10 text-left sm:px-12 sm:pt-14">
+            <i aria-hidden className="absolute -left-16 top-24 size-64 rounded-full bg-[#7AC943]" /><i aria-hidden className="absolute -right-10 bottom-8 size-72 rounded-full bg-[#2f8a57]" /><i aria-hidden className="absolute bottom-0 left-1/3 size-40 rounded-full bg-[#E8F5E1]" />
             <span className="absolute right-5 top-4 rounded-full bg-[#FAF8EE]/15 px-3 py-1 text-[11px] font-bold uppercase tracking-[.14em] text-[#FAF8EE] sm:right-12 sm:top-6">Illustrative example</span>
-            <div className="mx-auto grid max-w-5xl gap-10 lg:grid-cols-[19rem_1fr] lg:items-start">
+            <div className="relative mx-auto grid max-w-5xl gap-10 lg:grid-cols-[19rem_1fr] lg:items-start">
               <div><Label n="1">What your class sees</Label><Phone /></div>
               <div><Label n="2">What your class rep sees</Label><Dashboard /></div>
             </div>
