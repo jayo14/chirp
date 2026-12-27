@@ -63,7 +63,7 @@ export function Covers() {
 }
 
 const QA = [
-  ['Will Chirp do my assignment?', 'It writes a first draft when you send /draft with the course code in a private chat. The draft can be wrong and marks what you need to check or add yourself. You finish it and you submit it. Drafts are paid from your wallet; you see the price first, and /wallet shows your balance.'],
+  ['Will Chirp do my assignment?', 'It writes a first draft when you send /draft with the course code in a private chat. The draft can be wrong and marks what you need to check or add yourself. You finish it and you submit it. Finish it, then send it back with /print and Chirp has it printed for you. Drafts and prints are paid from your wallet; you see the price first, and /wallet shows your balance.'],
   ['Who sets Chirp up?', 'A course rep or class admin adds Chirp to the class WhatsApp group. Students do nothing: they keep using the group as usual.'],
   ['Does Chirp message my class without asking anyone?', 'No. Every assignment waits for an admin to approve it. Until then nothing is sent to the class and no reminder goes out.'],
   ['What if it gets the course or deadline wrong?', 'Chirp shows how sure it is. When it is not sure it asks, and admins can edit the title, course or deadline before approving.'],
