@@ -2,27 +2,7 @@ import Link from 'next/link';
 import { Logo } from './brand';
 import { WideStage } from './landing-client';
 
-const NAV = [['How it works', '#how'], ['Features', '#features'], ['Pricing', '#pricing'], ['FAQ', '#faq']] as const;
 const btn = 'inline-flex min-h-14 items-center justify-center rounded-full px-8 font-[family-name:var(--font-display)] text-[17px] font-bold no-underline transition-transform hover:-translate-y-0.5';
-
-export function Nav() {
-  return (
-    <header className="fixed inset-x-0 top-0 z-50 px-4 pt-4">
-      <div className="mx-auto flex max-w-5xl items-center justify-between rounded-full bg-white/55 py-2.5 pl-5 pr-2.5 shadow-[0_12px_32px_-16px_rgba(27,94,59,.5)] ring-1 ring-white/70 backdrop-blur-xl">
-        <a href="/" className="flex items-center gap-2 text-[#1B5E3B] no-underline" aria-label="Chirp home">
-          <Logo cut="#fff" /><span className="font-[family-name:var(--font-display)] text-2xl font-extrabold tracking-tight">Chirp</span>
-        </a>
-        <nav aria-label="Main" className="hidden gap-7 text-[15px] font-semibold lg:flex">
-          {NAV.map(([label, href]) => <a key={href} href={href} className="text-[#1B5E3B] no-underline opacity-80 hover:opacity-100">{label}</a>)}
-        </nav>
-        <div className="flex items-center gap-1">
-          <Link href="/login" className="hidden min-h-11 items-center rounded-full px-4 text-[15px] font-semibold text-[#1B5E3B] no-underline sm:inline-flex">Log in</Link>
-          <Link href="/get-chirp" className="inline-flex min-h-11 items-center rounded-full bg-[#1B5E3B] px-5 text-[15px] font-bold text-[#FAF8EE] no-underline">Add Chirp</Link>
-        </div>
-      </div>
-    </header>
-  );
-}
 
 /** A WhatsApp-style message used in the example drawings. */
 export function Bubble({ who, children, mine = false, bot = false }: { who: string; children: React.ReactNode; mine?: boolean; bot?: boolean }) {

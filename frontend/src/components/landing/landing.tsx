@@ -2,7 +2,8 @@ import { Agent } from './agent';
 import { Audiences } from './audiences';
 import { Closing, Footer } from './closing';
 import { Covers, Faq } from './features';
-import { Hero, Nav } from './hero';
+import { Nav } from './nav';
+import { Hero } from './hero';
 import { Pricing } from './pricing';
 import { HowItWorks, ReadsStrip, Worry } from './story';
 
