@@ -3,6 +3,7 @@
 import React from 'react';
 import Link from 'next/link';
 import { SITE_URL } from '@/lib/site';
+import { BrandMark } from '@/components/brand-mark';
 import s from './onboarding.module.css';
 
 type Stage = 'form' | 'link' | 'done';
@@ -14,12 +15,7 @@ interface Signup {
 const STORE = 'chirp:signup';
 const STEPS = ['Your class', 'Add Chirp to your group', 'You are live'];
 
-const LogoMark = () => (
-  <svg width="34" height="34" viewBox="0 0 100 100" aria-hidden="true" style={{ color: '#1B5E3B' }}>
-    <path d="M46 8C24 8 8 25 8 45c0 11 5 20 12 27l-6 18 22-9c4 1 7 1 10 1 22 0 38-17 38-37S68 8 46 8z" fill="currentColor" />
-    <path d="M62 36a17 17 0 1 0 0 28" fill="none" stroke="#fff" strokeWidth="13" strokeLinecap="round" />
-  </svg>
-);
+const LogoMark = () => <BrandMark eye="#fff" />;
 
 const formatDate = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '');
 const displayNumber = (digits: string | null) => (digits ? `+${digits.replace(/^(\d{3})(\d{3})(\d{3})(\d+)$/, '$1 $2 $3 $4')}` : '');
