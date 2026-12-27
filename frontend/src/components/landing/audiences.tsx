@@ -22,7 +22,8 @@ export function Audiences() {
             <ul className="mt-6 grid list-none gap-3 p-0">
               {['Approve, edit or reject from WhatsApp or the dashboard', 'Nothing reaches the class until you say yes', 'Reminders and the weekly digest go out on their own', 'Original files kept, ready to download or print'].map((t) => <li key={t} className="flex gap-3">{tick}{t}</li>)}
             </ul>
-            <Link href="/get-chirp" className="mt-9 inline-flex min-h-14 w-fit items-center rounded-full bg-[#7AC943] px-8 font-[family-name:var(--font-display)] text-[17px] font-bold text-[#12391f] no-underline">Add Chirp to my class</Link>
+            <div className="h-9" />
+            <Link href="/get-chirp" className="mt-auto inline-flex min-h-14 w-fit items-center rounded-full bg-[#7AC943] px-8 font-[family-name:var(--font-display)] text-[17px] font-bold text-[#12391f] no-underline">Add Chirp to my class</Link>
           </article>
         </Reveal>
         <Reveal delay={120}>
