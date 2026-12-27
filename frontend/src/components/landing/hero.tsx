@@ -55,7 +55,7 @@ export function Hero() {
             <span className="absolute left-5 top-5 rounded-full bg-[#1B5E3B] px-3 py-1 text-[11px] font-bold uppercase tracking-[.14em] text-[#FAF8EE] sm:left-10 sm:top-8">Example messages</span>
             <div className="absolute inset-x-4 bottom-4 grid gap-3 sm:inset-x-10 sm:bottom-10 lg:grid-cols-[1fr_auto]">
               <div className="grid content-end gap-3 lg:order-1">
-                <Bubble who="Ade · Course rep">Data Structures assignment is due Friday, 6 Dec. Questions 1 to 4, submit on the portal.</Bubble>
+                <div className="hidden sm:block"><Bubble who="Ade · Course rep">Data Structures assignment is due Friday, 6 Dec. Questions 1 to 4, submit on the portal.</Bubble></div>
                 <div className="hidden w-fit rounded-3xl bg-[#7AC943] p-5 text-[#12391f] sm:block">
                   <div className="font-[family-name:var(--font-nunito)] text-lg font-black">New assignment published</div>
                   <div className="text-[14px]">Reminder set for 24 hours before it is due.</div>
