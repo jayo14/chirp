@@ -5,9 +5,9 @@ import { Reveal } from './landing-client';
 const glass = 'rounded-3xl bg-white/15 p-6 text-[#FAF8EE] ring-1 ring-white/30 backdrop-blur-xl shadow-[0_24px_50px_-28px_rgba(0,0,0,.5)]';
 
 const CARDS = [
-  ['Caught while you were offline', 'Chirp reads the class group around the clock. Missed a day of messages? The assignment is already saved, checked by your rep and posted to you.', 'Day 1'],
-  ['The file comes to you', 'The lecturer’s original file is posted with the summary and stored as sent. Open it, download it, or print it.', 'Day 2'],
-  ['Nudged before it is due', 'A reminder lands 24 hours before the deadline, and a Sunday digest lists everything still open.', 'Day 3'],
+  ['Caught while you were offline', 'Chirp reads the class group around the clock. Missed a day of messages? The assignment is already saved, checked by your rep and posted to you.', 'Capture'],
+  ['The file comes to you', 'The lecturer’s original file is posted with the summary and stored as sent. Open it, download it, or print it.', 'Deliver'],
+  ['Nudged before it is due', 'A reminder lands 24 hours before the deadline, and a Sunday digest lists everything still open.', 'Remind'],
 ] as const;
 
 /** The "lazy student" pitch. Only claims what Chirp does today: it does not write assignments. */
