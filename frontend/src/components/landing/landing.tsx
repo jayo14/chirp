@@ -1,3 +1,4 @@
+import { Agent } from './agent';
 import { Audiences } from './audiences';
 import { Closing, Footer } from './closing';
 import { Covers, Faq } from './features';
@@ -14,6 +15,7 @@ export function Landing() {
         <ReadsStrip />
         <Audiences />
         <HowItWorks />
+        <Agent />
         <Covers />
         <Worry />
         <Pricing />
