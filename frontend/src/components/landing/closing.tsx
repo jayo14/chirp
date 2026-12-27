@@ -44,7 +44,7 @@ export function Footer() {
           {SOCIALS.map((x) => <a key={x.name} href={x.url} rel="noopener noreferrer me">{x.name}</a>)}
         </span>
       </div>
-      <div className="mt-8 h-[clamp(5rem,16vw,15rem)] overflow-hidden" aria-hidden="true">
+      <div className="mt-8 h-[clamp(6rem,21vw,19rem)] overflow-hidden" aria-hidden="true">
         <div className="select-none text-center font-[family-name:var(--font-nunito)] text-[clamp(9rem,30vw,27rem)] font-black leading-[.8] tracking-[-.06em] text-[#E8F5E1]">chirp</div>
       </div>
     </footer>
