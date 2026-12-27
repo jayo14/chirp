@@ -36,8 +36,10 @@ these lists shows invented data.
 - **Classes**: roster management and student enrolment (class groups themselves are managed in Settings).
 - **Per-recipient delivery records / read receipts**: notification jobs are tracked, individual deliveries are not.
 - **WhatsApp templates, outbound webhooks and multiple WhatsApp accounts**.
-- **Automatic wallet top-ups**: no payment provider is connected. An admin adds money to a student's wallet
-  (Billing page) after receiving it. There are no refunds or withdrawals in the app.
+- **Wallet top-ups**: with `PAYSTACK_SECRET_KEY` and `PAYSTACK_PAYER_EMAIL_DOMAIN` set, a student sends `/fund 2000`,
+  pays through a Paystack link, and the wallet is credited when Paystack's signed webhook confirms the exact amount
+  (once per payment). It has been tested against simulated events only, never against Paystack itself. Without the
+  keys, an admin adds money on the Billing page after receiving it. There are no refunds or withdrawals in the app.
 - **Drafts from the original file**: a draft uses the extracted text and questions, not diagrams or tables that only
   exist in an attachment.
 - **Audio / voice notes and video**: the gateway only forwards text, images and documents.
