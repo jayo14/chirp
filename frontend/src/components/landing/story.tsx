@@ -70,7 +70,7 @@ const STEPS: Step[] = [
 export function HowItWorks() {
   return (
     <section id="how" className="mx-auto max-w-6xl scroll-mt-20 px-5 pb-24">
-      <Reveal><h2 className="mb-14 max-w-2xl font-[family-name:var(--font-nunito)] text-[clamp(2.4rem,6vw,4.8rem)] font-black leading-[.95] tracking-[-.04em]">From a buried message to a <em className="font-[family-name:var(--font-serif)] font-normal italic text-[#2f8a57]">reminder</em> in three steps.</h2></Reveal>
+      <Reveal><h2 className="mb-14 max-w-4xl font-[family-name:var(--font-nunito)] text-[clamp(2.4rem,6vw,4.8rem)] font-black leading-[.95] tracking-[-.04em]">From a buried message to a <em className="font-[family-name:var(--font-serif)] font-normal italic text-[#2f8a57]">reminder</em> in three steps.</h2></Reveal>
       <StickySteps steps={STEPS} />
     </section>
   );
