@@ -113,3 +113,10 @@ async def test_an_edited_assignment_gets_a_new_draft(test_session):
     assert writer.calls == 2
     text = "\n".join(p.text for p in Document(io.BytesIO(build_docx(assignment, draft.content))).paragraphs)
     assert NOTICE in text and "Question 1" in text
+
+
+@pytest.fixture(autouse=True)
+def free_drafts(monkeypatch):
+    """These tests are about drafting; charging is covered in test_wallet_and_changes."""
+    from backend.app.core.config import settings
+    monkeypatch.setattr(settings, "DRAFT_BASE_PRICE", 0)

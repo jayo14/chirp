@@ -86,8 +86,8 @@ class Settings(BaseSettings):
     AI_CALL_BUDGET_SECONDS: float = 45.0
     # Cards still waiting for a yes/no after this many hours are rejected automatically (0 = never).
     PENDING_EXPIRY_HOURS: float = 48.0
-    # ChirpAgent draft prices in naira. All zero means drafts are free; set them in the dashboard.
-    DRAFT_BASE_PRICE: int = 0
+    # ChirpAgent draft prices in naira. Flat ₦500 per draft; question, length and rush prices are 0. Change them in the dashboard.
+    DRAFT_BASE_PRICE: int = 500
     DRAFT_QUESTION_PRICE: int = 0
     DRAFT_LENGTH_PRICE: int = 0
     DRAFT_RUSH_HOURS: int = 24
@@ -97,7 +97,7 @@ class Settings(BaseSettings):
     # Printing prices in naira: a base, then per copy and per page of each copy. All zero means free.
     # Paystack: set both to let students add money themselves with /fund. The key is a secret: keep it in the environment.
     PAYSTACK_SECRET_KEY: Optional[str] = None
-    PAYSTACK_PAYER_EMAIL_DOMAIN: str = ""  # Paystack needs an email; students get number@this-domain (use a domain you own)
+    PAYSTACK_PAYER_EMAIL_DOMAIN: str = "chirp.codegallantx.tech"  # Paystack needs an email; students get number@this-domain (use a domain you own)
     FUND_MIN_NAIRA: int = 500
     FUND_MAX_NAIRA: int = 100000
     PRINT_BASE_PRICE: int = 0

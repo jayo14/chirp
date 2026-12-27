@@ -12,8 +12,8 @@ these lists shows invented data.
   writes a draft of an approved assignment and returns it as a Word file. One draft per assignment, shared by the
   class, rewritten if the assignment changes. Only members of the class group (and Chirp admins) can ask. It is
   labelled as an AI draft; Chirp does not submit anything. Turn it off with the `assignment_drafts` feature flag.
-- **Student wallets**: drafts are priced from the settings `Draft base price`, per question, per 100 words and a
-  rush fee. All are 0 until you set them, so drafts are free until then. Students see `/wallet` and confirm each price.
+- **Student wallets**: drafts are priced from the settings `Draft base price` (₦500), per question, per 100 words and a
+  rush fee. Only the base is set (₦500 a draft); the rest are 0. Students see `/wallet` and confirm each price.
 - **Printing**: a student DMs a finished file with the caption `/print` (add `2 copies`), sees a price, replies
   `/print yes`, and the wallet pays. Admins see it on the ChirpPartner page, download the file and mark it
   printing, ready or handed over; the student is messaged at each step. The print prices are 0 until you set them.
