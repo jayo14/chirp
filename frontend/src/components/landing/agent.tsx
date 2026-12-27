@@ -10,7 +10,7 @@ const CARDS = [
   ['Nudged before it is due', 'A reminder lands 24 hours before the deadline, and a Sunday digest lists everything still open.', 'Remind'],
 ] as const;
 
-/** The "lazy student" pitch. Only claims what Chirp does today: it does not write assignments. */
+/** The "lazy student" pitch. Everything here works today except the block marked "Coming soon": drafting is not built yet. */
 export function Agent() {
   return (
     <section id="agent" className="mx-4 my-10 scroll-mt-20 overflow-hidden rounded-[2.5rem] bg-[#1B5E3B] text-[#FAF8EE]">
@@ -34,6 +34,20 @@ export function Agent() {
               </Reveal>
             ))}
           </div>
+          <Reveal delay={120}>
+            <div className={`${glass} mt-5 grid items-center gap-6 md:grid-cols-[1.4fr_1fr]`}>
+              <div>
+                <span className="inline-flex rounded-full bg-[#FAF8EE] px-3 py-1 text-[12px] font-bold uppercase tracking-[.1em] text-[#12391f]">Coming soon</span>
+                <h3 className="mt-4 font-[family-name:var(--font-display)] text-3xl font-extrabold tracking-tight sm:text-4xl">Never start from a blank page.</h3>
+                <p className="mt-3 max-w-xl text-lg leading-relaxed opacity-90">ChirpAgent will write you a first draft from the assignment’s own questions. Check it, fix it, make it yours, then download or print it.</p>
+              </div>
+              <ol className="grid list-none gap-3 p-0 text-[15px] font-bold text-[#17302a]">
+                {['Chirp reads the questions', 'ChirpAgent drafts your starting point', 'You finish it and download or print'].map((t, i) => (
+                  <li key={t} className="flex items-center gap-3 rounded-2xl bg-white/85 px-4 py-3"><span className="grid size-7 shrink-0 place-items-center rounded-full bg-[#7AC943] text-[13px]">{i + 1}</span>{t}</li>
+                ))}
+              </ol>
+            </div>
+          </Reveal>
           <Reveal delay={150}>
             <div className={`${glass} mt-5 flex flex-wrap items-center justify-between gap-5`}>
               <div className="max-w-2xl"><b className="font-[family-name:var(--font-display)] text-xl font-extrabold">ChirpAgent keeps it running.</b> <span className="opacity-90">Routine upkeep such as the weekly digest, nudges to admins and deadline watch runs on a schedule you set. Pay as you go.</span></div>
