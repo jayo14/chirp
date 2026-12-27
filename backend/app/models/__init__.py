@@ -22,6 +22,8 @@ from backend.app.models.business import Partner, PartnerOrder, BillingTransactio
 from backend.app.models.rate_limit_counter import RateLimitCounter
 from backend.app.models.admin_presence import AdminPresence
 from backend.app.models.draft import AssignmentDraft
+from backend.app.models.wallet import WalletEntry
+from backend.app.models.change_request import ChangeRequest
 
 __all__ = [
     "Base",
@@ -57,4 +59,6 @@ __all__ = [
     "RateLimitCounter",
     "AdminPresence",
     "AssignmentDraft",
+    "WalletEntry",
+    "ChangeRequest",
 ]
