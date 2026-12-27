@@ -86,6 +86,14 @@ class Settings(BaseSettings):
     AI_CALL_BUDGET_SECONDS: float = 45.0
     # Cards still waiting for a yes/no after this many hours are rejected automatically (0 = never).
     PENDING_EXPIRY_HOURS: float = 48.0
+    # ChirpAgent draft prices in naira. All zero means drafts are free; set them in the dashboard.
+    DRAFT_BASE_PRICE: int = 0
+    DRAFT_QUESTION_PRICE: int = 0
+    DRAFT_LENGTH_PRICE: int = 0
+    DRAFT_RUSH_HOURS: int = 24
+    DRAFT_RUSH_PERCENT: int = 0
+    # Shown to students who need to add money, e.g. the bank account to transfer to.
+    WALLET_FUNDING_INSTRUCTIONS: str = ""
     # Minimum hours between WhatsApp alerts to admins about the same AI problem.
     AI_ALERT_COOLDOWN_HOURS: float = 3.0
     WEEKLY_DIGEST_DAY: str = "sunday"

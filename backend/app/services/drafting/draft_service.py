@@ -20,6 +20,8 @@ from backend.app.integrations.ai.base import AIProvider
 from backend.app.integrations.ai.factory import get_ai_provider
 from backend.app.models.assignment import Assignment, AssignmentStatus
 from backend.app.models.draft import AssignmentDraft
+from backend.app.models.wallet import WalletEntry
+from backend.app.services import wallet_service as wallet
 from backend.app.repositories.assignment_repo import AssignmentRepository
 from backend.app.services.ai_usage_context import ai_usage_scope, apply_admin_prompt, feature_is_enabled
 from backend.app.services.group_directory import group_directory
@@ -34,7 +36,8 @@ DRAFTABLE = (AssignmentStatus.APPROVED, AssignmentStatus.PUBLISHED, AssignmentSt
 _BUDGET_SECONDS = 55.0
 _MIN_DETAIL = 40
 
-_COMMAND = re.compile(r"^\s*(?:/draft\b\s*(.*)|draft\s+([A-Za-z]{2,4}\s?\d{3,4}|[A-Za-z0-9]{6}))\s*$", re.I)
+_COMMAND = re.compile(r"^\s*(?:/draft\b\s*(.*)|draft\s+([A-Za-z]{2,4}\s?\d{3,4}|[A-Za-z0-9]{6})(\s+yes)?)\s*$", re.I)
+_WALLET = re.compile(r"^\s*/(?:wallet|balance|fund|subscribe)\b.*$", re.I)
 
 
 class DraftError(Exception):
@@ -98,6 +101,7 @@ class DraftService:
     def __init__(self, ai_provider: Optional[AIProvider] = None):
         self._ai = ai_provider
         self._locks: dict[str, asyncio.Lock] = {}
+        self._paying: dict[str, asyncio.Lock] = {}
 
     async def existing(self, session: AsyncSession, assignment: Assignment) -> Optional[AssignmentDraft]:
         """The stored draft, if it still answers the assignment as it reads today."""
@@ -137,15 +141,28 @@ class DraftService:
     # ---- WhatsApp ------------------------------------------------------------------------------------------------
 
     def is_command(self, text: str) -> bool:
-        return bool(_COMMAND.match(text or ""))
+        return bool(_COMMAND.match(text or "") or _WALLET.match(text or ""))
 
     async def handle_command(self, session: AsyncSession, gateway, chat_jid: str, sender_jid: str, text: str,
                              message_id: str, is_admin: bool) -> str:
         async def say(message: str) -> None:
             await gateway.send_text(to=chat_jid, text=message, quoted_message_id=message_id)
 
+        student = wallet.student_key(sender_jid)
+        if _WALLET.match(text):
+            lines = [f"👛 *Your Chirp wallet: {wallet.naira(await wallet.balance(session, student))}*"]
+            lines += [f"• {'+' if e.amount_minor > 0 else '−'}{wallet.naira(abs(e.amount_minor))} {e.note or e.kind}"
+                      for e in await wallet.recent(session, student)]
+            lines.append(f"\n*To add money:* {wallet.funding_instructions()}")
+            await say("\n".join(lines))
+            return "wallet_shown"
+
         match = _COMMAND.match(text)
-        wanted = re.sub(r"\s+", "", (match.group(1) or match.group(2) or "")).upper()
+        words = (match.group(1) or match.group(2) or "").split()
+        agreed = bool(match.group(3)) or (len(words) > 1 and words[-1].lower() == "yes")
+        if len(words) > 1 and words[-1].lower() == "yes":
+            words = words[:-1]
+        wanted = "".join(words).upper()
         if not wanted:
             await say("Tell me which one, like */draft CSC 301*. Send */upcoming* to see what is due.")
             return "draft_needs_course"
@@ -173,6 +190,33 @@ class DraftService:
             return "draft_needs_choice"
 
         assignment = matches[0]
+        # One payment at a time per student, so two quick messages cannot spend the same money.
+        async with self._paying.setdefault(student, asyncio.Lock()):
+            cost = 0
+            if not is_admin and not await wallet.has_paid(session, student, assignment.id):
+                cost = await wallet.price(session, assignment)
+            if cost:
+                have = await wallet.balance(session, student)
+                if have < cost:
+                    await say(f"A draft of *{assignment.course_code}: {assignment.title}* costs *{wallet.naira(cost)}* and your "
+                              f"wallet has {wallet.naira(have)}.\n\n*To add money:* {wallet.funding_instructions()}")
+                    return "draft_needs_funds"
+                if not agreed:
+                    await say(f"A draft of *{assignment.course_code}: {assignment.title}* costs *{wallet.naira(cost)}*. "
+                              f"Your wallet has {wallet.naira(have)}.\n\nSend */draft {assignment.short_code} yes* to pay and get it.")
+                    return "draft_quoted"
+            status = await self._send(session, gateway, say, chat_jid, sender_jid, message_id, assignment)
+            # Charged only once the file has gone out.
+            if status == "draft_sent" and cost:
+                session.add(WalletEntry(
+                    student=student, kind="charge", amount_minor=-cost, assignment_id=assignment.id,
+                    reference=wallet.charge_reference(student, assignment.id),
+                    note=f"Draft: {assignment.course_code}", created_by="chirpagent"))
+                await session.commit()
+                await say(f"{wallet.naira(cost)} taken from your wallet. Balance: {wallet.naira(await wallet.balance(session, student))}.")
+            return status
+
+    async def _send(self, session, gateway, say, chat_jid, sender_jid, message_id, assignment) -> str:
         if await self.existing(session, assignment) is None:
             await say("✍️ Writing your first draft. Give me up to a minute.")
         try:

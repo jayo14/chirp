@@ -15,6 +15,8 @@ from backend.app.models.business import AgentRun, AgentWorkflow, BillingTransact
 from backend.app.services.admin_audit_service import actor_from_request, record_admin_event
 from backend.app.services.agent_runner import ACTIONS, run_workflow
 from backend.app.services.rate_limit_service import configured_rate_limit
+from backend.app.models.wallet import WalletEntry
+from backend.app.services import wallet_service
 
 router = APIRouter(
     prefix="/api/v1/admin",
@@ -500,3 +502,34 @@ async def list_runs(workflow_id: Optional[str] = None, page: int = Query(1, ge=1
     total = (await db.execute(select(func.count()).select_from(query.subquery()))).scalar_one()
     rows = (await db.execute(query.order_by(AgentRun.created_at.desc()).offset((page - 1) * page_size).limit(page_size))).all()
     return page_result([run_out(r, n) for r, n in rows], total, page, page_size)
+
+
+# ---- Student wallets ---------------------------------------------------------------------------------------------
+
+class TopUp(BaseModel):
+    phone: str = Field(min_length=7, max_length=40)
+    amount_naira: int = Field(gt=0, le=10_000_000)
+    reference: str = Field(min_length=3, max_length=120)  # the bank transfer's reference
+    note: Optional[str] = Field(None, max_length=200)
+
+
+@router.get("/wallets")
+async def list_wallets(db: AsyncSession = Depends(get_db)):
+    rows = (await db.execute(select(WalletEntry.student, func.sum(WalletEntry.amount_minor), func.max(WalletEntry.created_at))
+            .group_by(WalletEntry.student).order_by(func.max(WalletEntry.created_at).desc()).limit(200))).all()
+    return [{"student": student, "balance_minor": int(total), "last_activity": _iso(last)} for student, total, last in rows]
+
+
+@router.post("/wallets/credit", status_code=201, dependencies=admin_only)
+async def credit_wallet(body: TopUp, request: Request, db: AsyncSession = Depends(get_db)):
+    """Record money an admin has already received. Chirp does not collect or verify it."""
+    student = wallet_service.student_key(body.phone)
+    actor = actor_from_request(request)
+    async with unique_guard(db, "That reference has already been credited"):
+        db.add(WalletEntry(student=student, kind="topup", amount_minor=body.amount_naira * 100,
+                           reference=f"topup:{body.reference.strip()}", note=_clean(body.note) or "Top-up", created_by=actor))
+        await db.flush()
+    await record_admin_event(db, actor=actor, action="wallet.credited", entity_type="wallet", entity_id=student,
+                             details={"amount_naira": body.amount_naira, "reference": body.reference})
+    await db.commit()
+    return {"student": student, "balance_minor": await wallet_service.balance(db, student)}

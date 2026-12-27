@@ -62,6 +62,17 @@ TUNABLES = {
         Tunable("PENDING_EXPIRY_HOURS", "Card expiry",
                 "A card nobody approved or rejected within this time is rejected automatically, so old junk never piles up. 0 keeps cards forever.",
                 "hours", 0, 720),
+        Tunable("DRAFT_BASE_PRICE", "Draft base price",
+                "Charged to a student's wallet for a ChirpAgent draft. With all draft prices at 0, drafts are free.",
+                "naira", 0, 1_000_000, integer=True),
+        Tunable("DRAFT_QUESTION_PRICE", "Draft price per question", "Added for each question in the assignment.",
+                "naira", 0, 100_000, integer=True),
+        Tunable("DRAFT_LENGTH_PRICE", "Draft price per 100 words", "Added for every full 100 words in the assignment.",
+                "naira", 0, 100_000, integer=True),
+        Tunable("DRAFT_RUSH_HOURS", "Rush window", "A draft asked for this close to the deadline costs more.",
+                "hours", 0, 720, integer=True),
+        Tunable("DRAFT_RUSH_PERCENT", "Rush fee", "Added to the price inside the rush window.",
+                "percent", 0, 500, integer=True),
     ]
 }
 
