@@ -15,7 +15,7 @@ export function Agent() {
   return (
     <section id="agent" className="mx-4 my-10 scroll-mt-20 overflow-hidden rounded-[2.5rem] bg-[#1B5E3B] text-[#FAF8EE]">
       <div className="relative mx-auto max-w-6xl px-6 py-20 sm:px-10 sm:py-28">
-        <i aria-hidden className="absolute -right-20 -top-20 size-80 rounded-full bg-[#7AC943]" />
+        <i aria-hidden className="absolute -right-24 -top-32 size-56 rounded-full sm:-right-20 sm:-top-20 sm:size-80 bg-[#7AC943]" />
         <i aria-hidden className="absolute -left-24 bottom-10 size-72 rounded-full bg-[#2f8a57]" />
         <div className="relative">
           <div className="mb-3 flex items-center gap-2 text-[13px] font-bold uppercase tracking-[.14em] opacity-80"><Logo size={18} color="#7AC943" cut="#1B5E3B" />03 — For the student who never opens the group</div>
