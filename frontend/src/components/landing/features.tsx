@@ -1,4 +1,3 @@
-import Link from 'next/link';
 import { Bubble } from './hero';
 import { FeatureTabs, Reveal, type Feature } from './landing-client';
 
@@ -53,7 +52,7 @@ const QA = [
   ['Does it keep the lecturer’s original file?', 'Yes. Photos and documents are stored as sent and can be downloaded again, for example to print.'],
   ['What happens if the AI service is down?', 'Chirp falls back to other AI models, then reads text messages itself. If it still cannot read one, the message is queued for manual review rather than guessed.'],
   ['Can it read voice notes or video?', 'Not yet. It reads text, photos and documents.'],
-  ['What does it cost?', 'The Get Chirp page covers the current trial and plan details.'],
+  ['What does it cost?', 'Chirp is free for 14 days with no card needed. ChirpAgent is pay as you go, so there is no plan to choose.'],
 ];
 
 export function Faq() {
@@ -64,7 +63,7 @@ export function Faq() {
         {QA.map(([q, a]) => (
           <details key={q} className="faq group rounded-3xl bg-white px-6 py-5 open:shadow-[0_16px_40px_-24px_rgba(27,94,59,.5)]">
             <summary className="flex min-h-8 cursor-pointer list-none items-center justify-between gap-4 text-lg font-bold [&::-webkit-details-marker]:hidden">{q}<span aria-hidden className="grid size-8 shrink-0 place-items-center rounded-full bg-[#E8F5E1] transition-transform group-open:rotate-45">+</span></summary>
-            <p className="mt-3 leading-relaxed opacity-80">{a}{q.startsWith('What does') && <> <Link href="/get-chirp" className="font-bold underline">See Get Chirp</Link>.</>}</p>
+            <p className="mt-3 leading-relaxed opacity-80">{a}</p>
           </details>
         ))}
       </div>
