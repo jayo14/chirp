@@ -60,4 +60,7 @@ async def price(session: AsyncSession, assignment: Assignment, now: Optional[dat
 
 
 def funding_instructions() -> str:
+    from backend.app.services import funding_service
+    if funding_service.enabled():
+        return "send */fund 2000* (any amount) and I'll give you a payment link."
     return settings.WALLET_FUNDING_INSTRUCTIONS or "Ask your Chirp admin how to add money."

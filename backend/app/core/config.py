@@ -95,6 +95,11 @@ class Settings(BaseSettings):
     # Shown to students who need to add money, e.g. the bank account to transfer to.
     WALLET_FUNDING_INSTRUCTIONS: str = ""
     # Printing prices in naira: a base, then per copy and per page of each copy. All zero means free.
+    # Paystack: set both to let students add money themselves with /fund. The key is a secret: keep it in the environment.
+    PAYSTACK_SECRET_KEY: Optional[str] = None
+    PAYSTACK_PAYER_EMAIL_DOMAIN: str = ""  # Paystack needs an email; students get number@this-domain (use a domain you own)
+    FUND_MIN_NAIRA: int = 500
+    FUND_MAX_NAIRA: int = 100000
     PRINT_BASE_PRICE: int = 0
     PRINT_COPY_PRICE: int = 0
     PRINT_PAGE_PRICE: int = 0

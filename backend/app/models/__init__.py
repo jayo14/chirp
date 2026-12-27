@@ -25,6 +25,7 @@ from backend.app.models.draft import AssignmentDraft
 from backend.app.models.wallet import WalletEntry
 from backend.app.models.change_request import ChangeRequest
 from backend.app.models.print_request import PrintRequest
+from backend.app.models.funding_request import FundingRequest
 
 __all__ = [
     "Base",
@@ -63,4 +64,5 @@ __all__ = [
     "WalletEntry",
     "ChangeRequest",
     "PrintRequest",
+    "FundingRequest",
 ]

@@ -155,3 +155,94 @@ async def test_cancelling_a_paid_print_refunds_it(test_session, mock_gateway_cli
     await printing_service.set_status(test_session, mock_gateway_client, row, "cancelled")
     await test_session.commit()
     assert await wallet_service.balance(test_session, KEY) == 50_000
+
+
+# ---- funding ----------------------------------------------------------------------------------------------------
+
+import hashlib, hmac, json  # noqa: E402
+from backend.app.models.funding_request import FundingRequest  # noqa: E402
+from backend.app.services import funding_service  # noqa: E402
+
+
+@pytest.fixture
+def paystack(monkeypatch):
+    monkeypatch.setattr(settings, "PAYSTACK_SECRET_KEY", "sk_test_not_real")
+    monkeypatch.setattr(settings, "PAYSTACK_PAYER_EMAIL_DOMAIN", "pay.example.org")
+
+    async def link(student, reference, amount_minor):
+        return f"https://checkout.example/{reference}"
+    monkeypatch.setattr(funding_service, "create_link", link)
+
+
+def charge(reference, amount, status="success", currency="NGN"):
+    return json.dumps({"event": "charge.success", "data": {"reference": reference, "amount": amount,
+                                                           "currency": currency, "status": status}}).encode()
+
+
+@pytest.mark.asyncio
+async def test_fund_gives_a_link_and_the_signed_payment_credits_once(test_session, mock_gateway_client, paystack):
+    chirp = chirp_with(mock_gateway_client)
+    assert await send(chirp, test_session, "/fund 2000", sender=STUDENT) == "fund_link_sent"
+    row = (await test_session.execute(select(FundingRequest))).scalar_one()
+    assert row.reference in sent_to(mock_gateway_client, STUDENT)[-1]
+    assert await wallet_service.balance(test_session, KEY) == 0  # a link is not money
+
+    body = charge(row.reference, 200_000)
+    assert await funding_service.process_webhook(test_session, mock_gateway_client, body) == "credited"
+    assert await funding_service.process_webhook(test_session, mock_gateway_client, body) == "already_credited"
+    assert await wallet_service.balance(test_session, KEY) == 200_000
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("amount,status,currency", [(100_000, "success", "NGN"), (200_000, "failed", "NGN"), (200_000, "success", "USD")])
+async def test_a_payment_that_does_not_match_is_not_credited(test_session, mock_gateway_client, paystack, amount, status, currency):
+    await send(chirp_with(mock_gateway_client), test_session, "/fund 2000", sender=STUDENT)
+    row = (await test_session.execute(select(FundingRequest))).scalar_one()
+    result = await funding_service.process_webhook(test_session, mock_gateway_client, charge(row.reference, amount, status, currency))
+    assert result == "mismatch" and await wallet_service.balance(test_session, KEY) == 0
+
+
+@pytest.mark.asyncio
+async def test_unknown_reference_and_bad_amounts(test_session, mock_gateway_client, paystack):
+    assert await funding_service.process_webhook(test_session, mock_gateway_client, charge("nope", 100)) == "unknown_reference"
+    chirp = chirp_with(mock_gateway_client)
+    assert await send(chirp, test_session, "/fund 5", sender=STUDENT) == "fund_needs_amount"
+    assert await send(chirp, test_session, "/fund", sender=STUDENT) == "fund_needs_amount"
+
+
+@pytest.mark.asyncio
+async def test_fund_is_off_without_a_key(test_session, mock_gateway_client, monkeypatch):
+    monkeypatch.setattr(settings, "PAYSTACK_SECRET_KEY", None)
+    assert await send(chirp_with(mock_gateway_client), test_session, "/fund 2000", sender=STUDENT) == "fund_unavailable"
+
+
+def test_only_a_correct_signature_counts(paystack):
+    body = charge("x", 1)
+    good = hmac.new(b"sk_test_not_real", body, hashlib.sha512).hexdigest()
+    assert funding_service.signature_ok(body, good)
+    assert not funding_service.signature_ok(body, "0" * 128) and not funding_service.signature_ok(body, None)
+    assert not funding_service.signature_ok(body + b" ", good)
+
+
+@pytest.mark.asyncio
+async def test_the_paystack_route_checks_the_signature(test_session, mock_gateway_client, paystack):
+    from httpx import ASGITransport, AsyncClient
+    from backend.app.core.database import get_db
+    from backend.app.main import app
+
+    await send(chirp_with(mock_gateway_client), test_session, "/fund 1000", sender=STUDENT)
+    row = (await test_session.execute(select(FundingRequest))).scalar_one()
+    body = charge(row.reference, 100_000)
+
+    async def override_db():
+        yield test_session
+    app.dependency_overrides[get_db] = override_db
+    try:
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+            bad = await client.post("/api/v1/webhook/paystack", content=body, headers={"x-paystack-signature": "0" * 128})
+            assert bad.status_code == 401 and await wallet_service.balance(test_session, KEY) == 0
+            good = hmac.new(b"sk_test_not_real", body, hashlib.sha512).hexdigest()
+            ok = await client.post("/api/v1/webhook/paystack", content=body, headers={"x-paystack-signature": good})
+            assert ok.status_code == 200 and ok.json()["result"] == "credited"
+    finally:
+        app.dependency_overrides.pop(get_db, None)

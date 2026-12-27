@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy.ext.asyncio import AsyncSession
 from backend.app.core.database import get_db
 from backend.app.core.security import verify_gateway_secret
@@ -25,3 +25,14 @@ async def receive_whatsapp_webhook(
     """
     result = await orchestrator.handle_incoming_message(payload, db)
     return {"success": True, **result}
+
+
+@router.post("/api/v1/webhook/paystack", status_code=status.HTTP_200_OK, dependencies=[Depends(configured_rate_limit("whatsapp_webhook"))])
+async def receive_paystack_webhook(request: Request, db: AsyncSession = Depends(get_db)):
+    """Payment confirmations from Paystack. Only a correctly signed body counts."""
+    from backend.app.services import funding_service
+
+    body = await request.body()
+    if not funding_service.signature_ok(body, request.headers.get("x-paystack-signature")):
+        raise HTTPException(status_code=401, detail="Bad signature")
+    return {"success": True, "result": await funding_service.process_webhook(db, orchestrator.gateway_client, body)}
