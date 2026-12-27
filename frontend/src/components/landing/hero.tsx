@@ -3,7 +3,7 @@ import Link from 'next/link';
 import { Logo } from './brand';
 import { WideStage } from './landing-client';
 
-const NAV = [['How it works', '#how'], ['What it covers', '#covers'], ['Questions', '#faq']] as const;
+const NAV = [['How it works', '#how'], ['What it covers', '#covers'], ['Pricing', '#pricing'], ['Questions', '#faq']] as const;
 const btn = 'inline-flex min-h-14 items-center justify-center rounded-full px-8 font-[family-name:var(--font-nunito)] text-[17px] font-black no-underline transition-transform hover:-translate-y-0.5';
 
 export function Nav() {

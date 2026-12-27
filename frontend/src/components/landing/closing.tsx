@@ -1,20 +1,24 @@
+import Image from 'next/image';
 import Link from 'next/link';
 import { BOT_NUMBER, SOCIALS } from '@/lib/site';
 import { Logo, Mascot } from './brand';
 
 const COLS = [
-  ['Product', [['How it works', '#how'], ['What it covers', '#covers'], ['Questions', '#faq']]],
+  ['Product', [['How it works', '#how'], ['What it covers', '#covers'], ['Pricing', '#pricing'], ['Questions', '#faq']]],
   ['Company', [['About', '/about'], ['Careers', '/careers'], ['Blog', '/blog'], ['Contact', '/contact']]],
   ['Support', [['Help centre', '/help'], ['Privacy', '/privacy'], ['Terms', '/terms'], ['Security', '/security']]],
 ] as const;
 
 export function Closing() {
   return (
-    <section className="mx-4 mb-4 overflow-hidden rounded-[2.5rem] bg-[#1B5E3B] px-6 py-24 text-[#FAF8EE] sm:px-14 sm:py-32">
-      <div className="mx-auto max-w-6xl">
-        <Mascot width={150} className="floating" />
-        <h2 className="mt-6 max-w-4xl font-[family-name:var(--font-nunito)] text-[clamp(3rem,8vw,7.5rem)] font-black leading-[.9] tracking-[-.045em]">Your class deserves a good <em className="font-[family-name:var(--font-serif)] font-normal italic text-[#7AC943]">chirp</em>.</h2>
-        <Link href="/get-chirp" className="mt-10 inline-flex min-h-14 items-center rounded-full bg-[#7AC943] px-8 font-[family-name:var(--font-nunito)] text-[17px] font-black text-[#12391f] no-underline">Get Chirp for my class</Link>
+    <section className="mx-4 mb-4 overflow-hidden rounded-[2.5rem] bg-[#1B5E3B] text-[#FAF8EE]">
+      <div className="mx-auto grid max-w-7xl items-center gap-10 px-6 py-16 sm:px-14 sm:py-24 lg:grid-cols-[1.1fr_1fr]">
+        <div>
+          <Mascot width={120} className="floating" />
+          <h2 className="mt-6 font-[family-name:var(--font-nunito)] text-[clamp(3rem,7vw,6.5rem)] font-black leading-[.9] tracking-[-.045em]">Your class deserves a good <em className="font-[family-name:var(--font-serif)] font-normal italic text-[#7AC943]">chirp</em>.</h2>
+          <Link href="/get-chirp" className="mt-10 inline-flex min-h-14 items-center rounded-full bg-[#7AC943] px-8 font-[family-name:var(--font-nunito)] text-[17px] font-black text-[#12391f] no-underline">Get Chirp for my class</Link>
+        </div>
+        <Image src="/landing/students-studying.jpg" alt="Three students studying together on the grass with a laptop and notebooks" width={1600} height={1067} sizes="(min-width:1024px) 40vw, 90vw" className="aspect-[4/3] w-full rounded-[2rem] object-cover" />
       </div>
     </section>
   );
