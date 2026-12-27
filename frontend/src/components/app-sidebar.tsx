@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useTheme } from 'next-themes';
 import { ChevronsUpDown, LogOut, Moon, Sun } from 'lucide-react';
+import { BrandMark } from '@/components/brand-mark';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { Icon } from '@/components/ui/icon';
@@ -18,12 +19,7 @@ import { cn } from '@/lib/utils';
 const initials = (name: string) => name.split(/[\s@.]+/).filter(Boolean).slice(0, 2).map((part) => part[0]?.toUpperCase()).join('') || 'A';
 
 export function Logo({ className }: { className?: string }) {
-  return (
-    <svg viewBox="0 0 100 100" className={cn('size-7 shrink-0 text-primary', className)} aria-hidden="true">
-      <path d="M46 8C24 8 8 25 8 45c0 11 5 20 12 27l-6 18 22-9c4 1 7 1 10 1 22 0 38-17 38-37S68 8 46 8z" fill="currentColor" />
-      <path d="M62 36a17 17 0 1 0 0 28" fill="none" stroke="hsl(var(--sidebar-background))" strokeWidth="13" strokeLinecap="round" />
-    </svg>
-  );
+  return <BrandMark className={cn('size-7 shrink-0', className)} color="hsl(var(--primary))" eye="hsl(var(--sidebar-background))" />;
 }
 
 export function AppSidebar({ userName, userRole, ...props }: React.ComponentProps<typeof Sidebar> & { userName: string; userRole: string }) {
