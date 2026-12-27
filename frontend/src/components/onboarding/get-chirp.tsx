@@ -95,7 +95,7 @@ export function GetChirp() {
   return (
     <div className={s.pg}>
       <div className={s.bar}>
-        <a href="/" className={s.brand}><LogoMark />Chirp</a>
+        <a href="/" className={s.brand}><LogoMark />chirp</a>
         <Link href="/" className={s.back}>Back to home</Link>
       </div>
       <section className={s.hero}>
