@@ -30,15 +30,16 @@ class BodyLimitMiddleware:
                 return await self._refuse(send)
             chunks.append(message.get("body", b""))
             more = message.get("more_body", False)
+        message = None
 
-        replayed = False
+        # One joined copy, handed over once: the pieces must not stay in memory while the request is handled.
+        pending = [b"".join(chunks)]
+        chunks.clear()
 
         async def replay():
-            nonlocal replayed
-            if replayed:
+            if not pending:
                 return await receive()
-            replayed = True
-            return {"type": "http.request", "body": b"".join(chunks), "more_body": False}
+            return {"type": "http.request", "body": pending.pop(), "more_body": False}
 
         await self.app(scope, replay, send)
 
