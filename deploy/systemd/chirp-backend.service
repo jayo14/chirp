@@ -7,6 +7,8 @@ Wants=network-online.target
 User=chirp
 WorkingDirectory=/opt/chirp
 EnvironmentFile=/opt/chirp/backend.env
+# Give large freed buffers (media) back to the system instead of letting glibc keep them.
+Environment=MALLOC_MMAP_THRESHOLD_=131072
 ExecStartPre=/opt/chirp/venv/bin/alembic -c backend/alembic.ini upgrade head
 ExecStart=/opt/chirp/venv/bin/uvicorn backend.app.main:app --host 0.0.0.0 --port 8080
 Restart=always

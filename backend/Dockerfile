@@ -4,7 +4,8 @@ WORKDIR /app
 
 ENV PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \
-    PYTHONPATH=/app
+    PYTHONPATH=/app \
+    MALLOC_MMAP_THRESHOLD_=131072
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
     build-essential \
