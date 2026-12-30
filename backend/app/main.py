@@ -7,6 +7,7 @@ from backend.app.core.config import settings
 from backend.app.core.database import init_db
 from backend.app.core.exceptions import ChirpException, chirp_exception_handler
 from backend.app.api.router import api_router
+from backend.app.api.routes.webhook import orchestrator
 from backend.app.scheduler.job_runner import SchedulerService
 
 logging.basicConfig(
@@ -36,6 +37,7 @@ async def lifespan(app: FastAPI):
 
     # Shutdown
     logger.info("Shutting down Chirp services...")
+    await orchestrator.finish_pending_replies()
     await scheduler.stop()
     logger.info("Chirp backend stopped.")
 
