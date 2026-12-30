@@ -5,7 +5,7 @@ import time
 from collections import deque
 from datetime import datetime, timedelta, timezone
 from typing import Dict, Optional
-from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from backend.app.core.config import settings
 from backend.app.schemas.webhook import IncomingWhatsAppWebhook
@@ -90,6 +90,7 @@ class WhatsAppOrchestrator:
         self._chatter_replied: Dict[str, float] = {}
         self._maintenance_told: Dict[str, float] = {}
         self._recent_messages: Dict[str, deque] = {}
+        self._pending_replies: set[asyncio.Task] = set()
 
     _GREETING = re.compile(r"^\s*(hi+|hello+|hey+|yo+|hola|sup|good (morning|afternoon|evening)|start|menu|help)\b[\s!.?]*$", re.I)
     _YES = {"yes", "y", "yep", "yeah", "approve", "approved", "ok", "okay", "publish", "confirm", "go ahead", "👍"}
@@ -155,20 +156,49 @@ class WhatsAppOrchestrator:
         self,
         payload: IncomingWhatsAppWebhook,
         session: AsyncSession,
+        *,
+        defer_reply: bool = False,
     ) -> dict:
+        """Save the message and reply to it.
+
+        With ``defer_reply`` the reply to a new assignment is written after this returns, so the gateway is not kept
+        waiting through the quiet period and can deliver the messages queued behind this one.
+        """
         key = f"{payload.chatJid}|{payload.senderJid}"
         lock = self._burst_locks.setdefault(key, asyncio.Lock())
         async with lock:
             result = await self._ingest(payload, session)
         if result.pop("_reply_pending", False):
-            # Outside the lock, so the sender's next messages can still merge into this assignment while we wait.
-            if settings.REPLY_DEBOUNCE_SECONDS > 0:
-                await asyncio.sleep(settings.REPLY_DEBOUNCE_SECONDS)
-                session.expire_all()
-            result = await self._reply_for_new_assignment(payload, session, result)
+            if defer_reply:
+                self._reply_later(payload, async_sessionmaker(session.bind, expire_on_commit=False), dict(result))
+            else:
+                result = await self._reply_when_settled(payload, session, result)
         if len(self._burst_locks) > 500:
             self._burst_locks = {k: v for k, v in self._burst_locks.items() if v.locked()}
         return result
+
+    async def _reply_when_settled(self, payload: IncomingWhatsAppWebhook, session: AsyncSession, result: dict) -> dict:
+        # Outside the burst lock, so the sender's next messages can still merge into this assignment while we wait.
+        if settings.REPLY_DEBOUNCE_SECONDS > 0:
+            await asyncio.sleep(settings.REPLY_DEBOUNCE_SECONDS)
+            session.expire_all()
+        return await self._reply_for_new_assignment(payload, session, result)
+
+    def _reply_later(self, payload: IncomingWhatsAppWebhook, sessions: async_sessionmaker, result: dict) -> None:
+        async def reply() -> None:
+            try:
+                async with sessions() as session:
+                    await self._reply_when_settled(payload, session, result)
+            except Exception:
+                logger.exception(f"Could not reply to message {payload.messageId}")
+
+        task = asyncio.create_task(reply(), name=f"reply:{payload.messageId}")
+        self._pending_replies.add(task)
+        task.add_done_callback(self._pending_replies.discard)
+
+    async def finish_pending_replies(self) -> None:
+        """Wait for replies still being written, so a restart does not lose them."""
+        await asyncio.gather(*self._pending_replies)
 
     async def _ingest(
         self,

@@ -23,7 +23,7 @@ async def receive_whatsapp_webhook(
     Receives incoming WhatsApp message and media events forwarded from the Baileys gateway.
     Protected by X-Gateway-Secret header verification.
     """
-    result = await orchestrator.handle_incoming_message(payload, db)
+    result = await orchestrator.handle_incoming_message(payload, db, defer_reply=True)
     return {"success": True, **result}
 
 
