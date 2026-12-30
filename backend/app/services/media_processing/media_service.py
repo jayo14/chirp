@@ -2,9 +2,6 @@ import base64
 import io
 import logging
 from typing import Optional, List, Tuple
-from pypdf import PdfReader
-from pypdf.errors import PdfReadError
-import pypdfium2 as pdfium
 from PIL import Image
 
 from backend.app.core.config import settings
@@ -91,6 +88,11 @@ class MediaService:
         rendered_bytes: List[bytes] = []
 
         if is_pdf:
+            # Loaded on the first PDF, not at start-up.
+            from pypdf import PdfReader
+            from pypdf.errors import PdfReadError
+            import pypdfium2 as pdfium
+
             # 1. Extract embedded digital text
             try:
                 reader = PdfReader(io.BytesIO(file_bytes))

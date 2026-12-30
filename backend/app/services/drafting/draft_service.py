@@ -11,7 +11,6 @@ import logging
 import re
 from typing import Optional
 
-from docx import Document
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -73,6 +72,8 @@ def _prompt(assignment: Assignment) -> str:
 def build_docx(assignment: Assignment, content: str) -> bytes:
     def clean(text: str) -> str:
         return re.sub(r"[^\x09\x0a\x0d\x20-\ud7ff\ue000-\ufffd\U00010000-\U0010ffff]", "", text)
+
+    from docx import Document  # only needed for downloads, so not loaded at start-up
 
     document = Document()
     document.add_heading(clean(f"{assignment.course_code}: {assignment.title}"), level=0)
