@@ -32,10 +32,9 @@ async def state(session: AsyncSession) -> dict:
 
 async def is_paused(session: AsyncSession, jid: Optional[str] = None) -> bool:
     """True when everything is paused, or this chat is."""
-    repo = SettingsRepository(session)
-    if await repo.get(ALL_KEY) is not None:
-        return True
-    return bool(jid) and await repo.get(GROUP_PREFIX + jid) is not None
+    keys = [ALL_KEY, GROUP_PREFIX + jid] if jid else [ALL_KEY]
+    found = await session.execute(select(BotSetting.key).where(BotSetting.key.in_(keys)).limit(1))
+    return found.first() is not None
 
 
 async def set_paused(session: AsyncSession, paused: bool, group_jid: Optional[str] = None) -> None:
