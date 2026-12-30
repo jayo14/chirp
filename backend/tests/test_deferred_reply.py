@@ -3,7 +3,7 @@ from datetime import datetime, timezone
 import pytest
 
 from backend.app.core.config import settings
-from backend.app.schemas.webhook import IncomingWhatsAppWebhook
+from backend.app.schemas.webhook import IncomingMediaInfo as WebhookMedia, IncomingWhatsAppWebhook
 from backend.app.services.orchestrator import WhatsAppOrchestrator
 
 
@@ -30,3 +30,20 @@ async def test_deferred_reply_returns_first_and_still_replies_once(test_session,
 
     await chirp.finish_pending_replies()
     assert mock_gateway_client.send_text.call_count == 1
+
+
+@pytest.mark.asyncio
+async def test_admins_wordless_photo_is_tracked_without_a_classification_call(test_session, mock_gateway_client, tmp_path, monkeypatch):
+    from unittest.mock import AsyncMock
+
+    monkeypatch.setattr(settings, "LOCAL_STORAGE_DIR", str(tmp_path))
+    chirp = WhatsAppOrchestrator(gateway_client=mock_gateway_client)
+    chirp.detection_service.detect_assignment_intent = AsyncMock()
+    photo = WebhookMedia(mimeType="image/jpeg", fileName="p.jpg", dataBase64="/9j/2Q==")
+
+    result = await chirp.handle_incoming_message(IncomingWhatsAppWebhook(
+        messageId="d3", chatJid="2348000000000@s.whatsapp.net", senderJid="2348000000000@s.whatsapp.net",
+        isGroup=False, timestamp=int(datetime.now(timezone.utc).timestamp()), media=photo), test_session)
+
+    assert result["assignment_id"]
+    chirp.detection_service.detect_assignment_intent.assert_not_called()

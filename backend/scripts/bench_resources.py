@@ -21,6 +21,7 @@ import httpx
 from PIL import Image
 
 GROUP = "120363028392039203@g.us"
+ADMIN = "2348000000000@s.whatsapp.net"
 calls: list[tuple[str, int]] = []
 
 
@@ -83,7 +84,7 @@ def main() -> None:
         os.environ, DATABASE_URL=f"sqlite+aiosqlite:///{work}/bench.db", APP_ENV="development", AI_PROVIDER="openai",
         AI_API_KEY="stub", AI_BASE_URL=stub_url, AI_FALLBACK_PROVIDERS="", WHATSAPP_GATEWAY_URL=stub_url,
         WHATSAPP_GATEWAY_SECRET="bench-secret", CLASS_GROUP_JID=GROUP, LOCAL_STORAGE_DIR=f"{work}/uploads",
-        INITIAL_ADMIN_JIDS="2348000000000@s.whatsapp.net", STORAGE_PROVIDER="local",
+        INITIAL_ADMIN_JIDS=ADMIN, STORAGE_PROVIDER="local",
     )
     server = subprocess.Popen(
         [sys.executable, "-m", "uvicorn", "backend.app.main:app", "--port", str(port), "--log-level", "warning"],
@@ -101,12 +102,12 @@ def main() -> None:
 
         sent = 0
 
-        def post(text=None, media=None):
+        def post(text=None, media=None, admin=False):
             nonlocal sent
             sent += 1
             client.post("/api/v1/webhook/whatsapp", json={
-                "messageId": f"m{sent}", "chatJid": GROUP, "senderJid": f"23480{sent:08d}@s.whatsapp.net",
-                "isGroup": True, "timestamp": int(time.time()), "text": text,
+                "messageId": f"m{sent}", "chatJid": ADMIN if admin else GROUP,
+                "senderJid": ADMIN if admin else f"23480{sent:08d}@s.whatsapp.net", "isGroup": not admin, "timestamp": int(time.time()), "text": text,
                 "media": {"mimeType": "image/jpeg", "fileName": "photo.jpg", "dataBase64": media} if media else None,
             }).raise_for_status()
 
@@ -124,6 +125,10 @@ def main() -> None:
         calls.clear()
         post(media=photo(0.2))
         print(f"AI calls, photo without caption: {[kind for kind, _ in calls]} {sum(n for _, n in calls)} bytes sent")
+
+        calls.clear()
+        post(media=photo(0.2), admin=True)
+        print(f"AI calls, admin's private photo: {[kind for kind, _ in calls]} {sum(n for _, n in calls)} bytes sent")
 
         big = photo(args.media_mb)
         for _ in range(args.media_count):

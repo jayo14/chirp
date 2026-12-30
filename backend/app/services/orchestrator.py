@@ -518,7 +518,13 @@ class WhatsAppOrchestrator:
         # 5. Detect Assignment Intent
         usage = None
         try:
-            if not payload.media and not payload.isForwarded and not worth_classifying(text_content):
+            if can_command and payload.media and not text_content and not extracted_doc_text:
+                # A wordless file an admin sends privately is tracked whatever a classifier says (see below), and
+                # there is nothing for it to read: go straight to reading the file.
+                classification = AssignmentClassification(
+                    is_assignment_candidate=True, classification_type="new_assignment", confidence=0.6,
+                    reasoning="Sent privately by an admin with a file")
+            elif not payload.media and not payload.isForwarded and not worth_classifying(text_content):
                 # Chatter with no assignment cue: don't spend an AI call (tokens and seconds) to learn that.
                 classification = AssignmentClassification(
                     is_assignment_candidate=False, classification_type="ordinary_conversation", confidence=0.9,
