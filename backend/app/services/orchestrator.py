@@ -185,14 +185,17 @@ class WhatsAppOrchestrator:
         return await self._reply_for_new_assignment(payload, session, result)
 
     def _reply_later(self, payload: IncomingWhatsAppWebhook, sessions: async_sessionmaker, result: dict) -> None:
-        async def reply() -> None:
+        async def reply(message: IncomingWhatsAppWebhook) -> None:
             try:
                 async with sessions() as session:
-                    await self._reply_when_settled(payload, session, result)
+                    await self._reply_when_settled(message, session, result)
             except Exception:
-                logger.exception(f"Could not reply to message {payload.messageId}")
+                logger.exception(f"Could not reply to message {message.messageId}")
 
-        task = asyncio.create_task(reply(), name=f"reply:{payload.messageId}")
+        # The file is already stored and read: do not hold its bytes in memory through the quiet period.
+        if payload.media:
+            payload = payload.model_copy(update={"media": payload.media.model_copy(update={"dataBase64": ""})})
+        task = asyncio.create_task(reply(payload), name=f"reply:{payload.messageId}")
         self._pending_replies.add(task)
         task.add_done_callback(self._pending_replies.discard)
 
