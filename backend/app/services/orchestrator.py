@@ -11,8 +11,6 @@ from backend.app.core.config import settings
 from backend.app.schemas.webhook import IncomingWhatsAppWebhook
 from backend.app.schemas.assignment import AssignmentClassification, ExtractedAssignmentInfo
 from backend.app.models.assignment import AssignmentStatus
-from backend.app.models.admin_resource import AdminResource
-from sqlalchemy import select
 from backend.app.repositories.assignment_repo import AssignmentRepository
 from backend.app.repositories.admin_repo import AdminRepository
 from backend.app.repositories.notification_repo import NotificationRepository
@@ -33,7 +31,7 @@ from backend.app.services.ai_usage_context import ai_usage_scope, feature_is_ena
 from backend.app.services import class_signup_service
 from backend.app.services.group_directory import group_directory
 from backend.app.services.command_links import bot_number, link
-from backend.app.services.class_routing import class_group_for_sender
+from backend.app.services.class_routing import class_group_for_sender, served_groups
 from backend.app.services import chat_format
 from backend.app.services.assignment_extraction.splitter import split_message
 from backend.app.services.course_resolution import CourseDecision, display_code, known_courses, resolve_course
@@ -223,15 +221,7 @@ class WhatsAppOrchestrator:
 
         # Group intake is limited to the configured legacy group and explicitly
         # registered class groups. Class records are admin-managed, not user input.
-        monitored_groups = {settings.CLASS_GROUP_JID} if settings.CLASS_GROUP_JID else set()
-        class_rows = (await session.execute(select(AdminResource).where(
-            AdminResource.kind == "classes", AdminResource.status == "active"
-        ))).scalars().all()
-        monitored_groups.update(
-            str((row.data or {}).get("group_jid", "")).strip()
-            for row in class_rows
-            if (row.data or {}).get("group_jid")
-        )
+        monitored_groups = set(await served_groups(session))
         # 1b. Maintenance: nothing is read or saved. People who are talking to Chirp are told why.
         if (not payload.isGroup or payload.chatJid in monitored_groups) and await maintenance.is_paused(session, payload.chatJid):
             await self._say_under_maintenance(payload)
@@ -426,7 +416,7 @@ class WhatsAppOrchestrator:
             codes = find_course_codes(text_content)
             target = await change_requests.find_target(session, payload.chatJid, codes[0] if codes else None)
             if target is not None:
-                status = await self._change(payload, session, admin_repo, False, target, "submitted", None, text_content)
+                status = await self._change(payload, session, admin_repo, target, "submitted", None, text_content)
                 await assignment_repo.create_source(
                     message_id=payload.messageId, chat_jid=payload.chatJid, sender_jid=payload.senderJid,
                     sender_name=payload.senderName, is_group=True, is_forwarded=payload.isForwarded,
@@ -628,8 +618,24 @@ class WhatsAppOrchestrator:
             matched_assignment = None
             if payload.isGroup:
                 matched_assignment = await change_requests.find_target(session, payload.chatJid, code)
-            if matched_assignment is None and code:
-                matched_assignment = await assignment_repo.find_matching_active_assignment(code)
+                if matched_assignment is None and code:  # a card of this class still waiting for review
+                    matched_assignment = next(iter(await assignment_repo.list_active_for_course(code, {payload.chatJid})), None)
+            elif code:
+                # In a private chat the class is not said, so it must be one of the sender's own, and only one.
+                in_classes = None if is_admin else await group_directory.member_groups(
+                    self.gateway_client, payload.senderJid, monitored_groups)
+                matches = await assignment_repo.list_active_for_course(code, in_classes)
+                if len({a.target_group_jid or settings.CLASS_GROUP_JID for a in matches}) > 1:
+                    await assignment_repo.create_source(
+                        message_id=payload.messageId, chat_jid=payload.chatJid, sender_jid=payload.senderJid,
+                        sender_name=payload.senderName, is_group=False, is_forwarded=payload.isForwarded,
+                        raw_text=payload.text, raw_caption=payload.caption, source_timestamp=source_ts)
+                    await session.commit()
+                    await self.gateway_client.send_text(
+                        to=payload.chatJid, text=chat_format.which_class(matches, can_edit=can_command),
+                        quoted_message_id=payload.messageId)
+                    return {"status": "ignored", "reason": "course_in_several_classes"}
+                matched_assignment = matches[0] if matches else None
 
             if matched_assignment:
                 new_dt, clarif = None, False
@@ -644,7 +650,7 @@ class WhatsAppOrchestrator:
                 if classification.classification_type != "clarification" and (
                         new_dt or classification.classification_type == "cancellation"):
                     status = await self._change(
-                        payload, session, admin_repo, can_command, matched_assignment,
+                        payload, session, admin_repo, matched_assignment,
                         classification.classification_type, new_dt if not clarif else None, text_content)
                 await session.commit()
                 return {"status": status, "assignment_id": matched_assignment.id}
@@ -1103,11 +1109,12 @@ class WhatsAppOrchestrator:
                 to=payload.chatJid, text=chat_format.split_receipt(len(pieces)), quoted_message_id=payload.messageId)
         return {**result, "status": "split_queued_for_review", "assignments": [a.id for a in pieces]}
 
-    async def _change(self, payload, session, admin_repo, can_command, assignment, kind, new_deadline, text) -> str:
+    async def _change(self, payload, session, admin_repo, assignment, kind, new_deadline, text) -> str:
         """Apply what an admin says; ask the admins about what anyone else says."""
         if kind == "deadline_update" and new_deadline is None:
             return "updated_existing_assignment"  # no clear date to confirm
-        trusted = can_command or await admin_repo.is_admin(payload.senderJid, settings.admin_jid_list)
+        # Running one class gives no say over another.
+        trusted = await self._is_assignment_admin(payload, admin_repo, assignment.target_group_jid or settings.CLASS_GROUP_JID)
         if not trusted and payload.isGroup:
             trusted = await group_directory.is_group_admin(self.gateway_client, payload.chatJid, payload.senderJid) is True
         if trusted or assignment.status == AssignmentStatus.PENDING_REVIEW:  # unpublished cards are reviewed anyway

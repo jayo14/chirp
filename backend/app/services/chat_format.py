@@ -254,6 +254,16 @@ def already_saved(assignment: Assignment) -> str:
     return f"📌 I already have this one.\n*{course_name(assignment)}* · {assignment.title}\n{state}\nRef: `{assignment.short_code}`"
 
 
+def which_class(matches: list, can_edit: bool) -> str:
+    """The same course runs in more than one class, so a private message about it could mean either. Nothing is changed."""
+    course = course_name(matches[0])
+    if not can_edit:
+        return f"🤔 More than one of your classes has *{course}* work. Please say it in the class group it is about."
+    rows = [f"• `{a.short_code}` {(a.title or '')[:40]}" for a in matches[:5]]
+    return (f"🤔 More than one class has *{course}* work, so I changed nothing. Which one?\n" + "\n".join(rows)
+            + "\n\nChange it with `/edit CODE deadline=YYYY-MM-DD` or `/cancel CODE`, or say it in that class group.")
+
+
 def pick_one(pending: list, limit: int = 5) -> str:
     rows = [f"• `{a.short_code}` {course_name(a)} · {(a.title or '')[:40]}" for a in pending[:limit]]
     more = f"\n…and {len(pending) - limit} more (`/pending`)" if len(pending) > limit else ""

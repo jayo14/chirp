@@ -340,22 +340,15 @@ class AssignmentRepository:
             rows = [a for a in rows if a.course_code.replace(" ", "").upper() == wanted]
         return rows[0] if rows else None
 
-    async def find_matching_active_assignment(
-        self, course_code: str
-    ) -> Optional[Assignment]:
+    async def list_active_for_course(self, course_code: str, class_scope: Optional[Set[str]] = None) -> List[Assignment]:
+        """Live work for a course, newest first. With a class_scope, only in those WhatsApp groups."""
         code = course_code.replace(" ", "").upper()
-        stmt = (
-            select(Assignment)
-            .where(
-                and_(
-                    Assignment.status.in_([AssignmentStatus.APPROVED, AssignmentStatus.PUBLISHED, AssignmentStatus.UPDATED, AssignmentStatus.PENDING_REVIEW]),
-                )
-            )
+        rows = (await self.session.execute(
+            select(Assignment).where(Assignment.status.in_([
+                AssignmentStatus.APPROVED, AssignmentStatus.PUBLISHED, AssignmentStatus.UPDATED, AssignmentStatus.PENDING_REVIEW]))
             .order_by(Assignment.created_at.desc())
-        )
-        result = await self.session.execute(stmt)
-        assignments = result.scalars().all()
-        for assign in assignments:
-            if assign.course_code.replace(" ", "").upper() == code:
-                return assign
-        return None
+        )).scalars().all()
+        return [
+            a for a in rows if a.course_code.replace(" ", "").upper() == code
+            and (class_scope is None or (a.target_group_jid or settings.CLASS_GROUP_JID) in class_scope)
+        ]
