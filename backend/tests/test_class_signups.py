@@ -161,3 +161,96 @@ async def test_groups_view_suggests_signup_and_admin_can_link_it(client, test_se
     assert ok.status_code == 200 and sent and "linked" in sent[0][1]
     after = (await client.get("/api/v1/admin/whatsapp/groups", headers=headers)).json()["items"][0]
     assert after["monitored"] is True and after["class_name"] == "CSC 300L Computer Science"
+
+
+@pytest.mark.asyncio
+async def test_whoever_links_the_group_reviews_its_assignments(client, test_session, mock_gateway_client):
+    """A student can fill in the form; the group admin who sends the code is the one who gets the review cards."""
+    from unittest.mock import AsyncMock
+    from backend.app.models.assignment import AssignmentStatus
+    from backend.app.repositories.admin_repo import AdminRepository
+    from backend.app.repositories.assignment_repo import AssignmentRepository
+    from backend.app.services.assignment_review.review_service import ReviewService
+    from backend.app.services.group_directory import group_directory
+
+    rep = "2348055555555@s.whatsapp.net"
+    mock_gateway_client.list_groups = AsyncMock(return_value=[{"jid": GROUP, "admins": [rep], "members": [rep]}])
+    group_directory.clear()
+    try:
+        data = (await client.post("/api/v1/public/signups", json=BODY)).json()
+        res = await WhatsAppOrchestrator(gateway_client=mock_gateway_client).handle_incoming_message(IncomingWhatsAppWebhook(
+            messageId="lk", chatJid=GROUP, senderJid=rep, isGroup=True, timestamp=int(datetime.now(timezone.utc).timestamp()),
+            text=f"link {data['code']}"), test_session)
+        assert res["status"] == "class_linked"
+
+        repo = AssignmentRepository(test_session)
+        mine = await repo.create_assignment(course_code="CSC 301", course_title=None, title="Trees", description="Do it", target_group_jid=GROUP,
+                                            status=AssignmentStatus.PENDING_REVIEW)
+        other = await repo.create_assignment(course_code="CSC 301", course_title=None, title="Other", description="Do it", target_group_jid="other@g.us",
+                                             status=AssignmentStatus.PENDING_REVIEW)
+        mine_id, other_id = mine.id, other.id
+        await test_session.commit()
+        test_session.expire_all()  # so each card is read back whole, as the webhook does
+        mine, other = await repo.get_by_id(mine_id), await repo.get_by_id(other_id)
+        review, admins = ReviewService(gateway_client=mock_gateway_client), AdminRepository(test_session)
+
+        async def told(assignment):
+            mock_gateway_client.send_text.reset_mock()
+            await review.notify_admins_for_review(assignment, admins)
+            return {c.kwargs["to"] for c in mock_gateway_client.send_text.call_args_list}
+
+        assert rep in await told(mine)
+        assert rep not in await told(other)
+        mock_gateway_client.list_groups.return_value = [{"jid": GROUP, "admins": [], "members": [rep]}]
+        group_directory.clear()
+        assert rep not in await told(mine)  # no longer a group admin
+    finally:
+        group_directory.clear()
+
+
+@pytest.mark.asyncio
+async def test_private_work_goes_to_the_senders_own_class(test_session, mock_gateway_client, monkeypatch):
+    from unittest.mock import AsyncMock
+    from backend.app.services.class_routing import class_group_for_sender
+    from backend.app.services.group_directory import group_directory
+
+    monkeypatch.setattr(settings, "CLASS_GROUP_JID", "default@g.us")
+    test_session.add_all([
+        AdminResource(kind="classes", name="A", status="active", data={"group_jid": "a@g.us", "course_code": "CLASS-AAAAAA"}),
+        AdminResource(kind="classes", name="B", status="active", data={"group_jid": "b@g.us", "course_code": "CSC 301"})])
+    await test_session.commit()
+    mock_gateway_client.list_groups = AsyncMock(return_value=[
+        {"jid": "a@g.us", "admins": ["2348055555555@s.whatsapp.net"], "members": []},
+        {"jid": "b@g.us", "admins": [], "members": []}])
+    group_directory.clear()
+    try:
+        route = lambda who: class_group_for_sender(test_session, mock_gateway_client, who, "CSC 301")  # noqa: E731
+        assert await route("2348055555555@s.whatsapp.net") == "a@g.us"  # not class B, which registered the same course
+        assert await route("2348000000000@s.whatsapp.net") == "b@g.us"  # in no class: routed by course, as before
+    finally:
+        group_directory.clear()
+
+
+@pytest.mark.asyncio
+async def test_confirming_a_course_keeps_the_class(test_session, mock_gateway_client, monkeypatch):
+    """A rep naming the course on a card from their group must not send the card to the default class."""
+    from unittest.mock import AsyncMock
+    from backend.app.models.assignment import AssignmentStatus
+    from backend.app.repositories.assignment_repo import AssignmentRepository
+    from backend.app.repositories.notification_repo import NotificationRepository
+
+    monkeypatch.setattr(settings, "CLASS_GROUP_JID", "default@g.us")
+    repo = AssignmentRepository(test_session)
+    card = await repo.create_assignment(course_code="UNKNOWN", course_title=None, title="Trees", description="Do it", target_group_jid=GROUP,
+                                        status=AssignmentStatus.PENDING_REVIEW)
+    await repo.create_source(message_id="src", chat_jid=GROUP, sender_jid="1@s.whatsapp.net", sender_name="Ada", is_group=True,
+                             is_forwarded=False, raw_text="Do it", raw_caption=None, source_timestamp=utc_now(), assignment_id=card.id)
+    card_id = card.id
+    await test_session.commit()
+    test_session.expire_all()
+    card = await repo.get_by_id(card_id)
+    payload = IncomingWhatsAppWebhook(messageId="c", chatJid="2@s.whatsapp.net", senderJid="2@s.whatsapp.net", isGroup=False,
+                                      timestamp=int(utc_now().timestamp()), text="csc301")
+    await WhatsAppOrchestrator(gateway_client=mock_gateway_client)._apply_course(
+        card, "CSC301", payload, test_session, repo, NotificationRepository(test_session), AsyncMock(return_value={}))
+    assert card.course_code == "CSC 301" and card.target_group_jid == GROUP

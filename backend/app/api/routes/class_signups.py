@@ -30,13 +30,19 @@ class SignupRequest(BaseModel):
     website: str = Field(default="", max_length=200)  # honeypot: real people leave it empty
 
 
+_last_number: Optional[str] = None
+
+
 async def bot_number() -> Optional[str]:
-    """The public number people add to their group: configured, or the number currently linked."""
+    """The public number people add to their group: configured, or the number currently linked (or last seen linked)."""
+    global _last_number
     if settings.BOT_PUBLIC_NUMBER:
         return re.sub(r"\D", "", settings.BOT_PUBLIC_NUMBER) or None
     status = await WhatsAppGatewayClient().get_status()
     phone = str(status.get("connectedPhone") or "").split(":")[0].split("@")[0]
-    return phone if phone.isdigit() else None
+    if phone.isdigit():
+        _last_number = phone
+    return _last_number
 
 
 def _public_view(signup: ClassSignup) -> dict:
@@ -54,7 +60,7 @@ async def _tell_admins(signup: ClassSignup) -> None:
         async with async_session_maker() as db:
             jids = await AdminRepository(db).get_all_active_admin_jids(settings.admin_jid_list)
         gateway = WhatsAppGatewayClient()
-        text = f"🆕 New Chirp class sign-up: {signup.class_name} ({signup.school}). Rep: {signup.rep_name}, +{signup.rep_phone}."
+        text = f"🆕 New Chirp class sign-up: {signup.class_name} ({signup.school}). By: {signup.rep_name}, +{signup.rep_phone}."
         for jid in jids:
             await gateway.send_text(to=jid, text=text)
     except Exception:  # a notification problem must never affect the sign-up
@@ -82,7 +88,7 @@ async def signup_status(signup_id: str, token: str = Query(min_length=10, max_le
     signup = await signups.get_for_status(db, signup_id, token)
     if signup is None:
         raise HTTPException(status_code=404, detail="Sign-up not found")
-    return _public_view(signup)
+    return {**_public_view(signup), "bot_number": _last_number or await bot_number()}
 
 
 @admin_router.get("")

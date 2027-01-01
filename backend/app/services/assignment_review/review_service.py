@@ -16,6 +16,8 @@ from backend.app.services.deadline_management.deadline_service import DeadlineSe
 from backend.app.services import chat_format
 from backend.app.services.command_links import bot_number, link
 from backend.app.services import maintenance
+from backend.app.services.class_routing import class_reviewer
+from backend.app.services.group_directory import group_directory
 
 logger = logging.getLogger(__name__)
 
@@ -54,7 +56,11 @@ class ReviewService:
         course_hint: Optional[dict] = None,
     ) -> int:
         """One review card per admin. Skips whoever sent the assignment (they get their reply instead) and repeats."""
-        admin_jids = await admin_repo.get_all_active_admin_jids(settings.admin_jid_list)
+        admin_jids = list(await admin_repo.get_all_active_admin_jids(settings.admin_jid_list))
+        # The course rep who linked the class reviews it too, as long as they still run the group: their "yes" counts.
+        rep = await class_reviewer(admin_repo.session, assignment.target_group_jid)
+        if rep and await group_directory.is_group_admin(self.gateway_client, assignment.target_group_jid, rep):
+            admin_jids.append(admin_repo.to_whatsapp_jid(rep))
         review_text = chat_format.review_card(
             assignment, self.deadline_service, await bot_number(), submitter=submitter, course_hint=course_hint)
         skip = {admin_repo.normalize_jid(j) for j in exclude_jids}

@@ -33,7 +33,7 @@ from backend.app.services.ai_usage_context import ai_usage_scope, feature_is_ena
 from backend.app.services import class_signup_service
 from backend.app.services.group_directory import group_directory
 from backend.app.services.command_links import bot_number, link
-from backend.app.services.class_routing import class_group_for_course
+from backend.app.services.class_routing import class_group_for_sender
 from backend.app.services import chat_format
 from backend.app.services.assignment_extraction.splitter import split_message
 from backend.app.services.course_resolution import CourseDecision, display_code, known_courses, resolve_course
@@ -245,7 +245,7 @@ class WhatsAppOrchestrator:
                         quoted_message_id=payload.messageId,
                     )
                     return {"status": "link_rejected", "reason": "not_group_admin"}
-                signup, reply = await class_signup_service.link_group(session, code, payload.chatJid)
+                signup, reply = await class_signup_service.link_group(session, code, payload.chatJid, linked_by=payload.senderJid)
                 if signup is not None:
                     await session.commit()
                 await self.gateway_client.send_text(to=payload.chatJid, text=reply, quoted_message_id=payload.messageId)
@@ -809,7 +809,8 @@ class WhatsAppOrchestrator:
         course_hint = None if decision.action == "use" or decision.code is None else {
             "code": decision.code, "percent": decision.percent, "alternatives": decision.alternatives}
 
-        target_group = payload.chatJid if payload.isGroup else await class_group_for_course(session, extracted_info.course_code)
+        target_group = payload.chatJid if payload.isGroup else await class_group_for_sender(
+            session, self.gateway_client, payload.senderJid, extracted_info.course_code)
 
         # An admin forwarding the group's own message to Chirp must not make a second card for the same work.
         if can_command and not payload.isGroup and not payload.media:
@@ -1178,9 +1179,11 @@ class WhatsAppOrchestrator:
         """Set a course the admin confirmed, route the card to that class, and carry on to the next missing step."""
         was = target.course_code
         target.course_code = display_code(code)
-        group = await class_group_for_course(session, target.course_code)
-        if group:
-            target.target_group_jid = group
+        # Work found in a class group stays with that class, whatever the course turns out to be.
+        if not (target.target_group_jid and any(src.is_group for src in (target.sources or []))):
+            group = await class_group_for_sender(session, self.gateway_client, payload.senderJid, target.course_code)
+            if group:
+                target.target_group_jid = group
         await assignment_repo.log_audit(
             assignment_id=target.id, action="course_set", actor_jid=payload.senderJid,
             previous_state={"course": was}, new_state={"course": target.course_code})

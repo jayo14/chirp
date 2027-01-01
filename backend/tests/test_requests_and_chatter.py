@@ -104,7 +104,7 @@ async def test_an_admin_forwarding_the_groups_message_does_not_make_a_second_car
     forwarded = msg(text, sender=ADMIN)
 
     from backend.app.services import orchestrator
-    with patch.object(orchestrator, "class_group_for_course", AsyncMock(return_value=group)):
+    with patch.object(orchestrator, "class_group_for_sender", AsyncMock(return_value=group)):
         second = await chirp.handle_incoming_message(forwarded, test_session)
 
     assert second["status"] == "duplicate_merged"

@@ -108,8 +108,13 @@ def match_link_code(text: str) -> Optional[str]:
     return m.group(1).upper() if m else None
 
 
-async def link_group(db: AsyncSession, code: str, group_jid: str) -> tuple[Optional[ClassSignup], str]:
-    """Attach a WhatsApp group to a signup. Returns (signup or None, message to post in the group)."""
+async def link_group(
+    db: AsyncSession, code: str, group_jid: str, linked_by: Optional[str] = None,
+) -> tuple[Optional[ClassSignup], str]:
+    """Attach a WhatsApp group to a signup. Returns (signup or None, message to post in the group).
+
+    linked_by is the group admin who sent the code. They review the class's assignments; anyone may have filled in the form.
+    """
     signup = (await db.execute(select(ClassSignup).where(ClassSignup.link_code == code))).scalars().first()
     if signup is None:
         return None, "That link code isn't valid. Check it on the Chirp sign-up page."
@@ -128,6 +133,7 @@ async def link_group(db: AsyncSession, code: str, group_jid: str) -> tuple[Optio
     resource = AdminResource(kind="classes", name=signup.class_name, status="active", data={
         "course_code": f"CLASS-{code[-6:]}", "group_jid": group_jid, "school": signup.school,
         "rep_name": signup.rep_name, "rep_phone": signup.rep_phone, "signup_id": signup.id,
+        "reviewer_jid": linked_by or signup.rep_phone,
     })
     subscription = Subscription(customer=f"{signup.class_name} ({signup.school})", plan="Class trial", amount_minor=0,
                                 interval="monthly", current_period_end=trial_end)
@@ -137,6 +143,6 @@ async def link_group(db: AsyncSession, code: str, group_jid: str) -> tuple[Optio
     signup.resource_id, signup.subscription_id = resource.id, subscription.id
     return signup, (
         f"✅ Chirp is now linked to {signup.class_name}.\n\n"
-        f"Post assignments here as usual. Chirp reads them, the Chirp team checks them, then they're shared with the class "
-        f"with reminders before each deadline. Your free trial runs until {trial_end.strftime('%d %b %Y')}."
+        f"Post assignments here as usual. The admin who linked this group gets each one in a private chat and replies yes or no. "
+        f"Approved ones are shared here, with reminders before each deadline. Your free trial runs until {trial_end.strftime('%d %b %Y')}."
     )
