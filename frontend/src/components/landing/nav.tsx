@@ -42,7 +42,6 @@ export function Nav() {
           </a>
           <nav aria-label="On this page" className="hidden gap-1 text-[15px] font-semibold lg:flex">{NAV.map(([id, label]) => link(id, label))}</nav>
           <div className="flex items-center gap-1">
-            <Link href="/login" className="hidden min-h-11 items-center rounded-full px-3 text-[15px] font-semibold text-[#12291C] no-underline sm:inline-flex">Log in</Link>
             <Link href="/get-chirp" className="inline-flex min-h-11 items-center rounded-full bg-[#1B5E3B] px-4 text-[15px] font-bold text-[#FAF8EE] no-underline sm:px-5">Get Chirp</Link>
             <button type="button" onClick={() => setOpen(!open)} aria-expanded={open} aria-controls="nav-menu" aria-label={open ? 'Close menu' : 'Open menu'} className="grid size-11 place-items-center rounded-full text-[#12291C] lg:hidden">
               <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden="true"><path d={open ? 'M6 6l12 12M18 6L6 18' : 'M4 8h16M4 16h16'} /></svg>
@@ -52,7 +51,6 @@ export function Nav() {
         {open && (
           <nav id="nav-menu" aria-label="On this page" className="grid gap-1 p-3 pt-1 text-[16px] font-semibold lg:hidden">
             {NAV.map(([id, label]) => link(id, label))}
-            <Link href="/login" className="rounded-full px-4 py-2.5 text-[#12291C] no-underline sm:hidden">Log in</Link>
           </nav>
         )}
       </div>
