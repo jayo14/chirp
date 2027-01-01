@@ -1,8 +1,9 @@
 from datetime import datetime, timezone, timedelta
-from typing import List, Optional
-from sqlalchemy import select, and_, or_, update
+from typing import List, Optional, Set
+from sqlalchemy import select, and_, or_, true, update
 from sqlalchemy.orm import selectinload
 from sqlalchemy.ext.asyncio import AsyncSession
+from backend.app.core.config import settings
 from backend.app.models.assignment import Assignment, AssignmentStatus
 from backend.app.models.source import AssignmentSource
 from backend.app.models.attachment import Attachment
@@ -296,7 +297,16 @@ class AssignmentRepository:
             and (class_scope is None or a.target_group_jid in class_scope)
         ]
 
-    async def list_active_upcoming(self, now: datetime) -> List[Assignment]:
+    async def list_active_upcoming(self, now: datetime, class_scope: Optional[Set[str]] = None) -> List[Assignment]:
+        """Approved work that is not due yet. With a class_scope, only what was set for those WhatsApp groups.
+
+        An assignment with no group of its own belongs to the default class group, as it does when it is published.
+        """
+        in_class = true()
+        if class_scope is not None:
+            in_class = Assignment.target_group_jid.in_(class_scope)
+            if settings.CLASS_GROUP_JID in class_scope:
+                in_class = or_(in_class, Assignment.target_group_jid.is_(None))
         stmt = (
             select(Assignment)
             .where(
@@ -306,6 +316,7 @@ class AssignmentRepository:
                         Assignment.deadline_at >= now,
                         Assignment.deadline_at.is_(None),
                     ),
+                    in_class,
                 )
             )
             .options(selectinload(Assignment.attachments))

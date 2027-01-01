@@ -395,10 +395,14 @@ class WhatsAppOrchestrator:
                     return quick
 
             if not payload.media and self.student_command_service.is_student_query(text_content, is_forwarded=payload.isForwarded):
+                # Students only ever see work set for a class group they are in.
+                in_classes = None if is_admin else await group_directory.member_groups(
+                    self.gateway_client, payload.senderJid, monitored_groups)
                 student_reply = await self.student_command_service.handle_query(
                     sender_jid=payload.senderJid,
                     text=text_content,
                     assignment_repo=assignment_repo,
+                    class_scope=in_classes,
                 )
                 await self.gateway_client.send_text(
                     to=payload.chatJid,

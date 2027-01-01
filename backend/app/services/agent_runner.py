@@ -44,7 +44,8 @@ async def _retry_failed(ctx: ActionContext) -> str:
 
 async def _digest(ctx: ActionContext) -> str:
     if ctx.dry_run:
-        upcoming = await AssignmentRepository(ctx.session).list_active_upcoming(datetime.now(timezone.utc))
+        upcoming = await AssignmentRepository(ctx.session).list_active_upcoming(
+            datetime.now(timezone.utc), {settings.CLASS_GROUP_JID})
         return f"Would queue the weekly digest covering {len(upcoming)} upcoming assignment(s)"
     n = await NotificationRepository(ctx.session).create_notification(
         notification_type=NotificationType.WEEKLY_DIGEST, target_jid=settings.CLASS_GROUP_JID, scheduled_for=datetime.now(timezone.utc))

@@ -53,6 +53,17 @@ class GroupDirectory:
                 return True
         return False
 
+    async def member_groups(self, gateway, sender_jid: str, among: Iterable[str]) -> Set[str]:
+        """The given groups this person is in. Empty when there are none, or when WhatsApp cannot be asked."""
+        wanted, me = set(among), _phone(sender_jid)
+        for refresh in (False, True):  # someone who just joined may not be cached yet
+            groups = await self.groups(gateway, force=refresh) or []
+            found = {g["jid"] for g in groups if g.get("jid") in wanted
+                     and any(_phone(m) == me for m in [*g.get("members", []), *g.get("admins", [])])}
+            if found:
+                return found
+        return set()
+
     async def admin_groups(self, gateway, sender_jid: str, among: Iterable[str]) -> Set[str]:
         """The given groups in which this person is an admin."""
         groups = await self.groups(gateway) or []

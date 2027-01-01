@@ -301,7 +301,7 @@ class AdminCommandService:
 
         elif cmd in ["upcoming", "assignments"]:
             now_utc = datetime.now(timezone.utc)
-            upcoming = await assignment_repo.list_active_upcoming(now_utc)
+            upcoming = await assignment_repo.list_active_upcoming(now_utc, class_scope)
             return chat_format.upcoming_list(upcoming, self.deadline_service)
 
         return f"❓ I don't know `/{cmd}`. Type `/help` to see what I can do."

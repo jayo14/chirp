@@ -19,6 +19,7 @@ from backend.app.schemas.webhook import IncomingWhatsAppWebhook
 from backend.app.scheduler.job_runner import SchedulerService
 from backend.app.services.assignment_publishing.publishing_service import PublishingService
 from backend.app.services.assignment_review.review_service import ReviewService
+from backend.app.services.group_directory import group_directory
 from backend.app.services.notifications.notification_service import NotificationService
 from backend.app.services.orchestrator import WhatsAppOrchestrator
 
@@ -104,9 +105,12 @@ async def test_message_to_published_assignment_to_reminder(test_engine, test_ses
     # 6. A student asks what is due and sees it.
     mock_gateway_client.send_text.reset_mock()
     student = "2348077777777@s.whatsapp.net"
+    mock_gateway_client.list_groups = AsyncMock(return_value=[{"jid": GROUP, "admins": [], "members": [student]}])
+    group_directory.clear()
     reply = await orchestrator.handle_incoming_message(_msg("e2e-2", "/upcoming", group=False, sender=student), test_session)
     texts = [c[1]["text"] for c in mock_gateway_client.send_text.call_args_list if c[1]["to"] == student]
     assert texts and "CSC 301" in texts[0], reply
+    group_directory.clear()
 
 
 @pytest.mark.asyncio

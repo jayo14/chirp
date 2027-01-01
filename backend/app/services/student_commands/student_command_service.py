@@ -1,11 +1,17 @@
 import re
 import logging
 from datetime import datetime, timezone
-from typing import Optional
+from typing import Optional, Set
 from backend.app.repositories.assignment_repo import AssignmentRepository
 from backend.app.services.deadline_management.deadline_service import DeadlineService
 
 logger = logging.getLogger(__name__)
+
+
+NO_CLASS = (
+    "🔎 I couldn't match you to a class group I serve, so I can't show its assignments.\n\n"
+    "If you are in one, try again in a few minutes. If Chirp isn't in your class yet, your course rep can add it."
+)
 
 
 class StudentCommandService:
@@ -40,7 +46,10 @@ class StudentCommandService:
         sender_jid: str,
         text: str,
         assignment_repo: AssignmentRepository,
+        *,
+        class_scope: Optional[Set[str]],
     ) -> str:
+        """Answer a student. class_scope is the class groups they are in; None (Chirp admins only) means every class."""
         clean = text.strip()
         lower = clean.lower().lstrip("/").lstrip("!")
         parts = lower.split()
@@ -74,8 +83,10 @@ class StudentCommandService:
             "what do we have", "due date", "deadline", "do we have", "any assignment", "any upcoming", "what assignment",
             "what homework", "are there any", "is there any", "list assignment", "show assignment", "what is due",
         ]):
+            if class_scope is not None and not class_scope:
+                return NO_CLASS
             now_utc = datetime.now(timezone.utc)
-            upcoming = await assignment_repo.list_active_upcoming(now_utc)
+            upcoming = await assignment_repo.list_active_upcoming(now_utc, class_scope)
             if not upcoming:
                 return "🎉 *Good news!* There are currently no outstanding assignments due."
 
@@ -100,9 +111,11 @@ class StudentCommandService:
             # Check if a course code was requested e.g. /course CSC 301 or CSC 301
             m = re.search(r"\b([A-Za-z]{3}\s*\d{3})\b", clean)
             if m:
+                if class_scope is not None and not class_scope:
+                    return NO_CLASS
                 course_code = m.group(1).upper()
                 now_utc = datetime.now(timezone.utc)
-                upcoming = await assignment_repo.list_active_upcoming(now_utc)
+                upcoming = await assignment_repo.list_active_upcoming(now_utc, class_scope)
                 matched = [a for a in upcoming if a.course_code.replace(" ", "").upper() == course_code.replace(" ", "")]
 
                 if not matched:

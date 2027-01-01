@@ -152,7 +152,7 @@ class NotificationService:
 
             elif notification.notification_type == NotificationType.WEEKLY_DIGEST:
                 now_utc = datetime.now(timezone.utc)
-                upcoming = await assignment_repo.list_active_upcoming(now_utc)
+                upcoming = await assignment_repo.list_active_upcoming(now_utc, {notification.target_jid})
                 text = self.format_weekly_digest(upcoming)
 
                 res = await self.gateway_client.send_text(
