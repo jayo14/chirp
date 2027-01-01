@@ -47,7 +47,7 @@ export function ClassSignupsPanel() {
       <CardHeader className="flex-row flex-wrap items-start justify-between gap-3">
         <div>
           <CardTitle>Class sign-ups</CardTitle>
-          <CardDescription>Course reps who used Get Chirp for my class. A class goes live once its group is linked.</CardDescription>
+          <CardDescription>Course reps and students who used Get Chirp for my class. A class goes live once its group is linked.</CardDescription>
         </div>
         <div className="flex items-center gap-2">
           {pending > 0 && <Badge variant="warning">{pending} waiting</Badge>}
@@ -57,11 +57,11 @@ export function ClassSignupsPanel() {
       <CardContent>
         {rows === null ? <div className="space-y-2"><Skeleton className="h-10" /><Skeleton className="h-10" /><Skeleton className="h-10" /></div>
           : error ? <p role="alert" className="text-sm text-destructive">{error}</p>
-          : rows.length === 0 ? <Empty icon="school" title="No sign-ups yet" description="When a course rep completes the form on the website, they appear here." />
+          : rows.length === 0 ? <Empty icon="school" title="No sign-ups yet" description="When someone completes the form on the website, they appear here." />
           : (
             <div className="overflow-x-auto rounded-xl border border-border">
               <Table>
-                <TableHeader><TableRow className="hover:bg-transparent"><TableHead>Class</TableHead><TableHead>Course rep</TableHead><TableHead>Status</TableHead><TableHead>Trial ends</TableHead><TableHead>Signed up</TableHead><TableHead className="text-right">Action</TableHead></TableRow></TableHeader>
+                <TableHeader><TableRow className="hover:bg-transparent"><TableHead>Class</TableHead><TableHead>Signed up by</TableHead><TableHead>Status</TableHead><TableHead>Trial ends</TableHead><TableHead>Signed up</TableHead><TableHead className="text-right">Action</TableHead></TableRow></TableHeader>
                 <TableBody>
                   {rows.map((r) => (
                     <TableRow key={r.id}>
