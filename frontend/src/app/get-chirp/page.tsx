@@ -4,7 +4,7 @@ import { SITE_URL } from '@/lib/site';
 
 export const metadata: Metadata = {
   title: 'Get Chirp for my class',
-  description: 'Add Chirp to your class WhatsApp group in a minute. Free for 14 days: assignment capture, deadline reminders and delivery tracking.',
+  description: 'Add Chirp to your class WhatsApp group with a short form and one message. Free for 14 days. Course reps and students can start.',
   alternates: { canonical: `${SITE_URL}/get-chirp` },
 };
 
