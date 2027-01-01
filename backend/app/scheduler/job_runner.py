@@ -4,10 +4,10 @@ from datetime import datetime, timezone
 import pytz
 from backend.app.core.config import settings
 from backend.app.core.database import async_session_maker
-from backend.app.models.notification import NotificationType
 from backend.app.repositories.assignment_repo import AssignmentRepository
 from backend.app.repositories.notification_repo import NotificationRepository
 from backend.app.repositories.settings_repo import SettingsRepository
+from backend.app.services.notifications.digest import queue_weekly_digests
 from backend.app.services.notifications.notification_service import NotificationService
 from backend.app.services.ai_usage_context import feature_is_enabled
 from backend.app.services.agent_runner import run_due_workflows
@@ -156,10 +156,6 @@ class SchedulerService:
                 if not already_sent:
                     mode = "catch-up" if is_monday_catchup else "scheduled"
                     logger.info(f"Queuing {mode} weekly digest for week {now_local.strftime('%Y_%U')}")
-                    await notification_repo.create_notification(
-                        notification_type=NotificationType.WEEKLY_DIGEST,
-                        target_jid=settings.CLASS_GROUP_JID,
-                        scheduled_for=now_utc,
-                    )
+                    await queue_weekly_digests(session, now_utc)
                     await settings_repo.set(week_key, "true", description="Tracks if weekly digest was sent")
                     await session.commit()

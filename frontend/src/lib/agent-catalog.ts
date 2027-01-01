@@ -3,7 +3,7 @@ export interface ActionMeta { label: string; icon: string; summary: string }
 
 export const ACTION_META: Record<string, ActionMeta> = {
   retry_failed_notifications: { label: 'Retry failed messages', icon: 'autorenew', summary: 'Puts messages that failed to send back in the queue.' },
-  queue_weekly_digest: { label: 'Send weekly digest', icon: 'newspaper', summary: 'Posts the week’s assignments to the class group.' },
+  queue_weekly_digest: { label: 'Send weekly digest', icon: 'newspaper', summary: 'Posts the week’s assignments to each class group.' },
   mark_overdue_assignments: { label: 'Mark overdue work', icon: 'schedule', summary: 'Flags published assignments whose deadline has passed.' },
   send_deadline_reminders: { label: 'Send deadline reminders', icon: 'notifications', summary: 'Reminds the class about work due in the next 24 hours that has no reminder yet.' },
   chase_unclear_deadlines: { label: 'Chase unclear deadlines', icon: 'schedule', summary: 'Asks admins to confirm the deadline of assignments captured without a clear one.' },

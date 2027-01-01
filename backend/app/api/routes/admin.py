@@ -24,6 +24,7 @@ from backend.app.repositories.notification_repo import NotificationRepository
 from backend.app.repositories.settings_repo import SettingsRepository
 
 from backend.app.services.metrics_service import MetricsService
+from backend.app.services.notifications.digest import queue_weekly_digests
 from backend.app.integrations.whatsapp_gateway import WhatsAppGatewayClient
 from backend.app.api.pagination import page_result
 from backend.app.services.admin_audit_service import actor_from_request, record_admin_event
@@ -354,27 +355,24 @@ async def add_admin(req: AddAdminRequest, request: Request, db: AsyncSession = D
 @router.post("/trigger-digest", dependencies=[Depends(require_role("admin"))])
 async def trigger_weekly_digest(request: Request, db: AsyncSession = Depends(get_db)):
     """
-    Manually queues the weekly assignment digest to the class group.
+    Manually queues the weekly assignment digest to every class group.
     """
     if not await feature_is_enabled(db, "weekly_digest_scheduling"):
         raise HTTPException(status_code=409, detail="Weekly digest scheduling is disabled in System Settings")
-    notif_repo = NotificationRepository(db)
     now_utc = datetime.now(timezone.utc)
-    notification = await notif_repo.create_notification(
-        notification_type=NotificationType.WEEKLY_DIGEST,
-        target_jid=settings.CLASS_GROUP_JID,
-        scheduled_for=now_utc,
-    )
+    queued = await queue_weekly_digests(db, now_utc)
+    if not queued:
+        raise HTTPException(status_code=409, detail="Chirp is not serving any class group yet")
     await record_admin_event(
         db,
         actor=actor_from_request(request),
         action="notification.digest_queued",
         entity_type="notification",
-        entity_id=notification.id,
-        details={"notification_type": notification.notification_type.value},
+        entity_id=queued[0].id,
+        details={"notification_type": NotificationType.WEEKLY_DIGEST.value, "classes": len(queued)},
     )
     await db.commit()
-    return {"success": True, "notification_id": notification.id, "scheduled_for": str(now_utc)}
+    return {"success": True, "notification_id": queued[0].id, "classes": len(queued), "scheduled_for": str(now_utc)}
 
 
 @router.get("/notifications")

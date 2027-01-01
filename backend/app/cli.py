@@ -71,15 +71,10 @@ async def main():
                     print(f"  [{a.short_code}] {a.course_code} - {a.title}\n    Due: {d_str}")
 
         elif cmd == "digest":
-            from backend.app.models.notification import NotificationType
-            now_utc = datetime.now(timezone.utc)
-            notif = await notif_repo.create_notification(
-                notification_type=NotificationType.WEEKLY_DIGEST,
-                target_jid=settings.CLASS_GROUP_JID,
-                scheduled_for=now_utc,
-            )
+            from backend.app.services.notifications.digest import queue_weekly_digests
+            queued = await queue_weekly_digests(session, datetime.now(timezone.utc))
             await session.commit()
-            print(f"Weekly digest notification queued successfully (ID: {notif.id})")
+            print(f"Weekly digest queued for {len(queued)} class(es)")
 
         else:
             print(f"Unknown CLI command: {cmd}")

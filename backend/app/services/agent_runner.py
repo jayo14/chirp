@@ -18,6 +18,8 @@ from backend.app.models.notification import NotificationStatus, NotificationType
 from backend.app.repositories.admin_repo import AdminRepository
 from backend.app.repositories.assignment_repo import AssignmentRepository
 from backend.app.repositories.notification_repo import NotificationRepository
+from backend.app.services.class_routing import served_groups
+from backend.app.services.notifications.digest import queue_weekly_digests
 
 
 @dataclass
@@ -44,12 +46,11 @@ async def _retry_failed(ctx: ActionContext) -> str:
 
 async def _digest(ctx: ActionContext) -> str:
     if ctx.dry_run:
-        upcoming = await AssignmentRepository(ctx.session).list_active_upcoming(
-            datetime.now(timezone.utc), {settings.CLASS_GROUP_JID})
-        return f"Would queue the weekly digest covering {len(upcoming)} upcoming assignment(s)"
-    n = await NotificationRepository(ctx.session).create_notification(
-        notification_type=NotificationType.WEEKLY_DIGEST, target_jid=settings.CLASS_GROUP_JID, scheduled_for=datetime.now(timezone.utc))
-    return f"Queued weekly digest notification {n.id[:8]}"
+        groups = await served_groups(ctx.session)
+        upcoming = await AssignmentRepository(ctx.session).list_active_upcoming(datetime.now(timezone.utc), set(groups))
+        return f"Would queue the weekly digest for {len(groups)} class(es), covering {len(upcoming)} upcoming assignment(s)"
+    queued = await queue_weekly_digests(ctx.session, datetime.now(timezone.utc))
+    return f"Queued the weekly digest for {len(queued)} class(es)"
 
 
 async def _mark_overdue(ctx: ActionContext) -> str:
@@ -131,7 +132,7 @@ async def _chase_clarifications(ctx: ActionContext) -> str:
 
 ACTIONS: dict[str, tuple[str, ActionFn]] = {
     "retry_failed_notifications": ("Re-queue notifications that failed to send", _retry_failed),
-    "queue_weekly_digest": ("Queue the weekly assignment digest for the class group", _digest),
+    "queue_weekly_digest": ("Queue the weekly assignment digest for every class", _digest),
     "mark_overdue_assignments": ("Mark published assignments past their deadline as overdue", _mark_overdue),
     "remind_admins_pending_review": ("WhatsApp admins about assignments awaiting review", _remind_admins),
     "send_deadline_reminders": ("Remind the class about work due in the next 24 hours", _deadline_reminders),

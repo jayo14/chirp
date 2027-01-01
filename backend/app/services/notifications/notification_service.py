@@ -69,7 +69,8 @@ class NotificationService:
             # Remaining time calculation per PRD section 4.9
             remaining_str = ""
             if assign.deadline_at:
-                diff = assign.deadline_at - now_utc
+                due = assign.deadline_at if assign.deadline_at.tzinfo else assign.deadline_at.replace(tzinfo=timezone.utc)
+                diff = due - now_utc
                 total_secs = int(diff.total_seconds())
                 if total_secs > 86400:
                     days = total_secs // 86400
