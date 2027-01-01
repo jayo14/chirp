@@ -44,3 +44,16 @@ def test_delivery_address_for_phone_numbers():
     assert AdminRepository.to_whatsapp_jid("08096044860") == "2348096044860@s.whatsapp.net"
     assert AdminRepository.to_whatsapp_jid("2348096044860@s.whatsapp.net") == "2348096044860@s.whatsapp.net"
     assert AdminRepository.to_whatsapp_jid("1@lid") == "1@lid"
+
+
+@pytest.mark.asyncio
+async def test_members_listed_by_privacy_id_are_matched_from_their_private_chat():
+    """Big groups list members as @lid while the message sender is a phone number."""
+    gw = FakeGateway([{"jid": "a@g.us", "admins": [], "members": ["777@lid"]}, {"jid": "b@g.us", "admins": [], "members": ["888@lid"]}])
+    d, me = GroupDirectory(), "2348077777777@s.whatsapp.net"
+    assert await d.member_groups(gw, me, ["a@g.us", "b@g.us"]) == set()
+    d.learn(me, "777@lid")
+    assert await d.member_groups(gw, me, ["a@g.us", "b@g.us"]) == {"a@g.us"}
+    assert await d.is_member(gw, "a@g.us", me) and not await d.is_member(gw, "b@g.us", me)
+    d.learn("2348088888888@s.whatsapp.net", "120363@g.us")  # a group chat says nothing about who someone is
+    assert await d.member_groups(gw, "2348088888888@s.whatsapp.net", ["a@g.us", "b@g.us"]) == set()

@@ -218,6 +218,8 @@ class WhatsAppOrchestrator:
         if await assignment_repo.is_source_processed(payload.messageId, payload.chatJid):
             logger.info(f"Message {payload.messageId} already processed. Skipping.")
             return {"status": "skipped", "reason": "already_processed"}
+        if not payload.isGroup:
+            group_directory.learn(payload.senderJid, payload.chatJid)
 
         # Group intake is limited to the configured legacy group and explicitly
         # registered class groups. Class records are admin-managed, not user input.

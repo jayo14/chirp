@@ -114,14 +114,14 @@ async def test_member_groups_limits_private_answers(test_session, mock_gateway_c
     await test_session.commit()
     mock_gateway_client.list_groups = AsyncMock(return_value=[
         {"jid": "a@g.us", "admins": [], "members": ["2348077777777@s.whatsapp.net"]},
-        {"jid": "b@g.us", "admins": [], "members": ["2348088888888@s.whatsapp.net"]}])
+        {"jid": "b@g.us", "admins": [], "members": ["888@lid"]}])
     group_directory.clear()
     try:
         for i, (who, sees, hidden) in enumerate([("2348077777777", "Trees", "Secret of B"), ("2348088888888", "Secret of B", "Trees"),
                                                  ("2348099999999", "couldn't match you", "Trees")]):
-            jid = f"{who}@s.whatsapp.net"
+            jid, chat = f"{who}@s.whatsapp.net", f"{who[-3:]}@lid"
             await WhatsAppOrchestrator(gateway_client=mock_gateway_client).handle_incoming_message(IncomingWhatsAppWebhook(
-                messageId=f"q{i}", chatJid=jid, senderJid=jid, isGroup=False,
+                messageId=f"q{i}", chatJid=chat, senderJid=jid, isGroup=False,
                 timestamp=int(datetime.now(timezone.utc).timestamp()), text="/upcoming"), test_session)
             reply = mock_gateway_client.send_text.call_args.kwargs["text"]
             assert sees in reply and hidden not in reply
