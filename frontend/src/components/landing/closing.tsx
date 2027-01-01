@@ -1,56 +1,39 @@
 import Image from 'next/image';
 import Link from 'next/link';
 import { BOT_NUMBER, SOCIALS } from '@/lib/site';
-import { Logo, Mascot } from './brand';
+import { GetChirp, display, h2, serif } from './kit';
+import { ScrollStage } from './landing-client';
 
-const COLS = [
-  ['Product', [['Who it’s for', '#who'], ['How it works', '#how'], ['ChirpAgent', '#agent'], ['Features', '#features'], ['Pricing', '#pricing'], ['FAQ', '#faq']]],
-  ['Company', [['About', '/about'], ['Careers', '/careers'], ['Blog', '/blog'], ['Contact', '/contact']]],
-  ['Support', [['Help centre', '/help'], ['Privacy', '/privacy'], ['Terms', '/terms'], ['Security', '/security']]],
-] as const;
+const LINKS = [['About', '/about'], ['Help centre', '/help'], ['Contact', '/contact'], ['Blog', '/blog'], ['Careers', '/careers'], ['Privacy', '/privacy'], ['Terms', '/terms'], ['Security', '/security']] as const;
+const link = 'inline-flex min-h-11 items-center text-[#FAF8EE] no-underline hover:underline';
 
+/** The last card: the action once more, the site links, and the name as large as it goes. */
 export function Closing() {
   return (
-    <section className="mx-4 mb-4 overflow-hidden rounded-[2.5rem] bg-[#1B5E3B] text-[#FAF8EE]">
-      <div className="mx-auto grid max-w-7xl items-center gap-10 px-6 py-16 sm:px-14 sm:py-24 lg:grid-cols-[1.1fr_1fr]">
-        <div>
-          <Mascot width={120} className="floating" />
-          <h2 className="mt-6 font-[family-name:var(--font-display)] text-[clamp(3rem,7vw,6.5rem)] font-black leading-[.9] tracking-[-.045em]">Your class deserves a good <em className="font-[family-name:var(--font-serif)] font-normal italic text-[#7AC943]">chirp</em>.</h2>
-          <Link href="/get-chirp" className="mt-10 inline-flex min-h-14 items-center rounded-full bg-[#7AC943] px-8 font-[family-name:var(--font-display)] text-[17px] font-black text-[#12391f] no-underline">Get Chirp for my class</Link>
+    <footer className="px-3 pb-3 sm:px-4 sm:pb-4">
+      <ScrollStage className="closing overflow-hidden rounded-[2rem] bg-[#12291C] text-[#FAF8EE] sm:rounded-[2.5rem]" from={0.9} to={-0.5}>
+        <div className="mx-auto grid max-w-[84rem] items-center gap-10 p-6 sm:p-12 lg:grid-cols-[1.1fr_1fr] lg:gap-16 lg:py-20">
+          <div className="pt-6 lg:pt-0">
+            <h2 className={h2}>Be the class that <em className={`${serif} text-[#7AC943]`}>remembers</em>.</h2>
+            <p className="mt-6 max-w-[28rem] text-[18px] leading-relaxed text-[#FAF8EE]/80">One course rep sets it up. It takes a short form and one message in your group.</p>
+            <div className="mt-9"><GetChirp tone="fresh" /></div>
+          </div>
+          <div className="relative aspect-[4/3] overflow-hidden rounded-[2rem]">
+            <Image src="/landing/students-studying.jpg" alt="Three students studying together on the grass with a laptop and notebooks" fill sizes="(min-width:1024px) 42vw, 90vw" className="object-cover" />
+          </div>
         </div>
-        <Image src="/landing/students-studying.jpg" alt="Three students studying together on the grass with a laptop and notebooks" width={1600} height={1067} sizes="(min-width:1024px) 40vw, 90vw" className="aspect-[4/3] w-full rounded-[2rem] object-cover" />
-      </div>
-    </section>
-  );
-}
-
-export function Footer() {
-  return (
-    <footer className="mx-auto max-w-6xl px-5 pt-20">
-      <div className="grid gap-10 md:grid-cols-[1.6fr_repeat(3,1fr)]">
-        <div>
-          <a href="/" className="flex items-center gap-2 text-[#1B5E3B] no-underline"><Logo size={36} /><b className="font-[family-name:var(--font-display)] text-3xl font-black">Chirp</b></a>
-          <p className="mt-4 max-w-xs leading-relaxed opacity-80">The WhatsApp assistant that keeps a class on top of its assignments. Built in Lagos.</p>
+        <div className="mx-auto flex max-w-[84rem] flex-wrap items-center justify-between gap-x-10 gap-y-4 px-6 text-[16px] sm:px-12">
+          <nav aria-label="Footer" className="flex flex-wrap gap-x-6">{LINKS.map(([label, href]) => <Link key={href} href={href} className={link}>{label}</Link>)}</nav>
+          <div className="flex flex-wrap items-center gap-x-6">
+            {BOT_NUMBER && <a href={`https://wa.me/${BOT_NUMBER}`} rel="noopener noreferrer" className={link}>WhatsApp</a>}
+            {SOCIALS.map((x) => <a key={x.name} href={x.url} rel="noopener noreferrer me" className={link}>{x.name}</a>)}
+            <span className="text-[#FAF8EE]/70">© {new Date().getFullYear()} Chirp, Lagos</span>
+          </div>
         </div>
-        {COLS.map(([title, links]) => (
-          <nav key={title} aria-label={title}>
-            <div className="text-xs font-bold uppercase tracking-[.14em] opacity-60">{title}</div>
-            <ul className="mt-4 grid list-none gap-3 p-0 font-medium">
-              {links.map(([label, href]) => <li key={label}>{href.startsWith('#') ? <a href={href} className="no-underline">{label}</a> : <Link href={href} className="no-underline">{label}</Link>}</li>)}
-            </ul>
-          </nav>
-        ))}
-      </div>
-      <div className="mt-14 flex flex-wrap items-center justify-between gap-4 border-t border-[#1B5E3B]/15 pt-6 text-sm">
-        <span className="opacity-75">© 2026 Chirp. Lagos, Nigeria.</span>
-        <span className="flex gap-5 font-semibold">
-          {BOT_NUMBER && <a href={`https://wa.me/${BOT_NUMBER}`} rel="noopener noreferrer">WhatsApp</a>}
-          {SOCIALS.map((x) => <a key={x.name} href={x.url} rel="noopener noreferrer me">{x.name}</a>)}
-        </span>
-      </div>
-      <div className="mt-8 h-[clamp(6rem,21vw,19rem)] overflow-hidden" aria-hidden="true">
-        <div className="select-none text-center font-[family-name:var(--font-display)] text-[clamp(9rem,30vw,27rem)] font-black leading-[.8] tracking-[-.06em] text-[#E8F5E1]">chirp</div>
-      </div>
+        <div aria-hidden className="wordmark mt-10 h-[25vw] select-none overflow-hidden text-center">
+          <div className={`${display} text-[38vw] font-bold leading-[.72] tracking-[-.065em] text-[#1B5E3B]`}>chirp</div>
+        </div>
+      </ScrollStage>
     </footer>
   );
 }
